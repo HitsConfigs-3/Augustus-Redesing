@@ -131,6 +131,9 @@ public class Augustus {
       this.settingNameManager.initialize();
       this.clientTabManager.initTabs();
       this.configManager.loadAll();
+      if (this.moduleManager.noDiscordRPC == null || !this.moduleManager.noDiscordRPC.isToggled()) {
+         this.discordRpcManager.start();
+      }
       net.augustus.irc.IrcManager.getInstance().init();
       if (this.moduleManager.irc != null) {
          this.moduleManager.irc.syncFromConfig();
@@ -209,6 +212,11 @@ public class Augustus {
 
       try {
          net.augustus.irc.IrcManager.getInstance().shutdown();
+      } catch (Throwable ignored) {
+      }
+
+      try {
+         this.discordRpcManager.shutdown();
       } catch (Throwable ignored) {
       }
 

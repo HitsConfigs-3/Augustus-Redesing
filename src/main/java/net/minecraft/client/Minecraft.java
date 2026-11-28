@@ -4185,8 +4185,7 @@ this.loadingScreen.displayLoadingString("");
       networkManager.sendPacket(new C00PacketLoginStart(this.getSession().getProfile()));
       this.myNetworkManager = networkManager;
       DiscordRpcManager discordRpcManager = Augustus.getInstance().getDiscordRpcManager();
-      String str3 = "Ingame";
-      discordRpcManager.updatePresence("Playing lonely in singleplayer", str3);
+      discordRpcManager.updatePresence("Dream Visuals - Singleplayer", DiscordRpcManager.DEFAULT_STATE);
    }
 
    public ListenableFuture addPriorityScheduledTask(Callable callable) {

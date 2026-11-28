@@ -17,7 +17,6 @@ public class NoDiscordRPC extends Module {
    public void onEnable() {
       if (mc.isNotInGui() || mc.currentScreen instanceof GuiChat || mc.thePlayer != null || mc.theWorld != null || mc.currentScreen instanceof ClickGuiScreen) {
          Augustus.getInstance().getDiscordRpcManager().shutdown();
-         Augustus.getInstance().getDiscordRpcManager().start();
       }
    }
 
@@ -30,17 +29,16 @@ public class NoDiscordRPC extends Module {
          }
       }
 
-      Augustus.getInstance().getDiscordRpcManager().start();
+      DiscordRpcManager discordRpcManager = Augustus.getInstance().getDiscordRpcManager();
+      discordRpcManager.start();
       if (mc.theWorld != null) {
-         if (mc.theWorld.isRemote) {
-            DiscordRpcManager discordRpcManager = Augustus.getInstance().getDiscordRpcManager();
-            String str = "Ingame";
-            discordRpcManager.updatePresence("Playing lonely in singleplayer", str);
+         if (mc.isSingleplayer()) {
+            discordRpcManager.updatePresence("Dream Visuals - Singleplayer", DiscordRpcManager.DEFAULT_STATE);
          } else {
-            DiscordRpcManager discordRpcManager2 = Augustus.getInstance().getDiscordRpcManager();
-            String str3 = "Cheating";
-            discordRpcManager2.updatePresence("Maybe cheating on ReifenHD.net", str3);
+            discordRpcManager.updatePresence("Dream Visuals - Multiplayer", DiscordRpcManager.DEFAULT_STATE);
          }
+      } else {
+         discordRpcManager.updatePresence(DiscordRpcManager.DEFAULT_DETAILS, DiscordRpcManager.DEFAULT_STATE);
       }
    }
 

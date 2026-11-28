@@ -12,6 +12,7 @@ public class DiscordRpcCallbackThread extends Thread {
       super(str);
       this.discordRpcManager = discordRpcManager2;
       this.handlers = discordEventHandlers;
+      this.setDaemon(true);
    }
 
    @Override
@@ -22,11 +23,17 @@ public class DiscordRpcCallbackThread extends Thread {
 
    @Override
    public void run() {
-
-      while (true) {
+      long lastRefreshMs = System.currentTimeMillis();
+      while (!this.isInterrupted() && DiscordRPC.isAvailable()) {
          if (!DiscordRpcManager.isConnected(this.discordRpcManager)) {
             if (DiscordRpcManager.getConnectTimer(this.discordRpcManager).reached(10000L)) {
                return;
+            }
+         } else {
+            long now = System.currentTimeMillis();
+            if (now - lastRefreshMs >= 15000L) {
+               lastRefreshMs = now;
+               this.discordRpcManager.refreshPresence();
             }
          }
 
@@ -34,8 +41,9 @@ public class DiscordRpcCallbackThread extends Thread {
          DiscordRPC.discordUpdateEventHandlers(this.handlers);
 
          try {
-            Thread.sleep(10L);
+            Thread.sleep(100L);
          } catch (InterruptedException e) {
+            return;
          }
       }
    }

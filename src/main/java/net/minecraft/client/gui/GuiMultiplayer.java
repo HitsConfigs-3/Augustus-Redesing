@@ -75,8 +75,7 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
    public void initGui() {
       MultiplayerProtocolMenu.getSidebar().initSidebar();
       DiscordRpcManager discordRpcManager = Augustus.getInstance().getDiscordRpcManager();
-      String str = "Multiplayer Menu";
-      discordRpcManager.updatePresence("Idle", str);
+      discordRpcManager.updatePresence("Dream Visuals - Menu", DiscordRpcManager.DEFAULT_STATE);
       Keyboard.enableRepeatEvents(true);
       this.buttonList.clear();
       if (!this.initialized) {
