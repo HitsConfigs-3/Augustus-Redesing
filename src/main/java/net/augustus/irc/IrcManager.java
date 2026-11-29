@@ -50,6 +50,7 @@ public final class IrcManager implements MC {
    private volatile String linkStatusMessage = "";
    private volatile Session cachedLinkedPremiumSession = null;
    private volatile IrcUserRecord localUser;
+   private volatile String lastPrivatePeer = "";
 
    private long lastTickClockMs = 0L;
    private long lastSaveClockMs = 0L;
@@ -484,6 +485,11 @@ public final class IrcManager implements MC {
             if (a.isLocalUser() != b.isLocalUser()) {
                return a.isLocalUser() ? -1 : 1;
             }
+            boolean aFriend = IrcManager.this.config.isIrcFriend(a.getDisplayOriginalNick());
+            boolean bFriend = IrcManager.this.config.isIrcFriend(b.getDisplayOriginalNick());
+            if (aFriend != bFriend) {
+               return aFriend ? -1 : 1;
+            }
             int lvlCmp = Integer.compare(b.getLevel(), a.getLevel());
             if (lvlCmp != 0) {
                return lvlCmp;
@@ -498,19 +504,128 @@ public final class IrcManager implements MC {
       return (this.localUser != null ? 1 : 0) + this.remoteUsers.size();
    }
 
-   void upsertRemoteUser(String nodeId, String orig, String cur, String uuid, boolean prem, int level, long playMs, String server) {
+   public IrcUserRecord resolveRemoteUserByAnyNick(String query) {
+      if (query == null || query.trim().isEmpty()) {
+         return null;
+      }
+      for (IrcUserRecord user : this.remoteUsers.values()) {
+         if (user.matchesAnyNick(query)) {
+            return user;
+         }
+      }
+      return null;
+   }
+
+   public IrcUserRecord resolveOnlineFriend(String friendName) {
+      if (friendName == null || friendName.trim().isEmpty()) {
+         return null;
+      }
+      for (IrcUserRecord user : this.remoteUsers.values()) {
+         if (user.matchesAnyNick(friendName)) {
+            return user;
+         }
+      }
+      return null;
+   }
+
+   public boolean isIrcFriendMatch(String gameNick, String uuid) {
+      if (gameNick == null || gameNick.trim().isEmpty()) {
+         return false;
+      }
+      if (this.config.isIrcFriend(gameNick)) {
+         return true;
+      }
+      if (this.config.isIrcEnabled() && this.config.isAutoFriendIrcFriends()) {
+         IrcUserRecord user = this.resolveUserByNameOrUuid(gameNick, uuid);
+         if (user != null && !user.isLocalUser()) {
+            return this.config.isIrcFriend(user.getDisplayOriginalNick())
+               || this.config.isIrcFriend(user.getCurrentNick());
+         }
+      }
+      return false;
+   }
+
+   public boolean addIrcFriend(String nameOrNick) {
+      if (nameOrNick == null || nameOrNick.trim().isEmpty()) {
+         return false;
+      }
+      String resolved = nameOrNick.trim();
+      IrcUserRecord remote = this.resolveRemoteUserByAnyNick(resolved);
+      if (remote != null) {
+         resolved = remote.getDisplayOriginalNick();
+      }
+      boolean added = this.config.addIrcFriend(resolved);
+      if (added && Augustus.getInstance() != null && Augustus.getInstance().getConfigManager() != null) {
+         Augustus.getInstance().getConfigManager().saveAllAsync();
+      }
+      return added;
+   }
+
+   public boolean removeIrcFriend(String nameOrNick) {
+      if (nameOrNick == null || nameOrNick.trim().isEmpty()) {
+         return false;
+      }
+      boolean removed = this.config.removeIrcFriend(nameOrNick.trim());
+      if (!removed) {
+         IrcUserRecord remote = this.resolveRemoteUserByAnyNick(nameOrNick);
+         if (remote != null) {
+            removed = this.config.removeIrcFriend(remote.getDisplayOriginalNick())
+               || this.config.removeIrcFriend(remote.getCurrentNick());
+         }
+      }
+      if (removed && Augustus.getInstance() != null && Augustus.getInstance().getConfigManager() != null) {
+         Augustus.getInstance().getConfigManager().saveAllAsync();
+      }
+      return removed;
+   }
+
+   void upsertRemoteUser(
+         String nodeId, String orig, String cur, String uuid, boolean prem, int level, long playMs, String server, String ircNick) {
       if (nodeId == null || nodeId.isEmpty() || nodeId.equals(this.localNodeId)) {
          return;
       }
       IrcUserRecord existing = this.remoteUsers.get(nodeId);
       if (existing == null) {
          IrcUserRecord created = new IrcUserRecord(nodeId, orig, cur, uuid, prem, level, playMs, server, false);
+         if (ircNick != null && !ircNick.isEmpty()) {
+            created.setIrcNick(ircNick);
+         }
          this.remoteUsers.put(nodeId, created);
          if (!created.getDisplayOriginalNick().isEmpty()) {
             MinotarAvatarCache.getAvatar(created.getDisplayOriginalNick(), 40);
          }
+         if (this.config.isFriendJoinNotifications()
+               && (this.config.isIrcFriend(created.getDisplayOriginalNick()) || this.config.isIrcFriend(created.getCurrentNick()))) {
+            this.notifyFriendOnline(created);
+         }
       } else {
          existing.updateFrom(orig, cur, uuid, prem, level, playMs, server);
+         if (ircNick != null && !ircNick.isEmpty()) {
+            existing.setIrcNick(ircNick);
+         }
+      }
+   }
+
+   private void notifyFriendOnline(final IrcUserRecord friend) {
+      final String line = "§a§lFriend §8» §f" + friend.getDisplayOriginalNick() + " §7conectado en §d" + friend.getServerContext();
+      this.appendSystemHistory(friend.getDisplayOriginalNick() + " (amigo) conectado en " + friend.getServerContext());
+      Runnable task = () -> {
+         if (mc != null && mc.thePlayer != null && mc.ingameGUI != null && mc.ingameGUI.getChatGUI() != null) {
+            mc.ingameGUI.getChatGUI().printIrcChatMessage(ChatUtil.parseChatComponent(line));
+         }
+         try {
+            NotificationManager.pushNotification(
+               "Amigo conectado",
+               friend.getDisplayOriginalNick() + " (" + friend.getServerContext() + ")",
+               NotificationLevel.INFO
+            );
+         } catch (Throwable ignored) {
+         }
+      };
+      if (mc != null && mc.isCallingFromMinecraftThread()) {
+         task.run();
+      } else if (mc != null) {
+         PacketThreadUtil.runOnMainThreadImmediate(task);
       }
    }
 
@@ -534,6 +649,25 @@ public final class IrcManager implements MC {
 
    public List<IrcChatMessage> getChatHistory() {
       return this.chatHistory;
+   }
+
+   public List<IrcChatMessage> getChatMessagesForConversation(String peerNickOrNull) {
+      List<IrcChatMessage> filtered = new ArrayList<IrcChatMessage>();
+      boolean wantDm = peerNickOrNull != null && !peerNickOrNull.trim().isEmpty();
+      for (IrcChatMessage msg : this.chatHistory) {
+         if (wantDm) {
+            if (msg.isPrivateMessage() && msg.belongsToConversation(peerNickOrNull)) {
+               filtered.add(msg);
+            }
+         } else {
+            filtered.add(msg);
+         }
+      }
+      return filtered;
+   }
+
+   public String getLastPrivatePeer() {
+      return this.lastPrivatePeer;
    }
 
    public boolean sendIrcChat(String rawMessage) {
@@ -560,12 +694,87 @@ public final class IrcManager implements MC {
          false
       );
       this.recordChatMessage(outgoing, true);
-      this.networkClient.sendChat(local, msg);
+      if (!this.networkClient.sendChat(local, msg)) {
+         this.appendSystemHistory("Aún conectando al servidor IRC global...");
+      }
       return true;
+   }
+
+   public boolean sendPrivateChat(String targetQuery, String rawMessage) {
+      if (targetQuery == null || targetQuery.trim().isEmpty() || rawMessage == null || rawMessage.trim().isEmpty()) {
+         return false;
+      }
+      if (!this.config.isIrcEnabled()) {
+         this.appendSystemHistory("El IRC está desactivado.");
+         return false;
+      }
+
+      IrcUserRecord target = this.resolveRemoteUserByAnyNick(targetQuery);
+      if (target == null) {
+         String notice = "Usuario '" + targetQuery.trim() + "' no está conectado al IRC de Augustus.";
+         this.appendSystemHistory(notice);
+         if (mc != null && mc.thePlayer != null) {
+            ChatUtil.sendPrefixedChat("IRC", "§c" + notice);
+         }
+         return false;
+      }
+
+      this.refreshLocalUserSnapshot();
+      IrcUserRecord local = this.localUser;
+      String targetNick = target.getDisplayOriginalNick();
+      String clean = rawMessage.trim();
+      this.lastPrivatePeer = targetNick;
+
+      IrcChatMessage outgoing = new IrcChatMessage(
+         System.currentTimeMillis(),
+         local.getDisplayOriginalNick(),
+         local.getLevel(),
+         local.isPremiumLinked(),
+         clean,
+         false,
+         true,
+         true,
+         targetNick
+      );
+      this.recordChatMessage(outgoing, true);
+      this.networkClient.sendPrivateChat(local, target, clean);
+      return true;
+   }
+
+   public boolean replyLastPrivateChat(String rawMessage) {
+      if (this.lastPrivatePeer == null || this.lastPrivatePeer.isEmpty()) {
+         if (mc != null && mc.thePlayer != null) {
+            ChatUtil.sendPrefixedChat("IRC", "§cNo tienes mensajes privados recientes para responder.");
+         }
+         return false;
+      }
+      return this.sendPrivateChat(this.lastPrivatePeer, rawMessage);
    }
 
    void onIncomingRemoteMessage(IrcChatMessage msg) {
       this.recordChatMessage(msg, this.config.isShowIrcInGlobalChat() || this.config.isExclusiveChatMode());
+   }
+
+   void onIncomingPrivateMessage(final IrcChatMessage msg) {
+      this.lastPrivatePeer = msg.getSenderOriginalNick();
+      this.recordChatMessage(msg, true);
+      if (mc != null && !(mc.currentScreen instanceof net.augustus.ui.menu.ClientTabContainerScreen)) {
+         Runnable task = () -> {
+            try {
+               NotificationManager.pushNotification(
+                  "DM de " + msg.getSenderOriginalNick(),
+                  msg.getContent(),
+                  NotificationLevel.INFO
+               );
+            } catch (Throwable ignored) {
+            }
+         };
+         if (mc.isCallingFromMinecraftThread()) {
+            task.run();
+         } else {
+            PacketThreadUtil.runOnMainThreadImmediate(task);
+         }
+      }
    }
 
    private void appendSystemHistory(String text) {
@@ -599,6 +808,12 @@ public final class IrcManager implements MC {
       String levelColor = ClientLevelSystem.minecraftColorCode(msg.getSenderLevel());
       if (msg.isSystemMessage()) {
          return "§5§lA §8» §d" + msg.getContent();
+      }
+      if (msg.isPrivateMessage()) {
+         if (msg.isOutgoing()) {
+            return "§d§lPM §7-> §f" + msg.getPeerNick() + " §8» §7" + msg.getContent();
+         }
+         return "§d§lPM §7<- §8[" + levelColor + "Lv." + msg.getSenderLevel() + "§8] §f" + msg.getSenderOriginalNick() + " §8» §f" + msg.getContent();
       }
       // Exclusively shows the Augustus user's original nickname and level (no server tags, alts or clutter).
       return "§5§lIRC §8[" + levelColor + "Lv." + msg.getSenderLevel() + "§8] §f" + msg.getSenderOriginalNick() + " §8» §7" + msg.getContent();

@@ -3,6 +3,7 @@ package net.augustus.ui.menu;
 import java.io.IOException;
 import java.util.List;
 import net.augustus.Augustus;
+import net.augustus.ClientManagers;
 import net.augustus.irc.ClientLevelSystem;
 import net.augustus.irc.IrcChatMessage;
 import net.augustus.irc.IrcConfigFile;
@@ -22,7 +23,7 @@ import org.lwjgl.input.Mouse;
 
 /**
  * Augustus IRC workspace tab: linked Premium account + automatic original nick,
- * client usage level & progress, live Augustus user roster, and exclusive nickname-only IRC chat.
+ * client usage level & progress, live Augustus user roster & Friends list, and global/private IRC chat.
  */
 public class IrcMenuTab extends ClientMenuTab {
    private float leftX;
@@ -61,6 +62,8 @@ public class IrcMenuTab extends ClientMenuTab {
 
    private float usersScrollPx = 0.0F;
    private float chatScrollPx = 0.0F;
+   private boolean showFriendsTab = false;
+   private String selectedDmPeer = null;
 
    public IrcMenuTab() {
       super("Augustus IRC");
@@ -97,13 +100,13 @@ public class IrcMenuTab extends ClientMenuTab {
       this.networkY = this.profileY + this.profileH + this.gap;
       this.networkH = Math.max(105.0F, bottom - this.networkY);
 
-      // Right Top: Online Augustus Users
+      // Right Top: Online Augustus Users / Friends
       this.usersY = top;
       this.usersH = clamp(Math.round(totalH * 0.37F), 100.0F, 185.0F);
       this.usersRowsTop = this.usersY + this.cardPad + menuCaptionHeight() + 7.0F;
       this.usersRowsBottom = this.usersY + this.usersH - this.cardPad;
 
-      // Right Bottom: Exclusive Augustus Chat
+      // Right Bottom: Exclusive Augustus Global / Private Chat
       this.chatY = this.usersY + this.usersH + this.gap;
       this.chatH = Math.max(115.0F, bottom - this.chatY);
       this.chatFeedTop = this.chatY + this.cardPad + menuCaptionHeight() + 7.0F;
@@ -205,8 +208,11 @@ public class IrcMenuTab extends ClientMenuTab {
 
       menuSectionLabel("PERFIL & NIVEL AUGUSTUS", this.leftX + this.cardPad, this.profileY + this.cardPad, 1.0F);
       menuSectionLabel("CONEXIÓN & CHAT IRC", this.leftX + this.cardPad, this.networkY + this.cardPad, 1.0F);
-      menuSectionLabel("USUARIOS CONECTADOS", this.rightX + this.cardPad, this.usersY + this.cardPad, 1.0F);
-      menuSectionLabel("CHAT EXCLUSIVO AUGUSTUS", this.rightX + this.cardPad, this.chatY + this.cardPad, 1.0F);
+      menuSectionLabel(this.showFriendsTab ? "AMIGOS AUGUSTUS" : "USUARIOS CONECTADOS", this.rightX + this.cardPad, this.usersY + this.cardPad, 1.0F);
+      String chatTitle = (this.selectedDmPeer != null && !this.selectedDmPeer.isEmpty())
+         ? ("PRIVADO: " + this.selectedDmPeer.toUpperCase())
+         : "CHAT GLOBAL AUGUSTUS";
+      menuSectionLabel(chatTitle, this.rightX + this.cardPad, this.chatY + this.cardPad, 1.0F);
    }
 
    @Override
@@ -221,7 +227,13 @@ public class IrcMenuTab extends ClientMenuTab {
 
       this.drawProfileDetails(irc, cfg);
       this.drawFieldPlaceholders();
-      this.drawUsersList(irc, mouseX, mouseY);
+      this.drawRosterHeaderTabs(irc, cfg, mouseX, mouseY);
+      if (this.showFriendsTab) {
+         this.drawFriendsList(irc, cfg, mouseX, mouseY);
+      } else {
+         this.drawUsersList(irc, cfg, mouseX, mouseY);
+      }
+      this.drawChatHeaderControls(mouseX, mouseY);
       this.drawExclusiveChatFeed(irc);
    }
 
@@ -326,25 +338,72 @@ public class IrcMenuTab extends ClientMenuTab {
       int hintColor = UiTheme.scaleAlpha(TEXT_SUB, 0.58F);
       float row = TabbedMenuScreen.rowH();
       if (this.hostField != null && this.hostField.getText().isEmpty() && !this.hostField.isFocused()) {
-         this.drawFieldPlaceholder("Host:Puerto (vacío = Hub LAN)", this.hostField.xPosition, this.hostField.yPosition, Math.round(row), hintColor, menuBodyFont(), 7.0F);
+         this.drawFieldPlaceholder("Host:Puerto (ej. irc.rizon.net:6697)", this.hostField.xPosition, this.hostField.yPosition, Math.round(row), hintColor, menuBodyFont(), 7.0F);
       }
       if (this.channelField != null && this.channelField.getText().isEmpty() && !this.channelField.isFocused()) {
          this.drawFieldPlaceholder("#canal", this.channelField.xPosition, this.channelField.yPosition, Math.round(row), hintColor, menuBodyFont(), 7.0F);
       }
       if (this.chatInputField != null && this.chatInputField.getText().isEmpty() && !this.chatInputField.isFocused()) {
-         this.drawFieldPlaceholder("Mensaje al chat exclusivo de Augustus...", this.chatInputField.xPosition, this.chatInputField.yPosition, Math.round(row), hintColor, menuBodyFont(), 7.0F);
+         String hint = (this.selectedDmPeer != null && !this.selectedDmPeer.isEmpty())
+            ? ("Mensaje privado para " + this.selectedDmPeer + "...")
+            : "Chat global (o @nick texto para PM, /friend add nick)...";
+         this.drawFieldPlaceholder(hint, this.chatInputField.xPosition, this.chatInputField.yPosition, Math.round(row), hintColor, menuBodyFont(), 7.0F);
       }
    }
 
-   private void drawUsersList(IrcManager irc, int mouseX, int mouseY) {
-      List<IrcUserRecord> users = irc.getOnlineUsersSorted();
-      InterFontUtil cap = menuCaptionFont();
-      if (cap != null) {
-         String cnt = String.valueOf(users.size());
-         cap.drawStringWithShadow(cnt, (double)(this.rightX + this.rightW - this.cardPad - cap.getStringWidth(cnt)),
-            (double)(this.usersY + this.cardPad), UiTheme.scaleAlpha(TEXT_SUB, 0.85F));
+   private void drawRosterHeaderTabs(IrcManager irc, IrcConfigFile cfg, int mouseX, int mouseY) {
+      int accent = UiTheme.accentColor();
+      InterFontUtil cap = menuSmallFont();
+      if (cap == null) {
+         return;
       }
+      String friendsLabel = "Amigos (" + cfg.getIrcFriends().size() + ")";
+      String onlineLabel = "Online (" + irc.getOnlineUserCount() + ")";
+      float tabH = 13.0F;
+      float tabY = this.usersY + this.cardPad - 1.5F;
+      float rightEdge = this.rightX + this.rightW - this.cardPad;
 
+      float friendsW = cap.getStringWidth(friendsLabel) + 12.0F;
+      float onlineW = cap.getStringWidth(onlineLabel) + 12.0F;
+      float friendsX = rightEdge - friendsW;
+      float onlineX = friendsX - 5.0F - onlineW;
+
+      drawHeaderPill(onlineX, tabY, onlineW, tabH, onlineLabel, !this.showFriendsTab, mouseX, mouseY, accent, cap);
+      drawHeaderPill(friendsX, tabY, friendsW, tabH, friendsLabel, this.showFriendsTab, mouseX, mouseY, accent, cap);
+   }
+
+   private void drawChatHeaderControls(int mouseX, int mouseY) {
+      InterFontUtil cap = menuSmallFont();
+      if (cap == null) {
+         return;
+      }
+      int accent = UiTheme.accentColor();
+      float tabH = 13.0F;
+      float tabY = this.chatY + this.cardPad - 1.5F;
+      float rightEdge = this.rightX + this.rightW - this.cardPad;
+
+      if (this.selectedDmPeer != null && !this.selectedDmPeer.isEmpty()) {
+         String backLabel = "Volver a Global";
+         float backW = cap.getStringWidth(backLabel) + 12.0F;
+         drawHeaderPill(rightEdge - backW, tabY, backW, tabH, backLabel, true, mouseX, mouseY, accent, cap);
+      } else {
+         String tag = "Clic en usuario = PM";
+         cap.drawStringWithShadow(tag, (double)(rightEdge - cap.getStringWidth(tag)), (double)(this.chatY + this.cardPad), UiTheme.scaleAlpha(TEXT_SUB, 0.80F));
+      }
+   }
+
+   private static void drawHeaderPill(
+      float x, float y, float w, float h, String label, boolean active, int mouseX, int mouseY, int accent, InterFontUtil font
+   ) {
+      boolean hovered = menuHovered(x, y, w, h, mouseX, mouseY);
+      int bg = active ? UiTheme.withAlpha(accent, 75) : (hovered ? 0x44FFFFFF : 0x26090B12);
+      int border = active ? UiTheme.withAlpha(accent, 210) : (hovered ? 0x55FFFFFF : 0x28FFFFFF);
+      GlassRenderer.drawRoundedBox(x, y, w, h, 4.0F, bg, border, 0.8F);
+      font.drawCenteredStringInBox(label, (double)x, (double)y, (double)w, (double)h, active ? 0xFFFFFFFF : TEXT_SUB);
+   }
+
+   private void drawUsersList(IrcManager irc, IrcConfigFile cfg, int mouseX, int mouseY) {
+      List<IrcUserRecord> users = irc.getOnlineUsersSorted();
       float viewH = Math.max(10.0F, this.usersRowsBottom - this.usersRowsTop);
       float rowH = 26.0F;
       float pitch = 30.0F;
@@ -366,7 +425,9 @@ public class IrcMenuTab extends ClientMenuTab {
       for (IrcUserRecord user : users) {
          if (y + rowH >= this.usersRowsTop - 4.0F && y <= this.usersRowsBottom + 4.0F) {
             boolean hovered = menuHovered(rowX, y, rowW, rowH, mouseX, mouseY);
-            float hover = this.menuHover("user." + user.getNodeId(), hovered);
+            boolean selectedDm = !user.isLocalUser() && this.selectedDmPeer != null
+               && this.selectedDmPeer.equalsIgnoreCase(user.getDisplayOriginalNick());
+            float hover = Math.max(selectedDm ? 0.8F : 0.0F, this.menuHover("user." + user.getNodeId(), hovered));
             this.menuRow(rowX, y, rowW, rowH, hover, 1.0F);
 
             float head = 18.0F;
@@ -379,16 +440,14 @@ public class IrcMenuTab extends ClientMenuTab {
                LucideIcon.USER.drawCentered(hx + head * 0.5F, hy + head * 0.5F, 10.0F, TEXT_SUB, false);
             }
 
-            int lvlColor = ClientLevelSystem.badgeAccentArgb(user.getLevel(), accent);
-            String lvlText = "Lv." + user.getLevel();
-            float rightReserve = 42.0F;
+            float actionReserve = user.isLocalUser() ? 42.0F : 96.0F;
             float tx = hx + head + 7.0F;
-            float availNameW = Math.max(40.0F, rowW - (tx - rowX) - rightReserve - 8.0F);
+            float availNameW = Math.max(40.0F, rowW - (tx - rowX) - actionReserve - 6.0F);
 
             String orig = user.getDisplayOriginalNick();
-            String displayLine = user.usesDifferentServerNick()
-               ? (orig + " §8(§7" + user.getCurrentNick() + "§8)")
-               : orig;
+            boolean isFriend = !user.isLocalUser() && cfg.isIrcFriend(orig);
+            String displayLine = (isFriend ? "§a[Amigo] §f" : "")
+               + (user.usesDifferentServerNick() ? (orig + " §8(§7" + user.getCurrentNick() + "§8)") : orig);
             if (body != null) {
                body.drawStringFormatted(menuFit(body, displayLine, availNameW), (double)tx, (double)(y + 4.0F), TEXT_BASE, true);
             }
@@ -397,8 +456,103 @@ public class IrcMenuTab extends ClientMenuTab {
                small.drawStringFormatted(menuFit(small, meta, availNameW), (double)tx, (double)(y + 15.0F), TEXT_SUB, true);
             }
 
-            menuBadge(lvlText, rowX + rowW - rightReserve - 4.0F, y + (rowH - 13.0F) * 0.5F,
-               UiTheme.withAlpha(lvlColor, 42), UiTheme.lerpArgb(lvlColor, 0xFFFFFFFF, 0.30F));
+            int lvlColor = ClientLevelSystem.badgeAccentArgb(user.getLevel(), accent);
+            String lvlText = "Lv." + user.getLevel();
+            if (user.isLocalUser()) {
+               menuBadge(lvlText, rowX + rowW - 42.0F, y + (rowH - 13.0F) * 0.5F,
+                  UiTheme.withAlpha(lvlColor, 42), UiTheme.lerpArgb(lvlColor, 0xFFFFFFFF, 0.30F));
+            } else {
+               float btnY = y + (rowH - 14.0F) * 0.5F;
+               float dmBtnW = 24.0F;
+               float frBtnW = 24.0F;
+               float dmX = rowX + rowW - 6.0F - dmBtnW;
+               float frX = dmX - 4.0F - frBtnW;
+               float lvlX = frX - 36.0F;
+
+               menuBadge(lvlText, lvlX, y + (rowH - 13.0F) * 0.5F,
+                  UiTheme.withAlpha(lvlColor, 42), UiTheme.lerpArgb(lvlColor, 0xFFFFFFFF, 0.30F));
+
+               if (small != null) {
+                  drawHeaderPill(frX, btnY, frBtnW, 14.0F, isFriend ? "-" : "+", isFriend, mouseX, mouseY, 0xFF4ADE80, small);
+                  drawHeaderPill(dmX, btnY, dmBtnW, 14.0F, "PM", selectedDm, mouseX, mouseY, accent, small);
+               }
+            }
+         }
+         y += pitch;
+      }
+
+      this.disableScissor();
+   }
+
+   private void drawFriendsList(IrcManager irc, IrcConfigFile cfg, int mouseX, int mouseY) {
+      List<String> friends = cfg.getIrcFriends();
+      float viewH = Math.max(10.0F, this.usersRowsBottom - this.usersRowsTop);
+      if (friends.isEmpty()) {
+         this.menuEmptyState(
+            this.rightX + this.cardPad, this.usersRowsTop, this.rightW - this.cardPad * 2.0F, viewH,
+            LucideIcon.USERS_GROUP, "Sin amigos en Augustus",
+            "Pulsa + en un usuario online o usa .friend add <nick>.", false
+         );
+         return;
+      }
+
+      float rowH = 26.0F;
+      float pitch = 30.0F;
+      float maxScroll = Math.max(0.0F, (float)friends.size() * pitch - viewH);
+      this.usersScrollPx = clamp(this.usersScrollPx, 0.0F, maxScroll);
+
+      this.enableScissor(
+         Math.round(this.rightX + 2.0F), Math.round(this.usersRowsTop),
+         Math.round(this.rightX + this.rightW - 2.0F), Math.round(this.usersRowsBottom)
+      );
+
+      float rowX = this.rightX + this.cardPad;
+      float rowW = Math.max(60.0F, this.rightW - this.cardPad * 2.0F);
+      float y = this.usersRowsTop - this.usersScrollPx;
+      InterFontUtil body = menuBodyFont();
+      InterFontUtil small = menuSmallFont();
+      int accent = UiTheme.accentColor();
+
+      for (String friendName : friends) {
+         if (y + rowH >= this.usersRowsTop - 4.0F && y <= this.usersRowsBottom + 4.0F) {
+            IrcUserRecord online = irc.resolveOnlineFriend(friendName);
+            boolean hovered = menuHovered(rowX, y, rowW, rowH, mouseX, mouseY);
+            float hover = this.menuHover("friend." + friendName, hovered);
+            this.menuRow(rowX, y, rowW, rowH, hover, 1.0F);
+
+            float head = 18.0F;
+            float hx = rowX + 6.0F;
+            float hy = y + (rowH - head) * 0.5F;
+            ResourceLocation avatar = (ResourceLocation)MinotarAvatarCache.avatarCache.get(friendName);
+            if (avatar != null) {
+               UiIconResources.drawIcon(avatar, (int)hx, (int)hy, (int)head, (int)head, online != null ? 1.0 : 0.45);
+            } else {
+               LucideIcon.USER.drawCentered(hx + head * 0.5F, hy + head * 0.5F, 10.0F, TEXT_SUB, false);
+            }
+
+            float btnY = y + (rowH - 14.0F) * 0.5F;
+            float delW = 20.0F;
+            float delX = rowX + rowW - 6.0F - delW;
+            float pmW = online != null ? 24.0F : 0.0F;
+            float pmX = delX - (online != null ? 4.0F + pmW : 0.0F);
+            float tx = hx + head + 7.0F;
+            float availNameW = Math.max(40.0F, pmX - tx - 6.0F);
+
+            if (body != null) {
+               String statusDot = online != null ? "§a● §f" : "§7○ §8";
+               body.drawStringFormatted(menuFit(body, statusDot + friendName, availNameW), (double)tx, (double)(y + 4.0F), TEXT_BASE, true);
+            }
+            if (small != null) {
+               String meta = online != null
+                  ? ("§aOnline §8• §7" + online.getServerContext() + (online.usesDifferentServerNick() ? " (" + online.getCurrentNick() + ")" : ""))
+                  : "§7Desconectado (auto-friend activo en partida)";
+               small.drawStringFormatted(menuFit(small, meta, availNameW), (double)tx, (double)(y + 15.0F), TEXT_SUB, true);
+               if (online != null) {
+                  boolean selectedDm = this.selectedDmPeer != null && this.selectedDmPeer.equalsIgnoreCase(online.getDisplayOriginalNick());
+                  drawHeaderPill(pmX, btnY, pmW, 14.0F, "PM", selectedDm, mouseX, mouseY, accent, small);
+               }
+               drawHeaderPill(delX, btnY, delW, 14.0F, "×", false, mouseX, mouseY, 0xFFF87171, small);
+            }
          }
          y += pitch;
       }
@@ -407,14 +561,7 @@ public class IrcMenuTab extends ClientMenuTab {
    }
 
    private void drawExclusiveChatFeed(IrcManager irc) {
-      InterFontUtil cap = menuCaptionFont();
-      if (cap != null) {
-         String tag = "Solo nicknames";
-         cap.drawStringWithShadow(tag, (double)(this.rightX + this.rightW - this.cardPad - cap.getStringWidth(tag)),
-            (double)(this.chatY + this.cardPad), UiTheme.scaleAlpha(TEXT_SUB, 0.80F));
-      }
-
-      List<IrcChatMessage> messages = irc.getChatHistory();
+      List<IrcChatMessage> messages = irc.getChatMessagesForConversation(this.selectedDmPeer);
       float feedX = this.rightX + this.cardPad;
       float feedW = Math.max(60.0F, this.rightW - this.cardPad * 2.0F);
       float viewH = Math.max(12.0F, this.chatFeedBottom - this.chatFeedTop);
@@ -422,10 +569,13 @@ public class IrcMenuTab extends ClientMenuTab {
       float lineH = face != null ? Math.max(12.0F, face.getFontHeight() + 3.0F) : 12.0F;
 
       if (messages.isEmpty()) {
+         String emptyTitle = this.selectedDmPeer != null ? ("Sin mensajes con " + this.selectedDmPeer) : "Sin mensajes en IRC";
+         String emptySub = this.selectedDmPeer != null
+            ? "Escribe abajo para enviar un mensaje privado directo."
+            : "Escribe abajo para chatear globalmente o @nick texto para PM.";
          this.menuEmptyState(
             feedX, this.chatFeedTop, feedW, viewH,
-            LucideIcon.USERS_GROUP, "Sin mensajes en IRC",
-            "Escribe abajo o usa el chat exclusivo dentro del juego.", false
+            LucideIcon.USERS_GROUP, emptyTitle, emptySub, false
          );
          return;
       }
@@ -445,15 +595,140 @@ public class IrcMenuTab extends ClientMenuTab {
       for (IrcChatMessage msg : messages) {
          if (y + lineH >= this.chatFeedTop - 2.0F && y <= this.chatFeedBottom + 2.0F && face != null) {
             String lvlCol = ClientLevelSystem.minecraftColorCode(msg.getSenderLevel());
-            String line = msg.isSystemMessage()
-               ? ("§d• " + msg.getContent())
-               : (lvlCol + "[Lv." + msg.getSenderLevel() + "] §f" + msg.getSenderOriginalNick() + " §8» §7" + msg.getContent());
+            String line;
+            if (msg.isSystemMessage()) {
+               line = "§d• " + msg.getContent();
+            } else if (msg.isPrivateMessage()) {
+               line = msg.isOutgoing()
+                  ? ("§d[PM -> " + msg.getPeerNick() + "] §8» §7" + msg.getContent())
+                  : ("§d[PM <- " + lvlCol + "Lv." + msg.getSenderLevel() + " §f" + msg.getSenderOriginalNick() + "§d] §8» §f" + msg.getContent());
+            } else {
+               line = lvlCol + "[Lv." + msg.getSenderLevel() + "] §f" + msg.getSenderOriginalNick() + " §8» §7" + msg.getContent();
+            }
             face.drawStringFormatted(menuFit(face, line, feedW), (double)feedX, (double)y, TEXT_BASE, true);
          }
          y += lineH;
       }
 
       this.disableScissor();
+   }
+
+   @Override
+   public void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
+      if (mouseButton == 0) {
+         IrcManager irc = IrcManager.getInstance();
+         IrcConfigFile cfg = irc.getConfig();
+         InterFontUtil cap = menuSmallFont();
+         if (cap != null) {
+            float tabH = 13.0F;
+            float tabY = this.usersY + this.cardPad - 1.5F;
+            float rightEdge = this.rightX + this.rightW - this.cardPad;
+            String friendsLabel = "Amigos (" + cfg.getIrcFriends().size() + ")";
+            String onlineLabel = "Online (" + irc.getOnlineUserCount() + ")";
+            float friendsW = cap.getStringWidth(friendsLabel) + 12.0F;
+            float onlineW = cap.getStringWidth(onlineLabel) + 12.0F;
+            float friendsX = rightEdge - friendsW;
+            float onlineX = friendsX - 5.0F - onlineW;
+
+            if (menuHovered(onlineX, tabY, onlineW, tabH, mouseX, mouseY)) {
+               this.showFriendsTab = false;
+               this.usersScrollPx = 0.0F;
+               return;
+            }
+            if (menuHovered(friendsX, tabY, friendsW, tabH, mouseX, mouseY)) {
+               this.showFriendsTab = true;
+               this.usersScrollPx = 0.0F;
+               return;
+            }
+
+            if (this.selectedDmPeer != null && !this.selectedDmPeer.isEmpty()) {
+               String backLabel = "Volver a Global";
+               float backW = cap.getStringWidth(backLabel) + 12.0F;
+               float backY = this.chatY + this.cardPad - 1.5F;
+               if (menuHovered(rightEdge - backW, backY, backW, tabH, mouseX, mouseY)) {
+                  this.selectedDmPeer = null;
+                  this.chatScrollPx = 0.0F;
+                  return;
+               }
+            }
+         }
+
+         if (menuHovered(this.rightX, this.usersRowsTop, this.rightW, this.usersRowsBottom - this.usersRowsTop, mouseX, mouseY)) {
+            if (this.handleRosterRowClick(irc, cfg, mouseX, mouseY)) {
+               return;
+            }
+         }
+      }
+      super.mouseClicked(mouseX, mouseY, mouseButton);
+   }
+
+   private boolean handleRosterRowClick(IrcManager irc, IrcConfigFile cfg, int mouseX, int mouseY) {
+      float rowX = this.rightX + this.cardPad;
+      float rowW = Math.max(60.0F, this.rightW - this.cardPad * 2.0F);
+      float rowH = 26.0F;
+      float pitch = 30.0F;
+      float y = this.usersRowsTop - this.usersScrollPx;
+
+      if (!this.showFriendsTab) {
+         for (IrcUserRecord user : irc.getOnlineUsersSorted()) {
+            if (y + rowH >= this.usersRowsTop && y <= this.usersRowsBottom && menuHovered(rowX, y, rowW, rowH, mouseX, mouseY)) {
+               if (!user.isLocalUser()) {
+                  String orig = user.getDisplayOriginalNick();
+                  float btnY = y + (rowH - 14.0F) * 0.5F;
+                  float dmX = rowX + rowW - 6.0F - 24.0F;
+                  float frX = dmX - 4.0F - 24.0F;
+                  if (menuHovered(frX, btnY, 24.0F, 14.0F, mouseX, mouseY)) {
+                     if (cfg.isIrcFriend(orig)) {
+                        irc.removeIrcFriend(orig);
+                        ClientManagers.moduleManager.midClick.friends.remove(orig);
+                        ClientManagers.moduleManager.midClick.removeSavedFriend(orig);
+                     } else {
+                        irc.addIrcFriend(orig);
+                        ClientManagers.moduleManager.midClick.friends.add(orig);
+                     }
+                     return true;
+                  }
+                  this.selectedDmPeer = orig;
+                  this.chatScrollPx = 0.0F;
+                  if (this.chatInputField != null) {
+                     this.chatInputField.setFocused(true);
+                  }
+                  return true;
+               }
+               return false;
+            }
+            y += pitch;
+         }
+      } else {
+         for (String friendName : cfg.getIrcFriends()) {
+            if (y + rowH >= this.usersRowsTop && y <= this.usersRowsBottom && menuHovered(rowX, y, rowW, rowH, mouseX, mouseY)) {
+               IrcUserRecord online = irc.resolveOnlineFriend(friendName);
+               float btnY = y + (rowH - 14.0F) * 0.5F;
+               float delW = 20.0F;
+               float delX = rowX + rowW - 6.0F - delW;
+               if (menuHovered(delX, btnY, delW, 14.0F, mouseX, mouseY)) {
+                  irc.removeIrcFriend(friendName);
+                  ClientManagers.moduleManager.midClick.friends.remove(friendName);
+                  ClientManagers.moduleManager.midClick.removeSavedFriend(friendName);
+                  if (this.selectedDmPeer != null && this.selectedDmPeer.equalsIgnoreCase(friendName)) {
+                     this.selectedDmPeer = null;
+                  }
+                  return true;
+               }
+               if (online != null) {
+                  this.selectedDmPeer = online.getDisplayOriginalNick();
+                  this.chatScrollPx = 0.0F;
+                  if (this.chatInputField != null) {
+                     this.chatInputField.setFocused(true);
+                  }
+                  return true;
+               }
+               return true;
+            }
+            y += pitch;
+         }
+      }
+      return false;
    }
 
    private void onLinkClick() {
@@ -525,7 +800,25 @@ public class IrcMenuTab extends ClientMenuTab {
       }
       String text = this.chatInputField.getText().trim();
       if (!text.isEmpty()) {
-         IrcManager.getInstance().sendIrcChat(text);
+         IrcManager irc = IrcManager.getInstance();
+         if ((text.startsWith("/friend add ") || text.startsWith(".friend add ")) && text.length() > 12) {
+            String target = text.substring(12).trim();
+            if (!target.isEmpty()) {
+               irc.addIrcFriend(target);
+               ClientManagers.moduleManager.midClick.friends.add(target);
+            }
+         } else if (this.selectedDmPeer != null && !this.selectedDmPeer.isEmpty()) {
+            irc.sendPrivateChat(this.selectedDmPeer, text);
+         } else if (text.startsWith("@") && text.indexOf(' ') > 1) {
+            int sp = text.indexOf(' ');
+            String target = text.substring(1, sp).trim();
+            String body = text.substring(sp + 1).trim();
+            if (!target.isEmpty() && !body.isEmpty()) {
+               irc.sendPrivateChat(target, body);
+            }
+         } else {
+            irc.sendIrcChat(text);
+         }
          this.chatInputField.setText("");
          this.chatScrollPx = 0.0F;
       }

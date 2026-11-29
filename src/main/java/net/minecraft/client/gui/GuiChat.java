@@ -193,7 +193,7 @@ public class GuiChat extends GuiScreen {
       Chat chat = Augustus.getInstance().getModuleManager().chat;
       this.inputField.drawTextBoxWithShadowOption(!chat.isToggled() || chat.fontShadow.getValue());
       if (exclusiveIrc && this.inputField.getText().isEmpty()) {
-         String hint = "Escribe en el chat exclusivo de Augustus IRC...";
+         String hint = "Escribe en Augustus IRC (o @nick mensaje para privado)...";
          this.fontRendererObj.drawStringWithShadow(hint, 6.0F, (float)(this.height - 12), 0x88CBD5E1);
       }
 
@@ -372,7 +372,16 @@ public class GuiChat extends GuiScreen {
             String prefix = Augustus.getInstance().getModuleManager().clientSettings.commandPrefixes.getSelectedValue();
             if (irc.getConfig().isIrcEnabled() && irc.getConfig().isExclusiveChatMode() && !str.startsWith(prefix)) {
                this.mc.ingameGUI.getChatGUI().addToSentMessages(str);
-               irc.sendIrcChat(str);
+               if (str.startsWith("@") && str.indexOf(' ') > 1) {
+                  int sp = str.indexOf(' ');
+                  String target = str.substring(1, sp).trim();
+                  String body = str.substring(sp + 1).trim();
+                  if (!target.isEmpty() && !body.isEmpty()) {
+                     irc.sendPrivateChat(target, body);
+                  }
+               } else {
+                  irc.sendIrcChat(str);
+               }
             } else if (irc.getConfig().isIrcEnabled() && str.startsWith("#") && !"#".equals(prefix)) {
                this.mc.ingameGUI.getChatGUI().addToSentMessages(str);
                String body = str.substring(1).trim();

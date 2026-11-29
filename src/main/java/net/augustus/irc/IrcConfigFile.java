@@ -1,13 +1,24 @@
 package net.augustus.irc;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import net.augustus.config.JsonConfigFile;
 
 /**
  * Persistent configuration and client usage-time storage for the Augustus IRC system.
  */
 public class IrcConfigFile extends JsonConfigFile {
+   public static final String DEFAULT_PUBLIC_IRC_HOST = "irc.rizon.net";
+   public static final int DEFAULT_PUBLIC_IRC_PORT = 6697;
+   public static final boolean DEFAULT_PUBLIC_IRC_TLS = true;
+   private static final int CURRENT_CONFIG_VERSION = 2;
+
+   private int configVersion = CURRENT_CONFIG_VERSION;
    private boolean ircEnabled = true;
    private boolean autoUseOriginalNick = true;
    private String linkedOriginalNick = "";
@@ -22,10 +33,13 @@ public class IrcConfigFile extends JsonConfigFile {
    private boolean showOwnNametagLogo = true;
    private boolean showTabBadges = true;
    private boolean shareServerStatus = true;
+   private boolean autoFriendIrcFriends = true;
+   private boolean friendJoinNotifications = true;
+   private final Set<String> ircFriends = new LinkedHashSet<String>();
    private String transportMode = "Auto";
-   private String ircHost = "";
-   private int ircPort = 6667;
-   private boolean ircUseTls = false;
+   private String ircHost = DEFAULT_PUBLIC_IRC_HOST;
+   private int ircPort = DEFAULT_PUBLIC_IRC_PORT;
+   private boolean ircUseTls = DEFAULT_PUBLIC_IRC_TLS;
    private String ircChannel = "#augustus-redesing";
    private String ircPassword = "";
    private int localHubPort = 26877;
@@ -58,6 +72,7 @@ public class IrcConfigFile extends JsonConfigFile {
    @Override
    public JsonElement serialize() {
       JsonObject json = new JsonObject();
+      json.addProperty("ConfigVersion", this.configVersion);
       json.addProperty("IrcEnabled", this.ircEnabled);
       json.addProperty("AutoUseOriginalNick", this.autoUseOriginalNick);
       json.addProperty("LinkedOriginalNick", this.linkedOriginalNick);
@@ -72,6 +87,15 @@ public class IrcConfigFile extends JsonConfigFile {
       json.addProperty("ShowOwnNametagLogo", this.showOwnNametagLogo);
       json.addProperty("ShowTabBadges", this.showTabBadges);
       json.addProperty("ShareServerStatus", this.shareServerStatus);
+      json.addProperty("AutoFriendIrcFriends", this.autoFriendIrcFriends);
+      json.addProperty("FriendJoinNotifications", this.friendJoinNotifications);
+      JsonArray friendsArr = new JsonArray();
+      synchronized (this.ircFriends) {
+         for (String friend : this.ircFriends) {
+            friendsArr.add(friend);
+         }
+      }
+      json.add("IrcFriends", friendsArr);
       json.addProperty("TransportMode", this.transportMode);
       json.addProperty("IrcHost", this.ircHost);
       json.addProperty("IrcPort", this.ircPort);
@@ -88,6 +112,7 @@ public class IrcConfigFile extends JsonConfigFile {
          return;
       }
       JsonObject json = elem.getAsJsonObject();
+      int loadedVersion = getInt(json, "ConfigVersion", 1);
       this.ircEnabled = getBool(json, "IrcEnabled", this.ircEnabled);
       this.autoUseOriginalNick = getBool(json, "AutoUseOriginalNick", this.autoUseOriginalNick);
       this.linkedOriginalNick = getString(json, "LinkedOriginalNick", this.linkedOriginalNick);
@@ -102,6 +127,21 @@ public class IrcConfigFile extends JsonConfigFile {
       this.showOwnNametagLogo = getBool(json, "ShowOwnNametagLogo", this.showOwnNametagLogo);
       this.showTabBadges = getBool(json, "ShowTabBadges", this.showTabBadges);
       this.shareServerStatus = getBool(json, "ShareServerStatus", this.shareServerStatus);
+      this.autoFriendIrcFriends = getBool(json, "AutoFriendIrcFriends", this.autoFriendIrcFriends);
+      this.friendJoinNotifications = getBool(json, "FriendJoinNotifications", this.friendJoinNotifications);
+      synchronized (this.ircFriends) {
+         this.ircFriends.clear();
+         if (json.has("IrcFriends") && json.get("IrcFriends").isJsonArray()) {
+            for (JsonElement item : json.getAsJsonArray("IrcFriends")) {
+               if (item != null && item.isJsonPrimitive()) {
+                  String name = item.getAsString().trim();
+                  if (!name.isEmpty()) {
+                     this.ircFriends.add(name);
+                  }
+               }
+            }
+         }
+      }
       this.transportMode = getString(json, "TransportMode", this.transportMode);
       this.ircHost = getString(json, "IrcHost", this.ircHost);
       this.ircPort = getInt(json, "IrcPort", this.ircPort);
@@ -109,6 +149,15 @@ public class IrcConfigFile extends JsonConfigFile {
       this.ircChannel = getString(json, "IrcChannel", this.ircChannel);
       this.ircPassword = getString(json, "IrcPassword", this.ircPassword);
       this.localHubPort = getInt(json, "LocalHubPort", this.localHubPort);
+
+      // Migrate v1 configs that had an empty ircHost (previously LAN-only) to the public IRC network
+      if (loadedVersion < CURRENT_CONFIG_VERSION && (this.ircHost == null || this.ircHost.trim().isEmpty())
+            && !"Local Hub".equalsIgnoreCase(this.transportMode)) {
+         this.ircHost = DEFAULT_PUBLIC_IRC_HOST;
+         this.ircPort = DEFAULT_PUBLIC_IRC_PORT;
+         this.ircUseTls = DEFAULT_PUBLIC_IRC_TLS;
+      }
+      this.configVersion = CURRENT_CONFIG_VERSION;
    }
 
    private static boolean getBool(JsonObject json, String key, boolean fallback) {
@@ -312,5 +361,81 @@ public class IrcConfigFile extends JsonConfigFile {
 
    public void setLocalHubPort(int localHubPort) {
       this.localHubPort = localHubPort > 1024 && localHubPort <= 65535 ? localHubPort : 26877;
+   }
+
+   public boolean isAutoFriendIrcFriends() {
+      return this.autoFriendIrcFriends;
+   }
+
+   public void setAutoFriendIrcFriends(boolean autoFriendIrcFriends) {
+      this.autoFriendIrcFriends = autoFriendIrcFriends;
+   }
+
+   public boolean isFriendJoinNotifications() {
+      return this.friendJoinNotifications;
+   }
+
+   public void setFriendJoinNotifications(boolean friendJoinNotifications) {
+      this.friendJoinNotifications = friendJoinNotifications;
+   }
+
+   public List<String> getIrcFriends() {
+      synchronized (this.ircFriends) {
+         return new ArrayList<String>(this.ircFriends);
+      }
+   }
+
+   public boolean isIrcFriend(String name) {
+      if (name == null || name.trim().isEmpty()) {
+         return false;
+      }
+      String clean = name.trim();
+      synchronized (this.ircFriends) {
+         for (String existing : this.ircFriends) {
+            if (existing.equalsIgnoreCase(clean)) {
+               return true;
+            }
+         }
+      }
+      return false;
+   }
+
+   public boolean addIrcFriend(String name) {
+      if (name == null || name.trim().isEmpty()) {
+         return false;
+      }
+      String clean = name.trim();
+      synchronized (this.ircFriends) {
+         for (String existing : this.ircFriends) {
+            if (existing.equalsIgnoreCase(clean)) {
+               return false;
+            }
+         }
+         this.ircFriends.add(clean);
+         return true;
+      }
+   }
+
+   public boolean removeIrcFriend(String name) {
+      if (name == null || name.trim().isEmpty()) {
+         return false;
+      }
+      String clean = name.trim();
+      synchronized (this.ircFriends) {
+         String toRemove = null;
+         for (String existing : this.ircFriends) {
+            if (existing.equalsIgnoreCase(clean)) {
+               toRemove = existing;
+               break;
+            }
+         }
+         return toRemove != null && this.ircFriends.remove(toRemove);
+      }
+   }
+
+   public void clearIrcFriends() {
+      synchronized (this.ircFriends) {
+         this.ircFriends.clear();
+      }
    }
 }

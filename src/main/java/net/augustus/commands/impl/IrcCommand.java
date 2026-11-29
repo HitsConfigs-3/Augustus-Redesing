@@ -1,6 +1,7 @@
 package net.augustus.commands.impl;
 
 import java.util.List;
+import net.augustus.ClientManagers;
 import net.augustus.commands.Command;
 import net.augustus.irc.ClientLevelSystem;
 import net.augustus.irc.IrcConfigFile;
@@ -8,7 +9,7 @@ import net.augustus.irc.IrcManager;
 import net.augustus.irc.IrcUserRecord;
 
 /**
- * CLI access to Augustus IRC chat, exclusive mode toggle, user original-nick lookup, level stats, and linking.
+ * CLI access to Augustus IRC chat, private messages, friends, user lookup, level stats, and linking.
  */
 public class IrcCommand extends Command {
    public IrcCommand() {
@@ -25,10 +26,91 @@ public class IrcCommand extends Command {
       }
 
       String sub = args[1].toLowerCase();
+      if ("help".equals(sub)) {
+         this.helpMessage();
+         return;
+      }
+
       if ("chat".equals(sub) || "mode".equals(sub)) {
          boolean next = !cfg.isExclusiveChatMode();
          cfg.setExclusiveChatMode(next);
          this.sendChat("Chat exclusivo de Augustus IRC: " + (next ? "§aActivado" : "§cDesactivado"));
+         return;
+      }
+
+      if ("msg".equals(sub) || "pm".equals(sub) || "dm".equals(sub) || "w".equals(sub) || "tell".equals(sub)) {
+         if (args.length < 4) {
+            this.sendChat("§7Uso: .irc msg <usuario> <mensaje>");
+            return;
+         }
+         String target = args[2];
+         String body = extractAfterTokens(rawMessage, 3);
+         if (!body.isEmpty()) {
+            irc.sendPrivateChat(target, body);
+         }
+         return;
+      }
+
+      if ("r".equals(sub) || "reply".equals(sub)) {
+         String body = extractAfterTokens(rawMessage, 2);
+         if (body.isEmpty()) {
+            this.sendChat("§7Uso: .irc r <mensaje>");
+            return;
+         }
+         irc.replyLastPrivateChat(body);
+         return;
+      }
+
+      if ("global".equals(sub)) {
+         String body = extractAfterTokens(rawMessage, 2);
+         if (body.isEmpty()) {
+            this.sendChat("§7Uso: .irc global <mensaje>");
+            return;
+         }
+         irc.sendIrcChat(body);
+         return;
+      }
+
+      if ("friend".equals(sub) || "friends".equals(sub)) {
+         if (args.length == 2 || "list".equalsIgnoreCase(args[2])) {
+            List<String> friends = cfg.getIrcFriends();
+            this.sendChat("§dAmigos de Augustus IRC (" + friends.size() + "):");
+            for (String f : friends) {
+               IrcUserRecord online = irc.resolveOnlineFriend(f);
+               if (online != null) {
+                  String lvlCol = ClientLevelSystem.minecraftColorCode(online.getLevel());
+                  String alt = online.usesDifferentServerNick() ? " §8(en juego: §7" + online.getCurrentNick() + "§8)" : "";
+                  this.sendChat("§a● §f" + f + " " + lvlCol + "[Lv." + online.getLevel() + "] §8- §d" + online.getServerContext() + alt);
+               } else {
+                  this.sendChat("§7○ §8" + f + " §7(Offline)");
+               }
+            }
+            return;
+         }
+         if ("add".equalsIgnoreCase(args[2]) && args.length >= 4) {
+            String target = args[3];
+            boolean added = irc.addIrcFriend(target);
+            ClientManagers.moduleManager.midClick.friends.add(target);
+            if (added) {
+               this.sendChat("§aAmigo agregado a Augustus IRC: §f" + target);
+            } else {
+               this.sendChat("§7" + target + " ya está en tu lista de amigos.");
+            }
+            return;
+         }
+         if (("remove".equalsIgnoreCase(args[2]) || "del".equalsIgnoreCase(args[2])) && args.length >= 4) {
+            String target = args[3];
+            boolean removed = irc.removeIrcFriend(target);
+            ClientManagers.moduleManager.midClick.friends.remove(target);
+            ClientManagers.moduleManager.midClick.removeSavedFriend(target);
+            if (removed) {
+               this.sendChat("§cAmigo eliminado de Augustus IRC: §f" + target);
+            } else {
+               this.sendChat("§7" + target + " no está en tu lista de amigos.");
+            }
+            return;
+         }
+         this.sendChat("§7Uso: .irc friend <list | add <nick> | remove <nick>>");
          return;
       }
 
@@ -39,8 +121,9 @@ public class IrcCommand extends Command {
             String orig = user.getDisplayOriginalNick();
             String lvlColor = ClientLevelSystem.minecraftColorCode(user.getLevel());
             String altSuffix = user.usesDifferentServerNick() ? " §8(en servidor: §7" + user.getCurrentNick() + "§8)" : "";
+            String friendTag = (!user.isLocalUser() && cfg.isIrcFriend(orig)) ? " §a[Friend]" : "";
             String badge = user.isPremiumLinked() ? "§a✔" : "§7•";
-            this.sendChat(badge + " §f" + orig + " " + lvlColor + "[Lv." + user.getLevel() + "]" + altSuffix);
+            this.sendChat(badge + " §f" + orig + " " + lvlColor + "[Lv." + user.getLevel() + "]" + friendTag + altSuffix);
          }
          return;
       }
@@ -48,12 +131,16 @@ public class IrcCommand extends Command {
       if ("who".equals(sub) && args.length >= 3) {
          IrcUserRecord match = irc.resolveUserByNameOrUuid(args[2], "");
          if (match == null) {
+            match = irc.resolveRemoteUserByAnyNick(args[2]);
+         }
+         if (match == null) {
             this.sendChat("§c" + args[2] + " §7no está conectado al IRC de Augustus.");
          } else {
             this.sendChat(
                "§f" + match.getCurrentNick() + " §7-> Nick Original: §d" + match.getDisplayOriginalNick()
                   + " §8| §7Nivel: " + ClientLevelSystem.minecraftColorCode(match.getLevel()) + match.getLevel()
-                  + " §8| " + (match.isPremiumLinked() ? "§aPremium Vinculada" : "§7Sin vincular")
+                  + " §8| §7Server: §f" + match.getServerContext()
+                  + " §8| " + (match.isPremiumLinked() ? "§aPremium" : "§7Local")
             );
          }
          return;
@@ -94,6 +181,16 @@ public class IrcCommand extends Command {
          return;
       }
 
+      if ("public".equals(sub)) {
+         cfg.setTransportMode("Auto");
+         cfg.setIrcHost(IrcConfigFile.DEFAULT_PUBLIC_IRC_HOST);
+         cfg.setIrcPort(IrcConfigFile.DEFAULT_PUBLIC_IRC_PORT);
+         cfg.setIrcUseTls(IrcConfigFile.DEFAULT_PUBLIC_IRC_TLS);
+         irc.reconnect();
+         this.sendChat("Conectando a la red global pública (" + cfg.getIrcHost() + ":" + cfg.getIrcPort() + ")...");
+         return;
+      }
+
       if ("server".equals(sub) && args.length >= 3) {
          cfg.setTransportMode("External IRC");
          cfg.setIrcHost(args[2]);
@@ -111,15 +208,34 @@ public class IrcCommand extends Command {
          return;
       }
 
-      String prefix = this.getCommand();
-      String msg = rawMessage.length() > prefix.length() ? rawMessage.substring(prefix.length()).trim() : "";
+      String msg = extractAfterTokens(rawMessage, 1);
       if (!msg.isEmpty()) {
          irc.sendIrcChat(msg);
       }
    }
 
+   private static String extractAfterTokens(String raw, int skipTokens) {
+      if (raw == null || raw.isEmpty()) {
+         return "";
+      }
+      int i = 0;
+      int len = raw.length();
+      for (int t = 0; t < skipTokens; t++) {
+         while (i < len && Character.isWhitespace(raw.charAt(i))) {
+            i++;
+         }
+         while (i < len && !Character.isWhitespace(raw.charAt(i))) {
+            i++;
+         }
+      }
+      while (i < len && Character.isWhitespace(raw.charAt(i))) {
+         i++;
+      }
+      return i < len ? raw.substring(i).trim() : "";
+   }
+
    @Override
    public void helpMessage() {
-      this.sendChat("§c" + this.getCommand() + "§7 <mensaje | chat | list | who <nick> | level | link | nick>");
+      this.sendChat("§c.irc §7<msg <nick> <texto> | r <texto> | friend <list/add/remove> | chat | list | who <nick> | level | link | public | local>");
    }
 }

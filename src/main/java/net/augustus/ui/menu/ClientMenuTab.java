@@ -253,7 +253,7 @@ public abstract class ClientMenuTab extends AugustusGuiScreen {
       }
 
       InterFontUtil titleFace = menuHeadingFont();
-      InterFontUtil hintFace = menuSmallFont();
+      InterFontUtil hintFace = menuBodyFont() != null ? menuBodyFont() : menuSmallFont();
       float cx = x + width * 0.5F;
       float cy = y + height * 0.5F;
       float cursorY = cy - (icon != null ? 22.0F : 10.0F);
@@ -269,16 +269,17 @@ public abstract class ClientMenuTab extends AugustusGuiScreen {
       }
 
       if (titleFace != null && title != null) {
-         titleFace.drawStringWithShadow(title, (double)(cx - titleFace.getStringWidth(title) * 0.5F),
-               (double)cursorY, TEXT_BASE);
-         cursorY += titleFace.getFontHeight() + 4.0F;
+         titleFace.drawStringWithShadow(title, (double)Math.round(cx - titleFace.getStringWidth(title) * 0.5F),
+               (double)Math.round(cursorY), TEXT_BASE);
+         cursorY += titleFace.getFontHeight() + 5.0F;
       }
 
       if (hintFace != null && hint != null && height > 76.0F) {
          float maxW = Math.max(40.0F, width - 28.0F);
+         int hintColor = UiTheme.scaleAlpha(TEXT_SUB, 0.94F);
          if (hintFace.getStringWidth(hint) <= maxW) {
-            hintFace.drawStringWithShadow(hint, (double)(cx - hintFace.getStringWidth(hint) * 0.5F),
-                  (double)cursorY, UiTheme.scaleAlpha(TEXT_SUB, 0.92F));
+            hintFace.drawString(hint, (double)Math.round(cx - hintFace.getStringWidth(hint) * 0.5F),
+                  (double)Math.round(cursorY), hintColor);
          } else {
             String[] words = hint.split(" ");
             StringBuilder line = new StringBuilder();
@@ -286,9 +287,9 @@ public abstract class ClientMenuTab extends AugustusGuiScreen {
                String test = line.length() == 0 ? w : line + " " + w;
                if (hintFace.getStringWidth(test) > maxW && line.length() > 0) {
                   String s = line.toString();
-                  hintFace.drawStringWithShadow(s, (double)(cx - hintFace.getStringWidth(s) * 0.5F),
-                        (double)cursorY, UiTheme.scaleAlpha(TEXT_SUB, 0.92F));
-                  cursorY += hintFace.getFontHeight() + 1.5F;
+                  hintFace.drawString(s, (double)Math.round(cx - hintFace.getStringWidth(s) * 0.5F),
+                        (double)Math.round(cursorY), hintColor);
+                  cursorY += hintFace.getFontHeight() + 2.0F;
                   line = new StringBuilder(w);
                } else {
                   line = new StringBuilder(test);
@@ -296,8 +297,8 @@ public abstract class ClientMenuTab extends AugustusGuiScreen {
             }
             if (line.length() > 0) {
                String s = line.toString();
-               hintFace.drawStringWithShadow(s, (double)(cx - hintFace.getStringWidth(s) * 0.5F),
-                     (double)cursorY, UiTheme.scaleAlpha(TEXT_SUB, 0.92F));
+               hintFace.drawString(s, (double)Math.round(cx - hintFace.getStringWidth(s) * 0.5F),
+                     (double)Math.round(cursorY), hintColor);
             }
          }
       }

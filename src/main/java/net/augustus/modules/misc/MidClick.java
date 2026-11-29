@@ -72,15 +72,28 @@ public class MidClick extends Module implements ClickListener, TickListener {
       this.friends.clear();
       this.savedFriendsSetting.clear();
       this.savedFriendsCache.clear();
+      net.augustus.irc.IrcManager.getInstance().getConfig().clearIrcFriends();
    }
 
    public boolean isFriend(Entity entity) {
+      if (entity instanceof EntityPlayer) {
+         if (this.isToggled()) {
+            String name = entity.getName();
+            String uuid = ((EntityPlayer)entity).getUniqueID() != null ? ((EntityPlayer)entity).getUniqueID().toString() : "";
+            boolean localOrIrc = this.friends.contains(name)
+               || net.augustus.irc.IrcManager.getInstance().isIrcFriendMatch(name, uuid);
+            return this.reverse.getValue() != localOrIrc;
+         }
+         return false;
+      }
       return this.isFriend(entity.getName());
    }
 
    public boolean isFriend(String name, boolean ignoreOnline) {
       if (this.isToggled()) {
-         return this.reverse.getValue() != this.friends.contains(name);
+         boolean localOrIrc = this.friends.contains(name)
+            || net.augustus.irc.IrcManager.getInstance().isIrcFriendMatch(name, "");
+         return this.reverse.getValue() != localOrIrc;
       }
       return false;
    }
@@ -163,12 +176,21 @@ public class MidClick extends Module implements ClickListener, TickListener {
          );
          if (hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY && hit.entityHit instanceof EntityPlayer) {
             String playerName = hit.entityHit.getName();
-            if (this.friends.contains(playerName)) {
+            String uuid = ((EntityPlayer)hit.entityHit).getUniqueID() != null ? ((EntityPlayer)hit.entityHit).getUniqueID().toString() : "";
+            net.augustus.irc.IrcManager irc = net.augustus.irc.IrcManager.getInstance();
+            if (this.friends.contains(playerName) || irc.isIrcFriendMatch(playerName, uuid)) {
                this.friends.remove(playerName);
                this.removeSavedFriend(playerName);
+               irc.removeIrcFriend(playerName);
+               net.augustus.irc.IrcUserRecord rec = irc.resolveUserByNameOrUuid(playerName, uuid);
+               if (rec != null) {
+                  irc.removeIrcFriend(rec.getDisplayOriginalNick());
+               }
             } else {
                if (KeyboardInputUtil.isKeyDown(mc.gameSettings.keyBindSneak.getKeyCode())) {
                   this.saveFriend(playerName);
+                  net.augustus.irc.IrcUserRecord rec = irc.resolveUserByNameOrUuid(playerName, uuid);
+                  irc.addIrcFriend(rec != null ? rec.getDisplayOriginalNick() : playerName);
                }
                this.friends.add(playerName);
             }

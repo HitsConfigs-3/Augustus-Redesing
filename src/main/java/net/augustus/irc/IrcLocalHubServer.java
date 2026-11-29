@@ -137,6 +137,11 @@ final class IrcLocalHubServer {
                this.broadcast(line);
             } else if (line.startsWith("AUG1|MSG|")) {
                this.broadcast(line);
+            } else if (line.startsWith("AUG1|DM|")) {
+               String targetNodeId = extractField(line, 3);
+               if (!targetNodeId.isEmpty()) {
+                  this.sendToNode(targetNodeId, line);
+               }
             } else if (line.startsWith("AUG1|BYE|")) {
                String nodeId = extractField(line, 2);
                if (!nodeId.isEmpty()) {
@@ -163,6 +168,17 @@ final class IrcLocalHubServer {
          if (!client.send(line)) {
             this.clients.remove(client);
             client.close();
+         }
+      }
+   }
+
+   private void sendToNode(String targetNodeId, String line) {
+      for (ClientConn client : this.clients) {
+         if (targetNodeId.equals(client.nodeId)) {
+            if (!client.send(line)) {
+               this.clients.remove(client);
+               client.close();
+            }
          }
       }
    }

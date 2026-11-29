@@ -25,6 +25,8 @@ public class IRC extends Module {
    public final BooleanValue ownNametagLogo;
    public final BooleanValue tabListBadges;
    public final BooleanValue shareServerStatus;
+   public final BooleanValue autoFriendIrc;
+   public final BooleanValue friendJoinAlert;
    public final ActionSetting openIrcMenu;
    public final ActionSetting linkPremiumAccount;
 
@@ -109,6 +111,22 @@ public class IRC extends Module {
       });
       this.shareServerStatus = vShareServerStatus;
 
+      final BooleanValue vAutoFriendIrc = new BooleanValue(this, "AutoFriendIRC", cfg.isAutoFriendIrcFriends());
+      vAutoFriendIrc.withChangeListener(() -> {
+         if (!this.syncing) {
+            cfg.setAutoFriendIrcFriends(vAutoFriendIrc.getValue());
+         }
+      });
+      this.autoFriendIrc = vAutoFriendIrc;
+
+      final BooleanValue vFriendJoinAlert = new BooleanValue(this, "FriendJoinAlert", cfg.isFriendJoinNotifications());
+      vFriendJoinAlert.withChangeListener(() -> {
+         if (!this.syncing) {
+            cfg.setFriendJoinNotifications(vFriendJoinAlert.getValue());
+         }
+      });
+      this.friendJoinAlert = vFriendJoinAlert;
+
       this.openIrcMenu = new ActionSetting(this, "Open Augustus IRC", () -> {
          GuiScreen prev = mc.currentScreen;
          int idx = Augustus.getInstance().getClientTabManager().indexOf(IrcMenuTab.class);
@@ -134,6 +152,8 @@ public class IRC extends Module {
          this.ownNametagLogo.setValue(cfg.isShowOwnNametagLogo());
          this.tabListBadges.setValue(cfg.isShowTabBadges());
          this.shareServerStatus.setValue(cfg.isShareServerStatus());
+         this.autoFriendIrc.setValue(cfg.isAutoFriendIrcFriends());
+         this.friendJoinAlert.setValue(cfg.isFriendJoinNotifications());
          if (this.isToggled() != cfg.isIrcEnabled()) {
             this.setToggled(cfg.isIrcEnabled(), false);
          }

@@ -14,6 +14,7 @@ public final class IrcUserRecord {
    private volatile int level;
    private volatile long playTimeMillis;
    private volatile String serverContext;
+   private volatile String ircNick = "";
    private volatile long lastSeenMillis;
    private final boolean localUser;
 
@@ -76,6 +77,14 @@ public final class IrcUserRecord {
       return this.serverContext;
    }
 
+   public String getIrcNick() {
+      return this.ircNick;
+   }
+
+   public void setIrcNick(String ircNick) {
+      this.ircNick = safeNick(ircNick);
+   }
+
    public long getLastSeenMillis() {
       return this.lastSeenMillis;
    }
@@ -129,6 +138,16 @@ public final class IrcUserRecord {
          return false;
       }
       return gameNick.equalsIgnoreCase(this.currentNick) || gameNick.equalsIgnoreCase(this.originalNick);
+   }
+
+   public boolean matchesAnyNick(String query) {
+      if (query == null || query.trim().isEmpty()) {
+         return false;
+      }
+      String clean = query.trim();
+      return clean.equalsIgnoreCase(this.originalNick)
+         || clean.equalsIgnoreCase(this.currentNick)
+         || (!this.ircNick.isEmpty() && clean.equalsIgnoreCase(this.ircNick));
    }
 
    public static String normalizeUuid(String raw) {

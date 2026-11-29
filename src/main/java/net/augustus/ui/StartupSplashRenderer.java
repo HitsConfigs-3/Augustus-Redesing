@@ -77,13 +77,14 @@ public final class StartupSplashRenderer {
          return;
       }
       long now = System.currentTimeMillis();
-      if (now - lastRenderMs < 18L) {
+      if (now - lastRenderMs < 15L) {
          return;
       }
+      float dt = lastRenderMs > 0L ? Math.min(0.08F, (float)(now - lastRenderMs) / 1000.0F) : 0.016F;
       if (displayedProgress < floorProgress) {
-         displayedProgress = floorProgress;
+         displayedProgress += (floorProgress - displayedProgress) * Math.min(1.0F, dt * 10.0F);
       } else if (displayedProgress < ceilProgress) {
-         float step = Math.max(0.0035F, (ceilProgress - displayedProgress) * 0.075F);
+         float step = Math.max(0.0025F, (ceilProgress - displayedProgress) * Math.min(0.35F, dt * 3.8F));
          displayedProgress = Math.min(ceilProgress, displayedProgress + step);
       }
       renderFrame(displayedProgress);
@@ -97,22 +98,26 @@ public final class StartupSplashRenderer {
       float clamped = Math.max(displayedProgress, Math.min(1.0F, targetProgress));
       ensureLockupUploaded();
 
-      if (clamped - displayedProgress <= 0.01F) {
+      float delta = clamped - displayedProgress;
+      if (delta <= 0.005F) {
          displayedProgress = clamped;
          renderFrame(displayedProgress);
          return;
       }
 
-      int steps = clamped >= 0.99F ? 10 : 7;
+      int steps = Math.max(12, Math.min(28, Math.round(delta * 55.0F)));
+      if (clamped >= 0.99F) {
+         steps = Math.max(steps, 18);
+      }
       float start = displayedProgress;
       for (int i = 1; i <= steps; i++) {
          float t = (float)i / (float)steps;
-         float eased = 1.0F - (1.0F - t) * (1.0F - t);
-         displayedProgress = start + (clamped - start) * eased;
+         float eased = 1.0F - (float)Math.pow(1.0D - (double)t, 3.0D);
+         displayedProgress = start + delta * eased;
          renderFrame(displayedProgress);
          if (i < steps) {
             try {
-               Thread.sleep(8L);
+               Thread.sleep(10L);
             } catch (InterruptedException ignored) {
                Thread.currentThread().interrupt();
                break;
@@ -121,7 +126,7 @@ public final class StartupSplashRenderer {
       }
       if (clamped >= 0.999F) {
          try {
-            Thread.sleep(70L);
+            Thread.sleep(90L);
          } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
          }
@@ -359,11 +364,28 @@ public final class StartupSplashRenderer {
       }
       float barX = ((float)winW - barW) * 0.5F;
 
-      // 3. Sleek dark track + solid theme-matched Augustus accent fill bar
+      // 3. Sleek dark track + animated gradient bar with traveling shimmer & leading glow
       drawSolidRect(barX, barY, barW, barH, TRACK_COLOR);
       float fillW = barW * Math.max(0.0F, Math.min(1.0F, progress));
       if (fillW >= 1.0F) {
-         drawSolidRect(barX, barY, fillW, barH, resolveThemeBarColor());
+         int baseCol = resolveThemeBarColor();
+         int brightCol = brightenColor(baseCol, 0.32F);
+         drawHorizontalGradientRect(barX, barY, fillW, barH, baseCol, brightCol);
+
+         // Traveling shimmer highlight across the filled segment
+         long elapsed = System.currentTimeMillis() - startTimeMs;
+         float cycle = (float)(elapsed % 1400L) / 1400.0F;
+         float shimmerW = Math.min(fillW, Math.max(32.0F, fillW * 0.28F));
+         float shimmerX = barX + (fillW + shimmerW) * cycle - shimmerW;
+         float visStart = Math.max(barX, shimmerX);
+         float visEnd = Math.min(barX + fillW, shimmerX + shimmerW);
+         if (visEnd > visStart) {
+            drawHorizontalGradientRect(visStart, barY, visEnd - visStart, barH, 0x00FFFFFF, 0x55FFFFFF);
+         }
+
+         // Soft glowing tip at the leading edge
+         float tipW = Math.min(fillW, 10.0F);
+         drawHorizontalGradientRect(barX + fillW - tipW, barY, tipW, barH, 0x00FFFFFF, 0x66FFFFFF);
       }
 
       lastRenderMs = System.currentTimeMillis();
@@ -462,5 +484,16 @@ public final class StartupSplashRenderer {
       wr.pos((double)(x + w), (double)y, 0.0D).color(rr, rg, rb, ra).endVertex();
       wr.pos((double)x, (double)y, 0.0D).color(lr, lg, lb, la).endVertex();
       tess.draw();
+   }
+
+   private static int brightenColor(int argb, float amount) {
+      int a = (argb >>> 24) & 0xFF;
+      int r = (argb >> 16) & 0xFF;
+      int g = (argb >> 8) & 0xFF;
+      int b = argb & 0xFF;
+      int nr = Math.min(255, Math.round(r + (255 - r) * amount));
+      int ng = Math.min(255, Math.round(g + (255 - g) * amount));
+      int nb = Math.min(255, Math.round(b + (255 - b) * amount));
+      return (a << 24) | (nr << 16) | (ng << 8) | nb;
    }
 }
