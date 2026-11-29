@@ -205,16 +205,13 @@ public final class StartupSplashRenderer {
          g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
          g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
 
-         g.setColor(new Color(18, 21, 25, 255));
-         g.fillRect(0, 0, width, height);
-
          if (rawMark != null) {
             int markY = (height - markH) / 2;
             g.drawImage(rawMark, padX, markY, markW, markH, null);
          }
 
          g.setFont(trackedFont);
-         g.setColor(new Color(248, 250, 252, 255));
+         g.setColor(new Color(138, 146, 160, 255));
          int textX = padX + markW + gap - (int)Math.round(vb.getX());
          // Align the visual center of uppercase glyphs horizontally with the mark's center.
          float textBaseline = (float)height * 0.5F - (float)(vb.getY() + vb.getHeight() * 0.5);
@@ -260,8 +257,8 @@ public final class StartupSplashRenderer {
                int b = argb & 0xFF;
                float lum = (0.299F * r + 0.587F * g + 0.114F * b) / 255.0F;
                float verticalFade = 1.0F - ((float)y / (float)Math.max(1, h - 1));
-               int tone = Math.max(190, Math.min(255, Math.round(196.0F + lum * 42.0F + verticalFade * 17.0F)));
-               px[y * w + x] = (a << 24) | (tone << 16) | (tone << 8) | Math.min(255, tone + 2);
+               int tone = Math.max(122, Math.min(176, Math.round(126.0F + lum * 34.0F + verticalFade * 14.0F)));
+               px[y * w + x] = (a << 24) | (tone << 16) | (tone << 8) | Math.min(188, tone + 8);
             }
          }
          BufferedImage white = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
@@ -361,31 +358,23 @@ public final class StartupSplashRenderer {
          wr.pos((double)(lockupX + drawW), (double)lockupY, 0.0D).tex(1.0D - uPad, vPad).color(255, 255, 255, 255).endVertex();
          wr.pos((double)lockupX, (double)lockupY, 0.0D).tex(uPad, vPad).color(255, 255, 255, 255).endVertex();
          tess.draw();
+
+         // ReactBits-style diagonal Shiny sweep masked cleanly to the logo + wordmark alpha channel
+         renderLockupShinySweep(lockupX, lockupY, drawW, drawH, uPad, vPad);
       }
       float barX = ((float)winW - barW) * 0.5F;
 
-      // 3. Sleek dark track + animated gradient bar with traveling shimmer & leading glow
+      // 3. Sleek dark track + smooth gradient progress bar with subtle leading glow
       drawSolidRect(barX, barY, barW, barH, TRACK_COLOR);
       float fillW = barW * Math.max(0.0F, Math.min(1.0F, progress));
       if (fillW >= 1.0F) {
          int baseCol = resolveThemeBarColor();
-         int brightCol = brightenColor(baseCol, 0.32F);
+         int brightCol = brightenColor(baseCol, 0.30F);
          drawHorizontalGradientRect(barX, barY, fillW, barH, baseCol, brightCol);
-
-         // Traveling shimmer highlight across the filled segment
-         long elapsed = System.currentTimeMillis() - startTimeMs;
-         float cycle = (float)(elapsed % 1400L) / 1400.0F;
-         float shimmerW = Math.min(fillW, Math.max(32.0F, fillW * 0.28F));
-         float shimmerX = barX + (fillW + shimmerW) * cycle - shimmerW;
-         float visStart = Math.max(barX, shimmerX);
-         float visEnd = Math.min(barX + fillW, shimmerX + shimmerW);
-         if (visEnd > visStart) {
-            drawHorizontalGradientRect(visStart, barY, visEnd - visStart, barH, 0x00FFFFFF, 0x55FFFFFF);
-         }
 
          // Soft glowing tip at the leading edge
          float tipW = Math.min(fillW, 10.0F);
-         drawHorizontalGradientRect(barX + fillW - tipW, barY, tipW, barH, 0x00FFFFFF, 0x66FFFFFF);
+         drawHorizontalGradientRect(barX + fillW - tipW, barY, tipW, barH, 0x00FFFFFF, 0x55FFFFFF);
       }
 
       lastRenderMs = System.currentTimeMillis();
@@ -484,6 +473,59 @@ public final class StartupSplashRenderer {
       wr.pos((double)(x + w), (double)y, 0.0D).color(rr, rg, rb, ra).endVertex();
       wr.pos((double)x, (double)y, 0.0D).color(lr, lg, lb, la).endVertex();
       tess.draw();
+   }
+
+   private static void renderLockupShinySweep(float x, float y, float w, float h, double uPad, double vPad) {
+      long elapsed = System.currentTimeMillis() - startTimeMs + 420L;
+      float cycle = (float)(elapsed % 1250L) / 1250.0F;
+      float beamCenter = -0.32F + cycle * 1.64F;
+      float halfWidth = 0.22F;
+      int slices = 56;
+
+      GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
+      Tessellator tess = Tessellator.getInstance();
+      WorldRenderer wr = tess.getWorldRenderer();
+      double uSpan = (1.0D - uPad) - uPad;
+
+      // Two additive passes make the white specular shine pop clearly over the silver base
+      for (int pass = 0; pass < 2; pass++) {
+         wr.begin(7, DefaultVertexFormats.POSITION_TEX_COLOR);
+         for (int i = 0; i < slices; i++) {
+            float t0 = (float)i / (float)slices;
+            float t1 = (float)(i + 1) / (float)slices;
+            float x0 = x + w * t0;
+            float x1 = x + w * t1;
+            double u0 = uPad + uSpan * (double)t0;
+            double u1 = uPad + uSpan * (double)t1;
+
+            int aTopLeft = shinyAlphaAt(t0, 0.0F, beamCenter, halfWidth);
+            int aTopRight = shinyAlphaAt(t1, 0.0F, beamCenter, halfWidth);
+            int aBotRight = shinyAlphaAt(t1, 1.0F, beamCenter, halfWidth);
+            int aBotLeft = shinyAlphaAt(t0, 1.0F, beamCenter, halfWidth);
+
+            if ((aTopLeft | aTopRight | aBotRight | aBotLeft) == 0) {
+               continue;
+            }
+
+            wr.pos((double)x0, (double)(y + h), 0.0D).tex(u0, 1.0D - vPad).color(255, 255, 255, aBotLeft).endVertex();
+            wr.pos((double)x1, (double)(y + h), 0.0D).tex(u1, 1.0D - vPad).color(255, 255, 255, aBotRight).endVertex();
+            wr.pos((double)x1, (double)y, 0.0D).tex(u1, vPad).color(255, 255, 255, aTopRight).endVertex();
+            wr.pos((double)x0, (double)y, 0.0D).tex(u0, vPad).color(255, 255, 255, aTopLeft).endVertex();
+         }
+         tess.draw();
+      }
+      GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+   }
+
+   private static int shinyAlphaAt(float u, float v, float beamCenter, float halfWidth) {
+      float slantedU = u - v * 0.14F;
+      float dist = Math.abs(slantedU - beamCenter);
+      if (dist >= halfWidth) {
+         return 0;
+      }
+      double wave = 0.5D + 0.5D * Math.cos(Math.PI * (double)dist / (double)halfWidth);
+      float intensity = (float)Math.pow(wave, 1.25D);
+      return Math.max(0, Math.min(255, Math.round(intensity * 255.0F)));
    }
 
    private static int brightenColor(int argb, float amount) {

@@ -529,12 +529,29 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       float aspect = BRAND_MARK.isReady() && BRAND_MARK.getAspect() > 0.0F ? BRAND_MARK.getAspect() : (510.0F / 560.0F);
       float markW = MARK_H * aspect;
       float markAlpha = UiAnimation.clamp01(alpha * 1.1F);
-      int markTint = UiTheme.scaleAlpha(0xFFFFFFFF, markAlpha);
-      BRAND_MARK.draw(this.X((this.designW - markW) * 0.5F), this.Y(MARK_TOP + lift), this.S(markW),
-            this.S(MARK_H), UiTheme.accentColor(), markTint, markTint);
+      int accent = UiTheme.accentColor();
+      float cycle = (float)(System.currentTimeMillis() % 2400L) / 2400.0F;
+      float beamCenter = -0.35F + cycle * 1.70F;
 
-      this.trackedCentre(FontManager.interBold, this.brandWordmark(), this.designW * 0.5F, WORD_TOP + lift, FS_WORD,
-            WORD_TRACK, UiTheme.scaleAlpha(TEXT_FOOT, alpha));
+      float markGlow = shinyIntensityAt(0.5F, beamCenter, 0.42F);
+      int markBaseColor = UiTheme.lerpArgb(accent, 0xFF8B95A8, 0.25F);
+      int markBrightColor = UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.72F);
+      int markTint = UiTheme.scaleAlpha(UiTheme.lerpArgb(0xFFDCE2EC, markBrightColor, markGlow), markAlpha);
+      float mx = this.X((this.designW - markW) * 0.5F);
+      float my = this.Y(MARK_TOP + lift);
+      float mw = this.S(markW);
+      float mh = this.S(MARK_H);
+      BRAND_MARK.draw(mx, my, mw, mh, markBaseColor, markTint, markTint);
+      if (markGlow > 0.02F) {
+         net.minecraft.client.renderer.GlStateManager.enableBlend();
+         net.minecraft.client.renderer.GlStateManager.blendFunc(org.lwjgl.opengl.GL11.GL_SRC_ALPHA, org.lwjgl.opengl.GL11.GL_ONE);
+         int shineTint = UiTheme.scaleAlpha(markBrightColor, markGlow * 0.80F * markAlpha);
+         BRAND_MARK.draw(mx, my, mw, mh, markBrightColor, shineTint, shineTint);
+         net.minecraft.client.renderer.GlStateManager.blendFunc(org.lwjgl.opengl.GL11.GL_SRC_ALPHA, org.lwjgl.opengl.GL11.GL_ONE_MINUS_SRC_ALPHA);
+      }
+
+      this.trackedCentreShiny(FontManager.interBold, this.brandWordmark(), this.designW * 0.5F, WORD_TOP + lift, FS_WORD,
+            WORD_TRACK, accent, alpha, beamCenter);
 
       this.drawColumn(COLUMN_CENTER, alpha, 3);
    }
@@ -1002,7 +1019,11 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       }
       String id = this.hitTest(this.toDesignX((float)mouseX), this.toDesignY((float)mouseY));
       if (id != null) {
-         this.activate(id);
+         try {
+            this.activate(id);
+         } catch (Throwable t) {
+            t.printStackTrace();
+         }
       }
    }
 
@@ -1282,6 +1303,43 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
          float tracking, int argb) {
       float width = this.trackedWidth(face, value, size, tracking);
       this.trackedLeft(face, value, centreDesignX - width / this.scale * 0.5F, designY, size, tracking, argb);
+   }
+
+   private void trackedCentreShiny(InterFontUtil face, String value, float centreDesignX, float designY, float size,
+         float tracking, int accentColor, float alpha, float beamCenter) {
+      if (face == null || value == null || value.isEmpty()) {
+         return;
+      }
+      float totalWidth = Math.max(1.0F, this.trackedWidth(face, value, size, tracking));
+      float leftDesignX = centreDesignX - totalWidth / this.scale * 0.5F;
+      float unit = this.S(size) / face.getEffectiveSize();
+      float trackingPx = this.S(tracking);
+      float drawSize = this.S(size);
+      float startPen = this.X(leftDesignX);
+      float pen = startPen;
+      float y = this.Y(designY);
+
+      int baseColor = UiTheme.lerpArgb(0xFF9AA3B5, accentColor, 0.42F);
+      int shineColor = UiTheme.lerpArgb(accentColor, 0xFFFFFFFF, 0.78F);
+
+      for (int i = 0; i < value.length(); i++) {
+         String glyph = value.substring(i, i + 1);
+         float glyphW = face.getStringWidth(glyph) * unit;
+         float u = ((pen + glyphW * 0.5F) - startPen) / totalWidth;
+         float glow = shinyIntensityAt(u, beamCenter, 0.28F);
+         int glyphColor = UiTheme.scaleAlpha(UiTheme.lerpArgb(baseColor, shineColor, glow), alpha);
+         face.drawStringAtSize(glyph, pen, y, drawSize, glyphColor, false);
+         pen += glyphW + trackingPx;
+      }
+   }
+
+   private static float shinyIntensityAt(float u, float beamCenter, float halfWidth) {
+      float dist = Math.abs(u - beamCenter);
+      if (dist >= halfWidth) {
+         return 0.0F;
+      }
+      double wave = Math.max(0.0D, 0.5D + 0.5D * Math.cos(Math.PI * (double)dist / (double)halfWidth));
+      return (float)Math.pow(wave, 1.35D);
    }
 
    private float textWidth(InterFontUtil face, String value, float size) {
