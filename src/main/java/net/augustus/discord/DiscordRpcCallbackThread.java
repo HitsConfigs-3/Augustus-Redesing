@@ -18,12 +18,31 @@ public class DiscordRpcCallbackThread extends Thread {
    @Override
    public void finalize() {
       DiscordRpcManager.setConnected(this.discordRpcManager, false);
-      DiscordRPC.discordShutdown();
+      if (!this.discordRpcManager.isUsingIpc()) {
+         DiscordRPC.discordShutdown();
+      }
    }
 
    @Override
    public void run() {
       long lastRefreshMs = System.currentTimeMillis();
+      if (this.discordRpcManager.isUsingIpc()) {
+         while (!this.isInterrupted() && DiscordRpcManager.isConnected(this.discordRpcManager)) {
+            this.discordRpcManager.pollIpc();
+            long now = System.currentTimeMillis();
+            if (now - lastRefreshMs >= 15000L) {
+               lastRefreshMs = now;
+               this.discordRpcManager.refreshPresence();
+            }
+            try {
+               Thread.sleep(100L);
+            } catch (InterruptedException e) {
+               return;
+            }
+         }
+         return;
+      }
+
       while (!this.isInterrupted() && DiscordRPC.isAvailable()) {
          if (!DiscordRpcManager.isConnected(this.discordRpcManager)) {
             if (DiscordRpcManager.getConnectTimer(this.discordRpcManager).reached(10000L)) {
