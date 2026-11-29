@@ -591,8 +591,19 @@ public final class IrcManager implements MC {
             created.setIrcNick(ircNick);
          }
          this.remoteUsers.put(nodeId, created);
-         if (!created.getDisplayOriginalNick().isEmpty()) {
-            MinotarAvatarCache.getAvatar(created.getDisplayOriginalNick(), 40);
+         final String avatarNick = created.getDisplayOriginalNick();
+         if (!avatarNick.isEmpty()) {
+            Runnable loadAvatar = () -> {
+               try {
+                  MinotarAvatarCache.getAvatar(avatarNick, 40);
+               } catch (Throwable ignored) {
+               }
+            };
+            if (mc != null && mc.isCallingFromMinecraftThread()) {
+               loadAvatar.run();
+            } else if (mc != null) {
+               PacketThreadUtil.runOnMainThreadImmediate(loadAvatar);
+            }
          }
          if (this.config.isFriendJoinNotifications()
                && (this.config.isIrcFriend(created.getDisplayOriginalNick()) || this.config.isIrcFriend(created.getCurrentNick()))) {

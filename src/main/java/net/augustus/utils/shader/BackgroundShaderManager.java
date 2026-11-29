@@ -85,15 +85,20 @@ public class BackgroundShaderManager {
       if (this.currentShader == null || !this.currentShader.isCompiled()) {
          return false;
       }
-      GlStateManager.disableCull();
-      GlStateManager.enableTexture2D();
-      GlStateManager.disableBlend();
-      GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-      this.currentShader.render(1800.0F);
-      GlStateManager.enableBlend();
-      GlStateManager.enableCull();
-      GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-      return true;
+      try {
+         GlStateManager.disableCull();
+         GlStateManager.enableTexture2D();
+         GlStateManager.disableBlend();
+         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+         this.currentShader.render(1800.0F);
+         return true;
+      } catch (Throwable t) {
+         return false;
+      } finally {
+         GlStateManager.enableBlend();
+         GlStateManager.enableCull();
+         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+      }
    }
 
    private void extractResourceFile(String str, String str2, boolean flag) {

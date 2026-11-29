@@ -565,7 +565,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private float contentTransitionDir = 1.0F;
    private final ModernButton[] configBarButtons = new ModernButton[]{
       new ModernButton(), new ModernButton(), new ModernButton(),
-      new ModernButton(), new ModernButton(), new ModernButton()
+      new ModernButton(), new ModernButton(), new ModernButton(),
+      new ModernButton()
    };
 
    public PopupHost getPopupHost() {
@@ -3311,14 +3312,14 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       int areaLeft = this.layoutOffsetX();
       int areaRight = width - CONTENT_TRAILING_PADDING;
       int topBarY = 66;
-      String[] labels = new String[]{"Create", "Load", "Save", "Folder", "Refresh", "Delete"};
+      String[] labels = new String[]{"Create", "Load", "Unload", "Save", "Folder", "Refresh", "Delete"};
       LucideIcon[] icons = new LucideIcon[]{
-         LucideIcon.PLUS, LucideIcon.UPLOAD, LucideIcon.DOWNLOAD, LucideIcon.FOLDER, LucideIcon.REFRESH_CW, LucideIcon.TRASH_2
+         LucideIcon.PLUS, LucideIcon.UPLOAD, LucideIcon.CLOSE, LucideIcon.DOWNLOAD, LucideIcon.FOLDER, LucideIcon.REFRESH_CW, LucideIcon.TRASH_2
       };
       int btnX = areaLeft;
       for (int i = 0; i < labels.length; i++) {
          int btnW = (int)FontManager.interMedium.getStringWidth(labels[i]) + 34;
-         ModernButton.Variant variant = i == 0 ? ModernButton.Variant.PRIMARY : (i == 5 ? ModernButton.Variant.DANGER : ModernButton.Variant.GLASS);
+         ModernButton.Variant variant = i == 0 ? ModernButton.Variant.PRIMARY : (i == 6 ? ModernButton.Variant.DANGER : ModernButton.Variant.GLASS);
          this.configBarButtons[i].render((float)btnX, (float)topBarY, (float)btnW, 26.0F, labels[i], icons[i], variant, mouseX, mouseY);
          btnX += btnW + 8;
       }
@@ -3784,7 +3785,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       int areaLeft = this.layoutOffsetX();
       int areaRight = width - CONTENT_TRAILING_PADDING;
       int topBarY = 66;
-      String[] labels = new String[]{"Create", "Load", "Save", "Folder", "Refresh", "Delete"};
+      String[] labels = new String[]{"Create", "Load", "Unload", "Save", "Folder", "Refresh", "Delete"};
       int btnX = areaLeft;
       for (int i = 0; i < labels.length; i++) {
          int btnW = (int)FontManager.interMedium.getStringWidth(labels[i]) + 34;
@@ -3797,15 +3798,18 @@ public class MainClickGuiWindow extends ClickGuiWindow {
                   configPanel.loadSelectedConfig();
                   return;
                case 2:
-                  configPanel.saveSelectedConfig();
+                  configPanel.unloadCurrentConfig();
                   return;
                case 3:
-                  configPanel.openConfigsFolder();
+                  configPanel.saveSelectedConfig();
                   return;
                case 4:
-                  configPanel.refreshConfigsAsync();
+                  configPanel.openConfigsFolder();
                   return;
                case 5:
+                  configPanel.refreshConfigsAsync();
+                  return;
+               case 6:
                   configPanel.deleteSelectedConfig();
                   return;
             }

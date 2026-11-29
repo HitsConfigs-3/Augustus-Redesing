@@ -443,6 +443,32 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       }
    }
 
+   public void unloadCurrentConfig() {
+      String unloadedName = this.selectedConfig != null ? this.selectedConfig.getConfigName() : "";
+      if (Augustus.getInstance() != null && Augustus.getInstance().getModuleManager() != null) {
+         net.augustus.modules.ModuleManager mm = Augustus.getInstance().getModuleManager();
+         for (Object obj : mm.getModules()) {
+            if (!(obj instanceof net.augustus.modules.Module)) {
+               continue;
+            }
+            net.augustus.modules.Module m = (net.augustus.modules.Module)obj;
+            if (m == mm.clickGui || m == mm.clientSettings || m == mm.irc || m == mm.noDiscordRPC) {
+               continue;
+            }
+            if (m.isToggled()) {
+               m.setToggled(false, false);
+            }
+         }
+         Augustus.getInstance().getConfigManager().saveAllAsync();
+      }
+      this.selectedConfig = null;
+      ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
+      String msg = unloadedName.isEmpty()
+         ? "Config descargada (módulos desactivados)"
+         : ("Config descargada: §d" + unloadedName);
+      notifyConfigStatus(msg, NotificationLevel.INFO);
+   }
+
    public void saveSelectedConfig() {
       if (Augustus.getInstance().isConfigEditingEnabled() && this.selectedConfig != null) {
          String configName = this.selectedConfig.getConfigName();
