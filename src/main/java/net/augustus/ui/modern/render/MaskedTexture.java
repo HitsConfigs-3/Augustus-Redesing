@@ -42,8 +42,20 @@ public final class MaskedTexture {
    private int[] artworkRgb;
    private int artworkWidth;
    private int artworkHeight;
-   /** Accent the uploaded texture was built for, or 0 when the upload is the untouched artwork. */
-   private int tintedAccent;
+   /**
+    * How many distinct accent uploads are kept alive at once.
+    *
+    * <p>WHY more than one: a single slot is a thrash trap. Once several call sites ask for the same
+    * artwork in different accents inside one frame - the home hero paints its logo with a base tone and
+    * again with a highlight tone, and the footer with the raw client colour - a one-slot cache misses on
+    * every single request, and every miss used to leak a fresh GPU texture (see {@link #upload}). Four
+    * slots cover the handful of tones the UI actually uses while keeping the resident cost bounded at
+    * four textures.</p>
+    */
+   private static final int MAX_TINTS = 4;
+   private final int[] slotAccents = new int[MAX_TINTS];
+   private final int[] slotIds = new int[MAX_TINTS];
+   private int nextSlot;
    /** One attempt only: a missing resource must not re-hit the classpath every frame. */
    private boolean loadAttempted;
 
@@ -92,58 +104,86 @@ public final class MaskedTexture {
       }
    }
 
-   /** Rebuilds the texture for {@code accentArgb} if the current upload was built for another one. */
+   /** Rebuilds the texture for {@code accentArgb} if no cached upload was built for that accent yet. */
    public void prepare(int accentArgb) {
       this.ensureLoaded();
       if (this.artworkRgb == null) {
          return;
       }
-      if (this.textureId > 0 && this.tintedAccent == accentArgb) {
-         return;
+
+      int normalized = normalizeAccent(accentArgb);
+      for (int slot = 0; slot < MAX_TINTS; slot++) {
+         if (this.slotIds[slot] > 0 && this.slotAccents[slot] == normalized) {
+            this.textureId = this.slotIds[slot];
+            return;
+         }
       }
-      this.upload(accentArgb == 0 ? AUTHORED_ACCENT : accentArgb);
+      this.upload(normalized);
    }
 
+   private static int normalizeAccent(int accentArgb) {
+      int rgb = accentArgb & 0x00FFFFFF;
+      return rgb == 0 ? AUTHORED_ACCENT : (0xFF000000 | rgb);
+   }
+
+   /**
+    * Builds the artwork for one accent and keeps it in a slot.
+    *
+    * <p>WHY the {@code deleteTexture} below is not optional: every rebuild allocates a brand new GPU
+    * texture (a 510x560 mark is 1.14 MB) and the previous id was simply dropped on the floor. Drawing the
+    * logo with two or three different accents per frame therefore leaked megabytes of texture memory every
+    * frame - on an APU, where video memory is system memory, the driver wedged after about a minute and
+    * Windows killed the frozen client (AppHang + a LiveKernelEvent 0x141 watchdog in amdkmdag.sys) with no
+    * Java crash report at all. Releasing the slot's previous texture keeps the resident cost flat at
+    * {@code MAX_TINTS} uploads for the lifetime of the process.</p>
+    */
    private void upload(int accentArgb) {
-      int normalizedAccent = (accentArgb & 0x00FFFFFF) == 0 ? AUTHORED_ACCENT : (0xFF000000 | (accentArgb & 0x00FFFFFF));
+      int normalizedAccent = normalizeAccent(accentArgb);
+      int built;
       if (normalizedAccent == AUTHORED_ACCENT) {
          BufferedImage original = new BufferedImage(this.artworkWidth, this.artworkHeight, BufferedImage.TYPE_INT_ARGB);
          original.setRGB(0, 0, this.artworkWidth, this.artworkHeight, this.artworkRgb, 0, this.artworkWidth);
-         this.textureId = BufferedImageTextureUtil.uploadTexture(original);
-         this.tintedAccent = accentArgb;
-         return;
-      }
+         built = BufferedImageTextureUtil.uploadTexture(original);
+      } else {
+         float[] authoredHsb = java.awt.Color.RGBtoHSB(AUTHORED_ACCENT >> 16 & 255, AUTHORED_ACCENT >> 8 & 255, AUTHORED_ACCENT & 255, null);
+         float[] targetHsb = java.awt.Color.RGBtoHSB(normalizedAccent >> 16 & 255, normalizedAccent >> 8 & 255, normalizedAccent & 255, null);
+         float satFactor = authoredHsb[1] > 0.01F ? (targetHsb[1] / authoredHsb[1]) : 1.0F;
+         float briFactor = 0.35F + 0.65F * (targetHsb[2] / Math.max(0.25F, authoredHsb[2]));
 
-      float[] authoredHsb = java.awt.Color.RGBtoHSB(AUTHORED_ACCENT >> 16 & 255, AUTHORED_ACCENT >> 8 & 255, AUTHORED_ACCENT & 255, null);
-      float[] targetHsb = java.awt.Color.RGBtoHSB(normalizedAccent >> 16 & 255, normalizedAccent >> 8 & 255, normalizedAccent & 255, null);
-      float satFactor = authoredHsb[1] > 0.01F ? (targetHsb[1] / authoredHsb[1]) : 1.0F;
-      float briFactor = 0.35F + 0.65F * (targetHsb[2] / Math.max(0.25F, authoredHsb[2]));
-
-      int[] pixels = new int[this.artworkRgb.length];
-      float[] pixHsb = new float[3];
-      for (int i = 0; i < this.artworkRgb.length; ++i) {
-         int argb = this.artworkRgb[i];
-         int alpha = argb >>> 24;
-         if (alpha == 0) {
-            pixels[i] = 0;
-            continue;
+         int[] pixels = new int[this.artworkRgb.length];
+         float[] pixHsb = new float[3];
+         for (int i = 0; i < this.artworkRgb.length; ++i) {
+            int argb = this.artworkRgb[i];
+            int alpha = argb >>> 24;
+            if (alpha == 0) {
+               pixels[i] = 0;
+               continue;
+            }
+            int pr = argb >> 16 & 255;
+            int pg = argb >> 8 & 255;
+            int pb = argb & 255;
+            java.awt.Color.RGBtoHSB(pr, pg, pb, pixHsb);
+            float newSat = targetHsb[1] < 0.06F
+               ? Math.min(pixHsb[1], targetHsb[1])
+               : Math.max(0.0F, Math.min(1.0F, pixHsb[1] * satFactor));
+            float newBri = Math.max(0.0F, Math.min(1.0F, pixHsb[2] * briFactor));
+            int rgb = java.awt.Color.HSBtoRGB(targetHsb[0], newSat, newBri) & 0x00FFFFFF;
+            pixels[i] = (alpha << 24) | rgb;
          }
-         int pr = argb >> 16 & 255;
-         int pg = argb >> 8 & 255;
-         int pb = argb & 255;
-         java.awt.Color.RGBtoHSB(pr, pg, pb, pixHsb);
-         float newSat = targetHsb[1] < 0.06F
-            ? Math.min(pixHsb[1], targetHsb[1])
-            : Math.max(0.0F, Math.min(1.0F, pixHsb[1] * satFactor));
-         float newBri = Math.max(0.0F, Math.min(1.0F, pixHsb[2] * briFactor));
-         int rgb = java.awt.Color.HSBtoRGB(targetHsb[0], newSat, newBri) & 0x00FFFFFF;
-         pixels[i] = (alpha << 24) | rgb;
+
+         BufferedImage tinted = new BufferedImage(this.artworkWidth, this.artworkHeight, BufferedImage.TYPE_INT_ARGB);
+         tinted.setRGB(0, 0, this.artworkWidth, this.artworkHeight, pixels, 0, this.artworkWidth);
+         built = BufferedImageTextureUtil.uploadTexture(tinted);
       }
 
-      BufferedImage tinted = new BufferedImage(this.artworkWidth, this.artworkHeight, BufferedImage.TYPE_INT_ARGB);
-      tinted.setRGB(0, 0, this.artworkWidth, this.artworkHeight, pixels, 0, this.artworkWidth);
-      this.textureId = BufferedImageTextureUtil.uploadTexture(tinted);
-      this.tintedAccent = accentArgb;
+      int slot = this.nextSlot % MAX_TINTS;
+      this.nextSlot++;
+      if (this.slotIds[slot] > 0) {
+         net.minecraft.client.renderer.GlStateManager.deleteTexture(this.slotIds[slot]);
+      }
+      this.slotIds[slot] = built;
+      this.slotAccents[slot] = normalizedAccent;
+      this.textureId = built;
    }
 
    /**

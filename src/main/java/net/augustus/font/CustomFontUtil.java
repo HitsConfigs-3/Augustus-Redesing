@@ -20,6 +20,18 @@ public class CustomFontUtil implements GuiScaleListener, MC {
       return (float)this.unicodeFontRenderer.getStringWidth(str);
    }
 
+   /**
+    * Advance width of a single character, in the same units {@link #getStringWidth} returns.
+    *
+    * <p>WHY it exists: a text field holding a pasted config link or code has to decide which slice of a very
+    * long string is visible, and where the caret sits inside that slice. Adding up per-character advances for
+    * the visible window costs O(visible); measuring prefixes of the whole string costs O(n) per frame and made
+    * the import dialog unusable. Subclasses with a cheaper metric (the SDF atlas) override this.
+    */
+   public float getCharWidth(char ch) {
+      return this.getStringWidth(String.valueOf(ch));
+   }
+
    public float getStringHeight(String str) {
       return (float)this.unicodeFontRenderer.getStringHeight(str);
    }

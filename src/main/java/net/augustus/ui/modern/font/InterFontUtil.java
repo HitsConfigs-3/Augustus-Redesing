@@ -70,6 +70,24 @@ public class InterFontUtil extends CustomFontUtil {
       return this.getFontHeight();
    }
 
+   /**
+    * O(1) per-character advance for the text-field scrolling maths: the atlas metrics are additive, so the
+    * visible window of a 250 000-character code can be found without measuring any substring of the whole
+    * string. Characters the atlas has no glyph for fall back to the same TTF renderer
+    * {@link #drawString(String, double, double, int)} would use, so the window matches what is drawn; {@code '§'}
+    * and the control characters are consumed without advancing by both renderers.
+    */
+   @Override
+   public float getCharWidth(char ch) {
+      if (ch == '\u00a7' || ch == '\n' || ch == '\r' || ch == '\t') {
+         return 0.0F;
+      }
+      if (this.atlas.hasGlyph(ch)) {
+         return this.atlas.getCharAdvance(ch, this.getEffectiveSize());
+      }
+      return (float)this.getFallbackRenderer().getCharWidth(ch) * UiTheme.uiScale();
+   }
+
    @Override
    public void drawString(String str, double x, double y, int color) {
       if (str == null || str.isEmpty()) {

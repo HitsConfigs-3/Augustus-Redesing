@@ -185,7 +185,9 @@ public class ModernSlider {
          float tw = Math.min(this.chipW - 10.0F, font.getStringWidth(textField.getText()));
          float textX = this.chipX + Math.max(4.0F, (this.chipW - tw) * 0.5F);
          float textY = this.chipY + (this.chipH - font.getFontHeight()) * 0.5F;
-         textField.drawTextField((int)textX, (int)textY, mouseX, mouseY, font, faded(UiTheme.TEXT_PRIMARY));
+         // Same windowing contract as the full-width field: the numeric chip only draws (and measures) what
+         // fits between its own insets.
+         textField.drawTextField((int)textX, (int)textY, mouseX, mouseY, Math.max(8.0F, this.chipW - 10.0F), font, faded(UiTheme.TEXT_PRIMARY));
       } else {
          String display = formattedValue != null ? formattedValue : formatNumber(cleanVal, decimalPlaces);
          if (textField != null) {

@@ -19,6 +19,10 @@ public class BackgroundShader implements MC {
    private long startTimeMs;
    private String name;
    private boolean selected;
+   /** Fragment source on disk, so the program can be compiled the first time it is actually needed. */
+   private String sourcePath;
+   /** One attempt only: a fragment that fails to compile must not be retried on every frame. */
+   private boolean compileFailed;
    private final GlStateSaver glStateSaver = GlStateSaver.create();
 
    public String loadResourceSource(String str) {
@@ -29,8 +33,38 @@ public class BackgroundShader implements MC {
       }
    }
 
-   public void render(float f) {
+   public void setSourcePath(String sourcePath) {
+      this.sourcePath = sourcePath;
+   }
+
+   /**
+    * Compiles the program on first use.
+    *
+    * <p>WHY lazy: {@code glCompileShader}/{@code glLinkProgram} are synchronous driver calls, and on this
+    * client's GPU they measure from about 20 ms to well over 800 ms for a heavy fragment (snowtravel.frag).
+    * The manager used to run all 88 of them during {@code initializeClient}, which cost 7.7 s of blocked
+    * startup for shaders nobody had selected; now a shader compiles when it is selected or first drawn, and a
+    * broken one is not retried.</p>
+    */
+   public boolean ensureCompiled() {
       if (this.shaderProgram != null) {
+         return true;
+      }
+      if (this.compileFailed || this.sourcePath == null || this.name == null) {
+         return false;
+      }
+
+      this.loadFromFile(this.sourcePath, this.name);
+      if (this.shaderProgram == null) {
+         this.compileFailed = true;
+         return false;
+      }
+
+      return true;
+   }
+
+   public void render(float f) {
+      if (this.ensureCompiled()) {
          this.shaderProgram.bind();
          float f2 = (float)(System.currentTimeMillis() - this.startTimeMs) / f;
          String str = "time";
@@ -64,7 +98,7 @@ public class BackgroundShader implements MC {
    }
 
    public boolean renderInBox(float x, float y, float width, float height, float speed) {
-      if (this.shaderProgram == null || width <= 1.0F || height <= 1.0F) {
+      if (!this.ensureCompiled() || width <= 1.0F || height <= 1.0F) {
          return false;
       }
       net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(mc);

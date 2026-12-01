@@ -31,6 +31,19 @@ public final class SdfFontAtlas {
    private static final Gson GSON = new Gson();
    private static final Map<String, SdfFontAtlas> ATLAS_CACHE = new ConcurrentHashMap<>();
 
+   /**
+    * Glyph quads pushed into one {@code begin}/{@code draw} cycle before the run is flushed.
+    *
+    * <p>WHY a cap at all: the Tessellator's vertex buffer is a fixed 2 MiB
+    * ({@code new Tessellator(2097152)}), and POSITION_TEX_COLOR costs 24 bytes per vertex, i.e. 96 bytes per
+    * glyph quad, so one unflushed run can only hold ~21 800 glyphs. A pasted share code is 250 000+
+    * characters; drawing it in a single batch walked straight past that ceiling and the client died inside
+    * {@code WorldRenderer.pos} with {@code IndexOutOfBoundsException} (crash-2026-11-30 14:22, while the
+    * config-import dialog rendered its text field). 8192 quads is 786 KiB - far from the ceiling, and still
+    * one draw call for every string this UI draws in normal use, which is what keeps this change free.
+    */
+   private static final int MAX_QUADS_PER_BATCH = 8192;
+
    private static ShaderProgram sdfShader;
    private static boolean shaderInitialized = false;
    private static boolean shaderFailed = false;
@@ -174,6 +187,26 @@ public final class SdfFontAtlas {
 
    public float getStringWidth(String text, float size) {
       return this.getStringWidth(text, size, 0.0F, false);
+   }
+
+   /** True when this atlas rasterised {@code c} (i.e. the SDF path can draw it). */
+   public boolean hasGlyph(char c) {
+      return this.glyphs.containsKey((int)c);
+   }
+
+   /**
+    * Advance width of one character at {@code size} pixels, using the same metrics as
+    * {@link #getStringWidth(String, float)}.
+    *
+    * <p>WHY a per-character accessor exists: a text field that shows a pasted share code has to work out which
+    * slice of a 250 000-character string is visible, and it has to know where the caret is at the end of that
+    * slice. Measuring prefixes or suffixes of the whole string once per frame is quadratic; adding up the
+    * advances of the few dozen characters that actually fit is not. {@code '§'} has no glyph here and is
+    * consumed by {@link #drawRunInternal} without advancing, so it answers 0.
+    */
+   public float getCharAdvance(char c, float size) {
+      GlyphMetric glyph = this.glyphs.get((int)c);
+      return glyph == null ? 0.0F : glyph.advance * size;
    }
 
    public float getStringWidth(String text, float size, float letterSpacing, boolean tabularNums) {
@@ -320,6 +353,8 @@ public final class SdfFontAtlas {
 
       boolean hasVertices = false;
       int visibleChars = 0;
+      // Quads in the batch currently open. See MAX_QUADS_PER_BATCH for why the run is flushed at all.
+      int quadsInBatch = 0;
       for (int i = 0; i < text.length(); i++) {
          char c = text.charAt(i);
          if (c == '\u00a7' && i + 1 < text.length()) {
@@ -375,15 +410,27 @@ public final class SdfFontAtlas {
             wr.pos((double)(gx + gw), (double)gy, 0.0).tex((double)gm.maxU, (double)gm.minV).color(rR, gR, bR, aR).endVertex();
             wr.pos((double)gx, (double)gy, 0.0).tex((double)gm.minU, (double)gm.minV).color(rL, gL, bL, aL).endVertex();
             hasVertices = true;
+            if (++quadsInBatch >= MAX_QUADS_PER_BATCH) {
+               // Upload what is pending and open a fresh batch: one long string becomes several draw calls
+               // instead of one call that overflows the vertex buffer. The shader, its uniforms, the bound
+               // atlas texture and every GL state set up above stay exactly as they are, because
+               // Tessellator.draw() only uploads and resets the WorldRenderer.
+               tessellator.draw();
+               wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+               quadsInBatch = 0;
+            }
          }
 
          cursorX += cellAdvance * size;
          visibleChars++;
       }
 
-      if (hasVertices) {
+      if (hasVertices && quadsInBatch > 0) {
          tessellator.draw();
       } else {
+         // Either nothing was drawable, or the last flush landed exactly on the final glyph and the batch open
+         // right now is empty: closing it without an upload is what keeps the Tessellator's own bookkeeping
+         // consistent for the next drawString call.
          wr.finishDrawing();
          wr.reset();
       }

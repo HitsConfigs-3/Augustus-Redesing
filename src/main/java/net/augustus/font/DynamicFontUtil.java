@@ -3,11 +3,19 @@ package net.augustus.font;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.awt.Font;
-import java.awt.FontFormatException;
 import java.io.File;
-import java.io.IOException;
-import java.util.concurrent.CompletableFuture;
 
+/**
+ * A font that can be re-rendered at any point size, built on demand.
+ *
+ * <p>WHY on demand: this class used to pre-render every size from 16 to 79 for every instance at
+ * construction (sixteen instances in {@link FontManager#initFonts()}), which is about a thousand
+ * {@code UnicodeFontRenderer}s, each of them adding glyphs 0-8303 and rasterising its own glyph pages. It
+ * cost several hundred megabytes of heap, produced the largest GC pauses of the whole session in the first
+ * seconds of startup, and - worse - it ran inside a {@code CompletableFuture} on the common pool, so those
+ * glyph pages were being uploaded from a thread that does not own the GL context. A size is now built the
+ * first time something asks for it, on the render thread, and then cached here.</p>
+ */
 public class DynamicFontUtil extends CustomFontUtil {
    private File fontFile;
    private String resourcePath;
@@ -19,7 +27,6 @@ public class DynamicFontUtil extends CustomFontUtil {
       this.sizedFontCache = new Int2ObjectOpenHashMap();
       this.currentFontSize = this.awtFont.getSize();
       this.resourcePath = str2;
-      this.preloadFontSizes(Integer.MAX_VALUE);
    }
 
    public DynamicFontUtil(String str, File file, int n, int n2) {
@@ -27,37 +34,16 @@ public class DynamicFontUtil extends CustomFontUtil {
       this.sizedFontCache = new Int2ObjectOpenHashMap();
       this.currentFontSize = this.awtFont.getSize();
       this.fontFile = file;
-      CompletableFuture.runAsync(() -> this.preloadFileFontsAsync(n2));
    }
 
-   private void preloadFileFontsAsync(int n) {
-      this.preloadFontSizes(n);
+   public DynamicFontUtil(String str, String str2, int n, int n2) {
+       super(str, FontManager.loadFontResource(str2, n), n2);
+      this.sizedFontCache = new Int2ObjectOpenHashMap();
+      this.currentFontSize = this.awtFont.getSize();
+      this.resourcePath = str2;
    }
 
-   private void preloadFontSizes(int n) {
-
-      try {
-         Font font;
-         if (this.fontFile != null) {
-            font = FontManager.loadRawFontFile(this.fontFile);
-         } else {
-            font = FontManager.loadRawFontResource(this.resourcePath);
-         }
-
-         if (n == Integer.MAX_VALUE) {
-            for (int i = 16; i < 80; i++) {
-               this.sizedFontCache.put(i, new UnicodeFontRenderer(FontManager.deriveFontSize(font, i)));
-            }
-         } else {
-            for (int j = 16; j < 80; j++) {
-               this.sizedFontCache.put(j, new UnicodeFontRenderer(FontManager.deriveFontSize(font, j), (float)n));
-            }
-         }
-      } catch (FontFormatException | IOException e) {
-         e.printStackTrace();
-      }
-   }
-
+   /** Renders {@code fontSize} if it has not been built yet, and keeps it for the next time. */
    public void setFontSize(int fontSize) {
       if (fontSize != this.currentFontSize) {
          UnicodeFontRenderer unicodeFontRenderer2 = (UnicodeFontRenderer)this.sizedFontCache.get(fontSize);
@@ -76,6 +62,7 @@ public class DynamicFontUtil extends CustomFontUtil {
             } else {
                this.unicodeFontRenderer = new UnicodeFontRenderer(font, (float)this.scaleOverride);
             }
+            this.sizedFontCache.put(fontSize, this.unicodeFontRenderer);
          }
 
          this.awtFont = this.unicodeFontRenderer.getAwtFont();
@@ -83,18 +70,6 @@ public class DynamicFontUtil extends CustomFontUtil {
          this.fontHeight = (float)this.unicodeFontRenderer.getStringHeight(str);
          this.currentFontSize = this.awtFont.getSize();
       }
-   }
-
-   public DynamicFontUtil(String str, String str2, int n, int n2) {
-       super(str, FontManager.loadFontResource(str2, n), n2);
-      this.sizedFontCache = new Int2ObjectOpenHashMap();
-      this.currentFontSize = this.awtFont.getSize();
-      this.resourcePath = str2;
-      CompletableFuture.runAsync(() -> this.preloadResourceFontsAsync(n2));
-   }
-
-   private void preloadResourceFontsAsync(int n) {
-      this.preloadFontSizes(n);
    }
 
 }

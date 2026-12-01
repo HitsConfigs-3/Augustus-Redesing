@@ -93,8 +93,12 @@ public class ModernTextInput {
          textFont.drawString(placeholder, (double)textX, (double)textY, faded(UiTheme.scaleAlpha(UiTheme.mutedTextColor(), 0.78F)));
       } else if (field != null) {
          boolean scissorActive = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
-         // Draw clipped inside the box so overly long strings don't bleed past the border.
-         field.drawTextField((int)textX, (int)textY, mouseX, mouseY, textFont, faded(UiTheme.TEXT_PRIMARY));
+         // Draw clipped inside the box so overly long strings don't bleed past the border: the field is handed
+         // the well's own text width and renders only that slice (and only measures that slice for the caret),
+         // which is what keeps a pasted config code from overflowing the Tessellator's vertex buffer and from
+         // costing O(text) per frame. The scissor state is preserved for callers that had one active.
+         float textAreaWidth = Math.max(24.0F, width - padLeft - 10.0F);
+         field.drawTextField((int)textX, (int)textY, mouseX, mouseY, textAreaWidth, textFont, faded(UiTheme.TEXT_PRIMARY));
          if (!scissorActive && GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)) {
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
          }

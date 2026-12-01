@@ -51,7 +51,15 @@ public class BackgroundShaderManager {
    }
 
    public boolean isShaderBackdropActive() {
-      return this.isCustomBackgroundEnabled() && MODE_SHADER.equalsIgnoreCase(this.activeMode) && this.currentShader != null;
+      return this.isCustomBackgroundEnabled() && MODE_SHADER.equalsIgnoreCase(this.activeMode) && this.currentShader != null
+            && this.currentShader.ensureCompiled();
+   }
+
+   /** Compiles the shader that will actually be drawn, once every config source has been read. */
+   public void compileSelected() {
+      if (this.currentShader != null) {
+         this.currentShader.ensureCompiled();
+      }
    }
 
    public boolean isAnimatedSceneActive() {
@@ -82,7 +90,7 @@ public class BackgroundShaderManager {
    }
 
    public boolean renderActiveShaderFullscreen() {
-      if (this.currentShader == null || !this.currentShader.isCompiled()) {
+      if (this.currentShader == null || !this.currentShader.ensureCompiled()) {
          return false;
       }
       try {
@@ -137,12 +145,16 @@ public class BackgroundShaderManager {
    }
 
    public String getCurrentShaderName() {
-      return this.currentShader.getName().toLowerCase(Locale.ROOT);
+      return this.currentShader == null ? "" : this.currentShader.getName().toLowerCase(Locale.ROOT);
    }
 
    public void selectShader(String str) {
       BackgroundShader backgroundShader = (BackgroundShader)this.shadersByName.get(str.toLowerCase(Locale.ROOT));
       if (backgroundShader != null) {
+         // Deliberately no compile here: this setter is replayed by every config source the manager loads
+         // (the saved feature list, the client settings file, ...), so compiling on selection would build a
+         // program for each intermediate value on the way to the one that is finally used. The program is
+         // compiled once by compileSelected() when the configs are done, and lazily by the draw path.
          this.currentShader = backgroundShader;
       }
    }
@@ -548,14 +560,18 @@ public class BackgroundShaderManager {
       this.extractResourceFile("assets/augustus/reconnect.sh", str246, false);
 
       for (File file2 : new File(ClientPaths.CLIENT_DIR + "/shaders").listFiles()) {
-         net.augustus.ui.StartupSplashRenderer.pulse(0.80F, 0.92F);
          if (file2.getName().contains(".")) {
             String[] parts = file2.getName().split("\\.");
             if (parts.length > 1 && parts[1].equals("frag")) {
+               // Registered by name only: compiling a fragment shader is a synchronous driver call that costs
+               // anywhere from a few ms to most of a second on AMD, so doing all of them here spent the whole
+               // startup budget on shaders nobody had selected yet. They compile on selection (see
+               // selectShader) or on first draw, and the gallery lists them from the directory anyway.
                BackgroundShader backgroundShader = new BackgroundShader();
                char[] chars = parts[0].toCharArray();
                chars[0] = Character.toUpperCase(chars[0]);
-               backgroundShader.loadFromFile(file2.getAbsolutePath(), new String(chars));
+               backgroundShader.setName(new String(chars));
+               backgroundShader.setSourcePath(file2.getAbsolutePath());
                this.shadersByName.put(parts[0].toLowerCase(Locale.ROOT), backgroundShader);
             }
          }

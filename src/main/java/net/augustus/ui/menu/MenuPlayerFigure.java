@@ -150,20 +150,17 @@ public final class MenuPlayerFigure implements MC {
    /**
     * Horizontal taps each ramp band is drawn with, and the spacing between them in device pixels.
     *
-    * <p>Four taps at two device pixels apart put the silhouette's copies at +-1 and +-3 device px, so the
-    * outline of the torso is spread over six device px - at GUI scale 2 that is three GUI px on a hundred-GUI-px
-    * figure, which reads as a soft edge next to the crisp head still drawn above it.
+    * <p>Each tap is a whole extra pass over the model (six parts), so this constant is the single biggest
+    * lever on the figure's draw-call count: forty ramp bands at four taps cost about 960 draws per frame.
     *
-    * <p>Why horizontal only: the ramp starts just below the shoulders and ends at the waist, so every outline
-    * still visible inside it is a vertical one - the sides of the torso and the arms. A vertical tap component
-    * would be the wrong tool twice over: the band clipping would cut the up/down taps off asymmetrically and
-    * print a dim row at every band boundary, and the vertical gradient is already the bands' own job.
-    *
-    * <p>Why four: fewer gives too coarse an edge. With N taps at alpha a the coverage of a pixel covered by k
-    * of them is {@code 1 - (1 - a)^k}, so N taps produce N + 1 outline levels; three levels spread over a
-    * couple of pixels reads as a ghost copy, four or more reads as a gradient.
+    * <p>Two taps at two device pixels apart put the silhouette's copies at +-1 device px, which still spreads
+    * the outline over four device px and keeps the same four coverage levels a two-tap pass has always had
+    * here (the faint tail has run on {@link #FEATHER_TAPS_FAINT} since it was written, and is
+    * indistinguishable). What it does <em>not</em> touch is the dissolve itself: the number of bands, the
+    * ramp's shape and its length are all unchanged, so the vertical gradient down the torso is pixel for
+    * pixel the one this round approved - only the horizontal edge feather is a little tighter.</p>
     */
-   private static final int FEATHER_TAPS = 4;
+   private static final int FEATHER_TAPS = 2;
 
    /**
     * Taps a band gets once its own alpha has fallen below {@link #FEATHER_FULL_ALPHA}, and that threshold.

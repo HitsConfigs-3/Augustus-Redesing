@@ -62,8 +62,67 @@ public final class UiTheme {
    public static final int DANGER_ACCENT = 0xFFEF4444;
 
    private static volatile float activeUiScale = 1.0F;
+   /**
+    * Live multiplier applied to every corner radius by the accessors below.
+    *
+    * <p>WHY a published bias and not a second set of constants: the ClickGUI grew a Corner Radius slider,
+    * so its shell and everything nested in it (cards, controls, pills, wells, popups) has to follow one
+    * number. The tokens above are read by the menus, the HUD editor, the tooltips and every other screen
+    * too, and those must keep the shipped radii, so the scale cannot live in the constants themselves.
+    * The ClickGUI publishes its bias once per frame ({@link #setRadiusBias(float)}) and clears it when it is
+    * done drawing ({@link #clearRadiusBias()}); outside that window of time the accessors return exactly
+    * the constants, which is why this is a no-op for every other caller.</p>
+    */
+   private static volatile float activeRadiusBias = 1.0F;
 
    private UiTheme() {
+   }
+
+   /**
+    * Publishes the corner-radius scale for the frame being drawn. 1.0 (the default) means "the tokens as
+    * authored"; 0 squares every nested surface off; values above 1 round them further.
+    */
+   public static void setRadiusBias(float bias) {
+      if (Float.isNaN(bias) || Float.isInfinite(bias)) {
+         activeRadiusBias = 1.0F;
+      } else {
+         activeRadiusBias = Math.max(0.0F, Math.min(2.0F, bias));
+      }
+   }
+
+   /** Drops back to the authored tokens: every screen that is not the ClickGUI never sees a bias at all. */
+   public static void clearRadiusBias() {
+      activeRadiusBias = 1.0F;
+   }
+
+   /**
+    * Corner radius accessors. They let a caller that lives inside the ClickGUI ask for "the card radius"
+    * without knowing whether the user turned the Corner Radius slider up or down, while the constants above
+    * stay the single source of truth for everything else in the client.
+    */
+   public static float windowRadius() {
+      return scaledRadius(WINDOW_RADIUS);
+   }
+
+   public static float cardRadius() {
+      return scaledRadius(CARD_RADIUS);
+   }
+
+   public static float controlRadius() {
+      return scaledRadius(CONTROL_RADIUS);
+   }
+
+   public static float pillRadius() {
+      return scaledRadius(PILL_RADIUS);
+   }
+
+   public static float popupRadius() {
+      return scaledRadius(POPUP_RADIUS);
+   }
+
+   private static float scaledRadius(float baseRadius) {
+      float scaled = baseRadius * activeRadiusBias;
+      return scaled < 0.0F ? 0.0F : scaled;
    }
 
    public static float uiScale() {
