@@ -1,0 +1,26 @@
+﻿CLAVES DESPLAZADAS POR EL ORIGEN (54): objetivo = valor del brief + (2.726, 1.769)
+  card.badge                    1 clave: x0_row1
+  card.desc                     1 clave: x
+  card.gear                     1 clave: cx
+  card.name                     1 clave: x
+  card.toggle                   2 claves: track_x0, track_x1
+  cards                         3 claves: x0, x1, first_y0
+  chips                         2 claves: band_y0, band_y1
+  chips.All                     2 claves: x0, x1
+  chips.Combat                  2 claves: x0, x1
+  chips.Latency                 2 claves: x0, x1
+  chips.Legit                   2 claves: x0, x1
+  chips.Misc                    2 claves: x0, x1
+  chips.Movement                2 claves: x0, x1
+  chips.Player                  2 claves: x0, x1
+  chips.Render                  2 claves: x0, x1
+  chips.Sliders                 2 claves: x0, x1
+  chips.World                   2 claves: x0, x1
+  header                        1 clave: rule_y
+  header.nav_well               4 claves: x0, x1, y0, y1
+  header.rule                   2 claves: x0, x1
+  header.search                 4 claves: x0, x1, y0, y1
+  header.title                  4 claves: x0, x1, y0, y1
+  header.window_well            4 claves: x0, x1, y0, y1
+  scroll                        4 claves: x0, x1, thumb_y0, thumb_y1
+  Las 39 claves de SIDEBAR y todos los tamanos ya estan en el borde real: no se tocan.
