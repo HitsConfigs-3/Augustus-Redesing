@@ -16,6 +16,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Base64;
 import java.util.HashMap;
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.PacketThreadUtil;
 
@@ -133,6 +136,19 @@ public class ModuleConfigStorage extends JsonConfigFile {
                   e
                );
             }
+         }
+
+         // 1a-cbc. Legacy click-GUI exports (paid b4.20.x, "Name_RENDER_<base64>") keep the AE 53 01 00 header
+         // but encrypt with AES-256-CBC and a zero IV. Decrypting those blocks as ECB returns one readable block
+         // followed by noise, and the loose marker check in 2a below accepted that noise as a payload; trying CBC
+         // first recovers the whole fragment with the same key.
+         String cbcText = decryptLegacyCbc(bytes, ENCRYPTED_MAGIC_HEADER.length, payloadLen);
+         if (cbcText != null) {
+            if (report != null) {
+               report.setDecryptionMode("aes256-cbc-zeroiv");
+               report.markFallback("Recovered legacy AES-256-CBC (zero IV) payload");
+            }
+            return cbcText;
          }
 
          // 2a. Lenient AES-256-ECB fallback (handles bad padding or truncated final block)
@@ -262,6 +278,59 @@ public class ModuleConfigStorage extends JsonConfigFile {
       return null;
    }
 
+   /** Strict AES-256-ECB (PKCS#7) attempt that only returns text which really looks like JSON. */
+   private static String decryptEcbStrict(byte[] bytes, int offset, int length) {
+      if (length <= 0 || length % 16 != 0) {
+         return null;
+      }
+      try {
+         byte[] plain = CONFIG_CIPHER.decryptPkcs7(bytes, offset, length);
+         String text = stripBom(new String(plain, StandardCharsets.UTF_8));
+         return looksLikeJsonStart(text.trim()) ? text : null;
+      } catch (Exception e) {
+         return null;
+      }
+   }
+
+   /**
+    * Decrypts a legacy AES-256-CBC payload that used a zero IV, keeping the same key.
+    *
+    * <p>WHY this branch exists: the paid b4.20.x click-GUI export ("Name_RENDER_&lt;base64&gt;") reused the
+    * {@code AE 53 01 00} header but switched to CBC. Run through the ECB passes, the first block decrypts to
+    * {@code {"ModuleOrCategory...} while everything after it becomes noise, so the payload looked half-valid and
+    * the import silently failed later. CBC recovers it byte for byte.</p>
+    */
+   private static String decryptLegacyCbc(byte[] bytes, int offset, int length) {
+      if (length <= 0 || length % 16 != 0) {
+         return null;
+      }
+      try {
+         Cipher cipher = Cipher.getInstance("AES/CBC/NoPadding");
+         cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(AES_KEY, "AES"), new IvParameterSpec(new byte[16]));
+         byte[] plain = cipher.doFinal(bytes, offset, length);
+         int len = plain.length;
+         if (len > 0) {
+            int pad = plain[len - 1] & 0xFF;
+            if (pad >= 1 && pad <= 16 && pad <= len) {
+               boolean valid = true;
+               for (int i = len - pad; i < len; i++) {
+                  if ((plain[i] & 0xFF) != pad) {
+                     valid = false;
+                     break;
+                  }
+               }
+               if (valid) {
+                  len -= pad;
+               }
+            }
+         }
+         String text = stripBom(new String(plain, 0, len, StandardCharsets.UTF_8));
+         return looksLikeJsonStart(text.trim()) ? text : null;
+      } catch (Exception e) {
+         return null;
+      }
+   }
+
    private static String tryDecodeBase64Wrapper(String trimmed, ConfigLoadReport report) {
       if (trimmed == null || trimmed.isEmpty()) {
          return null;
@@ -283,7 +352,19 @@ public class ModuleConfigStorage extends JsonConfigFile {
          byte[] decoded = Base64.getMimeDecoder().decode(candidate);
          if (decoded != null && decoded.length > 0) {
             if (hasEncryptedHeader(decoded)) {
-               byte[] raw = CONFIG_CIPHER.decryptRawBlocks(decoded, ENCRYPTED_MAGIC_HEADER.length, decoded.length - ENCRYPTED_MAGIC_HEADER.length);
+               int payloadLen = decoded.length - ENCRYPTED_MAGIC_HEADER.length;
+               String strict = decryptEcbStrict(decoded, ENCRYPTED_MAGIC_HEADER.length, payloadLen);
+               if (strict == null) {
+                  strict = decryptLegacyCbc(decoded, ENCRYPTED_MAGIC_HEADER.length, payloadLen);
+               }
+               if (strict != null) {
+                  if (report != null) {
+                     report.setDecryptionMode("base64-aes256-fallback");
+                     report.markFallback("Decoded Base64-wrapped encrypted config payload");
+                  }
+                  return strict;
+               }
+               byte[] raw = CONFIG_CIPHER.decryptRawBlocks(decoded, ENCRYPTED_MAGIC_HEADER.length, payloadLen);
                String text = stripBom(new String(raw, StandardCharsets.UTF_8));
                if (containsJsonMarkers(text)) {
                   if (report != null) {

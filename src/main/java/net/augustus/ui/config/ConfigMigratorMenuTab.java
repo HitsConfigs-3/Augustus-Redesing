@@ -12,7 +12,9 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import javax.swing.JFileChooser;
 import javax.swing.filechooser.FileNameExtensionFilter;
+import com.google.gson.JsonObject;
 import net.augustus.Augustus;
+import net.augustus.config.ClipboardConfigCodec;
 import net.augustus.config.LegacyConfigPort;
 import net.augustus.ui.AugustusGuiScreen;
 import net.augustus.ui.TabbedMenuScreen;
@@ -50,6 +52,7 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
    private final ScrollBar logScrollBar = new ScrollBar(14);
    private int selectedIndex = -1;
    private LegacyConfigPort.MigrationResult previewResult;
+   private LegacyConfigPort.FragmentResult previewFragment;
    private String previewError;
 
    private boolean encryptOutput = true;
@@ -217,7 +220,7 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
             .withToggleState(this.editableOutput);
 
       this.addGlassButton(Math.round(innerX), Math.round(this.sourceRowY), Math.round(columnW), Math.round(row),
-            "Select .json", b -> this.openFilePickerAsync())
+            "Select .json/.txt", b -> this.openFilePickerAsync())
             .withIcon(LucideIcon.UPLOAD);
       this.addGlassButton(Math.round(innerX + columnW + this.colGap), Math.round(this.sourceRowY), Math.round(columnW), Math.round(row),
             "Clipboard", b -> this.loadFromClipboard())
@@ -280,7 +283,7 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
             Math.max(0.0F, this.rowsBottom - this.rowsTop),
             LucideIcon.FILE_TEXT,
             "No config loaded",
-            "Choose .json file(s), paste clipboard JSON, or scan /configs to migrate old paid configs.",
+            "Choose a legacy config or a single visual/module fragment (*.json or *.txt), paste it from the clipboard, or scan /configs.",
             false
          );
       }
@@ -356,30 +359,43 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
          return;
       }
 
-      if (this.previewResult == null) {
+      if (this.previewResult == null && this.previewFragment == null) {
          return;
       }
 
-      LegacyConfigPort.MigrationResult res = this.previewResult;
       float bx = innerX;
       int badgeAccent = UiTheme.withAlpha(UiTheme.accentColor(), 0xBA);
       int badgeNeutral = UiTheme.withAlpha(UiTheme.menuPillFillBottomArgb(), 0xD8);
+      String sub;
 
-      bx += menuBadge(res.migratedModules + " modules", bx, this.statsY, badgeAccent, 0xFFFFFFFF) + 4.0F;
-      bx += menuBadge(res.directSettingsCopied + " direct", bx, this.statsY, badgeNeutral, 0xFFE2E8F0) + 4.0F;
-      bx += menuBadge(res.renamedSettingsCopied + " ported", bx, this.statsY, badgeNeutral, 0xFFE2E8F0) + 4.0F;
-      if (bx + 70.0F < innerX + innerW) {
-         bx += menuBadge(res.wasEncryptedInput ? "IN: AE53" : "IN: " + res.detectedEncoding.toUpperCase(Locale.ROOT),
-            bx, this.statsY, badgeNeutral, 0xFFCBD5E1) + 4.0F;
-      }
-      if (bx + 65.0F < innerX + innerW) {
-         menuBadge(res.droppedModules.size() + " dropped", bx, this.statsY, badgeNeutral, 0xFF94A3B8);
+      LegacyConfigPort.MigrationResult res = this.previewResult;
+      LegacyConfigPort.FragmentResult frag = this.previewFragment;
+      if (frag != null) {
+         bx += menuBadge(frag.modules + " modules", bx, this.statsY, badgeAccent, 0xFFFFFFFF) + 4.0F;
+         bx += menuBadge(frag.settings + " settings", bx, this.statsY, badgeNeutral, 0xFFE2E8F0) + 4.0F;
+         bx += menuBadge(frag.renamedSettings + " ported", bx, this.statsY, badgeNeutral, 0xFFE2E8F0) + 4.0F;
+         if (bx + 65.0F < innerX + innerW) {
+            menuBadge(frag.droppedModules.size() + " dropped", bx, this.statsY, badgeNeutral, 0xFF94A3B8);
+         }
+         sub = "Clipboard fragment" + (frag.targetName != null ? " (" + frag.targetName + ")" : "")
+            + "  |  Applies live to the loaded modules  |  No config file is written";
+      } else {
+         bx += menuBadge(res.migratedModules + " modules", bx, this.statsY, badgeAccent, 0xFFFFFFFF) + 4.0F;
+         bx += menuBadge(res.directSettingsCopied + " direct", bx, this.statsY, badgeNeutral, 0xFFE2E8F0) + 4.0F;
+         bx += menuBadge(res.renamedSettingsCopied + " ported", bx, this.statsY, badgeNeutral, 0xFFE2E8F0) + 4.0F;
+         if (bx + 70.0F < innerX + innerW) {
+            bx += menuBadge(res.wasEncryptedInput ? "IN: AE53" : "IN: " + res.detectedEncoding.toUpperCase(Locale.ROOT),
+               bx, this.statsY, badgeNeutral, 0xFFCBD5E1) + 4.0F;
+         }
+         if (bx + 65.0F < innerX + innerW) {
+            menuBadge(res.droppedModules.size() + " dropped", bx, this.statsY, badgeNeutral, 0xFF94A3B8);
+         }
+         sub = "Target: " + res.outputName + ".json  |  Author: " + res.author + "  |  +" + res.newDefaultModules.size() + " new defaults";
       }
 
-      String sub = "Target: " + res.outputName + ".json  |  Author: " + res.author + "  |  +" + res.newDefaultModules.size() + " new defaults";
       menuSmallText(menuFit(menuSmallFont(), sub, innerW), innerX, this.statsY + 17.0F, TEXT_SUB);
 
-      List<String> lines = this.buildLogLines(res);
+      List<String> lines = frag != null ? this.buildFragmentLogLines(frag) : this.buildLogLines(res);
       float viewTop = this.rowsTop;
       float viewBottom = this.rowsBottom - 10.0F;
       if (viewBottom <= viewTop + 10.0F) {
@@ -412,6 +428,23 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
       this.disableScissor();
    }
 
+   private List<String> buildFragmentLogLines(LegacyConfigPort.FragmentResult frag) {
+      List<String> lines = new ArrayList<>();
+      lines.add("[Clipboard Fragment] Applied directly to the loaded modules; nothing is saved to configs/.");
+      if (!frag.droppedModules.isEmpty()) {
+         lines.add("[Not In This Build] " + String.join(", ", frag.droppedModules));
+      }
+      if (frag.notes.isEmpty()) {
+         lines.add("[Schema] Every copied setting already uses a current name.");
+      } else {
+         lines.add("[Transformations: " + frag.notes.size() + "]");
+         for (int i = 0; i < frag.notes.size(); i++) {
+            lines.add(" - " + frag.notes.get(i));
+         }
+      }
+      return lines;
+   }
+
    private List<String> buildLogLines(LegacyConfigPort.MigrationResult res) {
       List<String> lines = new ArrayList<>();
       if (!res.renamedModules.isEmpty()) {
@@ -439,7 +472,9 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
          Math.round(this.listX + this.listW - 5.0F),
          Math.round(this.rowsBottom - 10.0F)
       );
-      int count = this.previewResult != null ? this.buildLogLines(this.previewResult).size() : 0;
+      int count = this.previewFragment != null
+         ? this.buildFragmentLogLines(this.previewFragment).size()
+         : (this.previewResult != null ? this.buildLogLines(this.previewResult).size() : 0);
       this.logScrollBar.setItemCount(count);
    }
 
@@ -456,23 +491,86 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
    private void refreshPreview() {
       if (this.selectedIndex < 0 || this.selectedIndex >= this.queue.size()) {
          this.previewResult = null;
+         this.previewFragment = null;
          this.previewError = null;
          this.updateLogScrollBar();
          return;
       }
       SourceEntry entry = this.queue.get(this.selectedIndex);
+
+      // A clipboard fragment ({ModuleOrCategoryName + Values}) is not a config file, so it never goes through
+      // the document migration: that path reads "Values" as a module name, drops it, and still reports a clean
+      // migration of an all-default config - the silent "imported but nothing changed" case.
+      LegacyConfigPort.FragmentResult fragment;
+      try {
+         fragment = readFragment(entry);
+      } catch (Throwable t) {
+         // WHY the panel must never be left blank: an exception escaping here used to abort the click handler
+         // before any state was stored, so the preview looked empty with no reason shown.
+         this.previewResult = null;
+         this.previewFragment = null;
+         this.previewError = describeFailure(t);
+         this.setStatus("Fragment parse failed", Color.red.darker());
+         this.updateLogScrollBar();
+         return;
+      }
+      if (fragment != null) {
+         this.previewResult = null;
+         this.previewFragment = fragment;
+         this.logScrollBar.scrollOffset = 0.0;
+         if (fragment.isEmpty()) {
+            this.previewError = "This fragment carries no setting this build knows";
+            this.setStatus("Fragment: nothing to apply", Color.red.darker());
+         } else {
+            this.previewError = null;
+            this.setStatus("Fragment ready: " + fragment.settings + " settings", new Color(74, 222, 128));
+         }
+         this.updateLogScrollBar();
+         return;
+      }
+
       try {
          String base = LegacyConfigPort.stripJsonExtension(entry.label);
          this.previewResult = LegacyConfigPort.migrateBytes(entry.rawBytes, this.buildOptions(base));
+         this.previewFragment = null;
          this.previewError = null;
          this.setStatus("Ready: " + this.previewResult.outputName, new Color(74, 222, 128));
-      } catch (Exception e) {
+      } catch (Throwable t) {
          this.previewResult = null;
-         this.previewError = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+         this.previewFragment = null;
+         this.previewError = describeFailure(t);
          this.setStatus("Parse error", Color.red.darker());
+      }
+      if (this.previewResult == null && this.previewFragment == null && this.previewError == null) {
+         this.previewError = "Could not read this entry";
       }
       this.logScrollBar.scrollOffset = 0.0;
       this.updateLogScrollBar();
+   }
+
+   private static String describeFailure(Throwable t) {
+      String msg = t.getMessage();
+      if (msg != null && !msg.trim().isEmpty()) {
+         return msg;
+      }
+      return t.getClass().getSimpleName();
+   }
+
+   /** Migrates {@code entry} as a clipboard fragment, or returns null when it is a regular config document. */
+   private static LegacyConfigPort.FragmentResult readFragment(SourceEntry entry) {
+      JsonObject doc = readDocument(entry);
+      if (doc == null || !LegacyConfigPort.isFragmentDocument(doc)) {
+         return null;
+      }
+      return LegacyConfigPort.migrateFragment(LegacyConfigPort.readFragmentTargetName(doc), doc.getAsJsonObject("Values"));
+   }
+
+   private static JsonObject readDocument(SourceEntry entry) {
+      try {
+         return LegacyConfigPort.decodeInputConfigBytes(entry.rawBytes).document;
+      } catch (Throwable t) {
+         return null;
+      }
    }
 
    private void openFilePickerAsync() {
@@ -483,9 +581,12 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
       Thread t = new Thread(() -> {
          try {
             JFileChooser chooser = new JFileChooser();
-            chooser.setDialogTitle("Select Legacy Augustus Config JSON(s)");
+            chooser.setDialogTitle("Select Legacy Augustus Config, Visuals or Settings Fragment");
             chooser.setMultiSelectionEnabled(true);
-            chooser.setFileFilter(new FileNameExtensionFilter("Augustus Config JSON (*.json)", "json"));
+            // Single-category/visual payloads are plain settings fragments and are commonly saved as .txt by
+            // hand, while a full config is always .json; both are the same JSON text, so accept both here.
+            chooser.setFileFilter(new FileNameExtensionFilter("Augustus config / visuals (*.json, *.txt)", "json", "txt"));
+            chooser.setAcceptAllFileFilterUsed(true);
             File configsDir = getConfigsDirectory();
             if (configsDir.isDirectory()) {
                chooser.setCurrentDirectory(configsDir);
@@ -524,13 +625,37 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
    private void loadFromClipboard() {
       String clip = GuiScreen.getClipboardString();
       if (clip == null || clip.trim().isEmpty()) {
-         this.setStatus("Clipboard is empty", Color.yellow);
+         this.setStatus("Clipboard has no text — copy the JSON text (Ctrl+A, Ctrl+C), not the file", Color.yellow);
          return;
       }
       byte[] bytes = clip.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-      SourceEntry entry = new SourceEntry("clipboard.json", bytes, null);
+      int chars = clip.trim().length();
+      boolean truncated = LegacyConfigPort.isTruncatedJson(clip);
+      // WHY the label carries the fragment name: "clipboard.json" made it impossible to tell a single-category
+      // visual dump apart from a full config, which is exactly the confusion the fragment support removes.
+      SourceEntry entry = new SourceEntry(clipboardLabel(bytes), bytes, null);
       this.enqueueEntries(Arrays.asList(entry), false);
+      if (this.previewError != null || (this.previewFragment == null && this.previewResult == null)) {
+         String head = clip.trim();
+         head = head.length() > 40 ? head.substring(0, 40) + "..." : head;
+         this.setStatus("Clipboard text rejected (" + chars + " chars read): " + head, Color.yellow);
+      } else if (truncated) {
+         this.setStatus("Clipboard text was cut at " + chars + " chars — applied up to the last complete module", Color.yellow);
+      }
       ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
+   }
+
+   /** Names a clipboard entry after the payload it holds (fragment target when there is one). */
+   private static String clipboardLabel(byte[] bytes) {
+      try {
+         JsonObject doc = LegacyConfigPort.decodeInputConfigBytes(bytes).document;
+         String target = LegacyConfigPort.readFragmentTargetName(doc);
+         if (target != null && !target.trim().isEmpty()) {
+            return "clipboard-" + target + ".txt";
+         }
+      } catch (Throwable ignored) {
+      }
+      return "clipboard.json";
    }
 
    private void scanLocalConfigs() {
@@ -575,6 +700,10 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
          return;
       }
       this.refreshPreview();
+      if (this.previewFragment != null) {
+         this.applySelectedFragment(this.queue.get(this.selectedIndex));
+         return;
+      }
       if (this.previewResult == null) {
          this.setStatus("Cannot migrate: invalid config", Color.red.darker());
          return;
@@ -594,6 +723,24 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
       }
    }
 
+   /** Applies the selected clipboard fragment onto the live modules (no config file is written). */
+   private void applySelectedFragment(SourceEntry entry) {
+      JsonObject doc = readDocument(entry);
+      LegacyConfigPort.FragmentResult applied;
+      try {
+         applied = ClipboardConfigCodec.importFragmentDocument(doc);
+      } catch (Throwable t) {
+         this.setStatus("Fragment import failed: " + describeFailure(t), Color.red.darker());
+         return;
+      }
+      if (applied == null) {
+         this.setStatus("Fragment import failed", Color.red.darker());
+         return;
+      }
+      this.refreshPreview();
+      this.setStatus("Applied fragment: " + applied.settings + " settings", new Color(74, 222, 128));
+   }
+
    private void migrateAllQueued() {
       if (this.queue.isEmpty()) {
          this.setStatus("Queue is empty", Color.yellow);
@@ -608,8 +755,15 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
       this.activeBatchTask = CompletableFuture.runAsync(() -> {
          int ok = 0;
          int fail = 0;
+         int fragments = 0;
          File lastOut = null;
          for (SourceEntry entry : snapshot) {
+            // Fragments touch live modules, so a batch only reports them: applying settings off the render
+            // thread is not safe. The preview row explains that Migrate & Load is the action to use.
+            if (readFragment(entry) != null) {
+               fragments++;
+               continue;
+            }
             try {
                String base = LegacyConfigPort.stripJsonExtension(entry.label);
                LegacyConfigPort.MigrationOptions opts = this.buildOptions(base);
@@ -627,11 +781,12 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
             }
          }
          ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
+         String fragNote = fragments > 0 ? ", " + fragments + " fragment(s) left for Migrate & Load" : "";
          if (fail == 0) {
             String suffix = singleItem && lastOut != null ? " -> " + lastOut.getName() : "";
-            this.setStatus("Migrated " + ok + " config(s)" + suffix, new Color(74, 222, 128));
+            this.setStatus("Migrated " + ok + " config(s)" + suffix + fragNote, new Color(74, 222, 128));
          } else {
-            this.setStatus("Done: " + ok + " ok, " + fail + " failed", Color.yellow);
+            this.setStatus("Done: " + ok + " ok, " + fail + " failed" + fragNote, Color.yellow);
          }
       });
    }

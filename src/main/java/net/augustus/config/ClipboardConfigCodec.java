@@ -1,5 +1,6 @@
 package net.augustus.config;
 
+import net.augustus.ClientManagers;
 import net.augustus.modules.AbstractFeature;
 import net.augustus.modules.Categorys;
 import net.augustus.modules.Module;
@@ -11,52 +12,176 @@ import net.augustus.utils.UnaryFunction;
 import net.augustus.utils.audio.ClientSounds;
 import com.google.gson.JsonObject;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.List;
 import net.minecraft.client.gui.GuiScreen;
 
+/**
+ * Clipboard import/export used by the ClickGUI "Import Settings"/"Export Settings" actions.
+ *
+ * <p>WHY every import goes through {@link LegacyConfigPort#migrateFragment} now: the clipboard payload is the
+ * same {@code {ModuleOrCategoryName, Values}} shape the client has used for years, so payloads copied by older
+ * builds (b4.20.x) still land here carrying legacy module and setting names ("Entities", "RoudedBackGround",
+ * "RenderPotion"...). Feeding them straight to the codec skipped every unknown name without a word and still
+ * printed a success line, which is exactly the "it says it imported but nothing changed" report. Imports now
+ * (1) map the payload onto the current schema, (2) apply with merge semantics - settings the payload does not
+ * carry keep their current value instead of being reset to their default - and (3) report how many settings
+ * were really applied, so a useless payload fails loudly.</p>
+ *
+ * <p>WHY the appearance modules are no longer filtered out here: ClickGui, Blur and CustomClientColor are
+ * protected from generic config saves so combat presets cannot overwrite the theme, but a user explicitly
+ * importing a visual payload wants exactly those three. {@link VisualsConfigFile#saveNow()} persists them
+ * right after the import.</p>
+ */
 public class ClipboardConfigCodec {
    private static final FeatureListJsonCodec CODEC = new FeatureListJsonCodec();
 
    public static boolean importSettingGroup(Module module, SettingGroup group, String payload) {
-      String decoded = decodePayload(payload);
-      JsonObject json = GsonConstants.GSON.fromJson(decoded, JsonObject.class);
-      if (json.has("ModuleOrCategoryName") && json.has("Values") && json.get("Values").isJsonObject()) {
-         if (!json.get("ModuleOrCategoryName").getAsString().equals(group.getName())) {
-            return false;
-         }
-         json = json.getAsJsonObject("Values");
+      JsonObject doc = parseDocument(payload);
+      if (doc == null) {
+         return false;
       }
-
-      CODEC.setFeatures2(new Module[]{module});
-      boolean ok = CODEC.deserializeFromObject(json, true, obj -> true);
-      if (ok) {
-         ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
-         ChatUtil.sendChat("Imported " + group.getDisplayName() + " successfully from clipboard");
-      }
-      return ok;
+      return applyPayload(
+         doc,
+         module.getName(),
+         Collections.singletonList(module),
+         "group " + group.getDisplayName(),
+         obj -> belongsToSettingGroup(group, (ConfigProperty)obj)
+      );
    }
 
-   public static boolean importCategory(Categorys category) {
+   public static boolean importSettingGroupFromClipboard(Module module, SettingGroup group) {
       try {
-         String decoded = decodePayload(GuiScreen.getClipboardString());
-         JsonObject json = GsonConstants.GSON.fromJson(decoded, JsonObject.class);
-         if (json.has("ModuleOrCategoryName") && json.has("Values") && json.get("Values").isJsonObject()) {
-            if (!json.get("ModuleOrCategoryName").getAsString().equals(category.name())) {
-               return false;
-            }
-            json = json.getAsJsonObject("Values");
-         }
-
-         CODEC.setFeatures(category.getDisplayModules());
-         boolean ok = CODEC.deserializeFromObject(json, true, obj -> shouldImportCategoryProperty((ConfigProperty)obj));
-         if (ok) {
-            ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
-            ChatUtil.sendChat("Imported " + category.name() + " successfully from clipboard");
-         }
-         return ok;
+         return importSettingGroup(module, group, GuiScreen.getClipboardString());
       } catch (Exception e) {
          return false;
       }
+   }
+
+   public static boolean importCategory(Categorys category) {
+      JsonObject doc = readClipboardDocument();
+      if (doc == null) {
+         return false;
+      }
+      return applyPayload(doc, null, category.getDisplayModules(), category.name(), obj -> true);
+   }
+
+   public static boolean importModule(Module module) {
+      JsonObject doc = readClipboardDocument();
+      if (doc == null) {
+         return false;
+      }
+      return applyPayload(doc, module.getName(), Collections.singletonList(module), module.getName(), obj -> true);
+   }
+
+   /**
+    * Applies a clipboard payload that is not tied to one ClickGUI target: the module map is read from the
+    * fragment itself. Used by the Config Migrator tab so the same payload works from both entry points.
+    *
+    * @return the migration counters, or {@code null} when nothing could be applied
+    */
+   public static LegacyConfigPort.FragmentResult importFragmentDocument(JsonObject doc) {
+      try {
+         if (doc == null) {
+            return null;
+         }
+         JsonObject values = LegacyConfigPort.isFragmentDocument(doc) ? doc.getAsJsonObject("Values") : doc;
+         String declared = LegacyConfigPort.readFragmentTargetName(doc);
+         LegacyConfigPort.FragmentResult frag = LegacyConfigPort.migrateFragment(declared, values);
+         if (frag.isEmpty()) {
+            ChatUtil.sendChat("Fragment import failed: nothing in the payload matches this build");
+            return null;
+         }
+         List features = new ArrayList();
+         for (Module module : (Iterable<Module>)(ClientManagers.moduleManager.getModules())) {
+            if (frag.values.has(module.getName())) {
+               features.add(module);
+            }
+         }
+         if (features.isEmpty()) {
+            ChatUtil.sendChat("Fragment import failed: no loaded module matches the payload");
+            return null;
+         }
+         CODEC.setFeatures(features);
+         if (!CODEC.deserializeFromObject(frag.values, false, obj -> true)) {
+            ChatUtil.sendChat("Fragment import failed while applying the payload");
+            return null;
+         }
+         VisualsConfigFile.saveNow();
+         ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
+         ChatUtil.sendChat(describeImport(frag, declared != null ? declared : "fragment"));
+         return frag;
+      } catch (Exception e) {
+         return null;
+      }
+   }
+
+   /**
+    * Migrates {@code doc} and merges it onto {@code features}.
+    *
+    * @param ownerModuleName module used to detect a module-shaped payload (null for whole categories)
+    */
+   private static boolean applyPayload(
+      JsonObject doc, String ownerModuleName, List features, String label, UnaryFunction filter
+   ) {
+      JsonObject values = LegacyConfigPort.isFragmentDocument(doc) ? doc.getAsJsonObject("Values") : doc;
+      String declared = LegacyConfigPort.readFragmentTargetName(doc);
+
+      // Shape hint: a module/setting-group payload only names its group, so fall back to the owning module.
+      String hint = declared;
+      if (ownerModuleName != null && LegacyConfigPort.isKnownModule(ownerModuleName)
+         && (hint == null || !LegacyConfigPort.isKnownModule(hint))) {
+         hint = ownerModuleName;
+      }
+      LegacyConfigPort.FragmentResult frag = LegacyConfigPort.migrateFragment(hint, values);
+      if (frag.isEmpty() && ownerModuleName != null && !ownerModuleName.equals(hint)) {
+         frag = LegacyConfigPort.migrateFragment(ownerModuleName, values);
+      }
+      if (frag.isEmpty()) {
+         ChatUtil.sendChat("Import failed: nothing in the clipboard matches " + label + " in this build");
+         return false;
+      }
+
+      CODEC.setFeatures(features);
+      if (!CODEC.deserializeFromObject(frag.values, false, filter)) {
+         ChatUtil.sendChat("Import failed while applying " + label);
+         return false;
+      }
+      VisualsConfigFile.saveNow();
+      ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
+      ChatUtil.sendChat(describeImport(frag, label));
+      return true;
+   }
+
+   private static String describeImport(LegacyConfigPort.FragmentResult frag, String label) {
+      StringBuilder sb = new StringBuilder("Imported ").append(label).append(": ")
+         .append(frag.settings).append(frag.settings == 1 ? " setting" : " settings");
+      if (frag.renamedSettings > 0) {
+         sb.append(" (").append(frag.renamedSettings).append(" migrated)");
+      }
+      if (!frag.droppedModules.isEmpty()) {
+         sb.append(", ").append(frag.droppedModules.size()).append(" unknown module(s) skipped");
+      }
+      return sb.toString();
+   }
+
+   private static JsonObject readClipboardDocument() {
+      try {
+         return parseDocument(GuiScreen.getClipboardString());
+      } catch (Exception e) {
+         return null;
+      }
+   }
+
+   private static JsonObject parseDocument(String payload) {
+      String decoded = decodePayload(payload);
+      JsonObject json = GsonConstants.GSON.fromJson(decoded, JsonObject.class);
+      if (json == null) {
+         ChatUtil.sendChat("Import failed: clipboard does not contain settings JSON");
+      }
+      return json;
    }
 
    private static String decodePayload(String input) {
@@ -119,14 +244,6 @@ public class ClipboardConfigCodec {
       return encodePayload(name, GsonConstants.GSON.toJson(json));
    }
 
-   public static boolean importSettingGroupFromClipboard(Module module, SettingGroup group) {
-      try {
-         return importSettingGroup(module, group, GuiScreen.getClipboardString());
-      } catch (Exception e) {
-         return false;
-      }
-   }
-
    private static Boolean belongsToSettingGroup(SettingGroup group, ConfigProperty prop) {
       if (prop.getFeatureBase() instanceof Module && !(prop instanceof AbstractFeature)) {
          return false;
@@ -149,15 +266,6 @@ public class ClipboardConfigCodec {
       return false;
    }
 
-   private static Boolean shouldImportCategoryProperty(ConfigProperty prop) {
-      if (VisualsConfigFile.isProtectedVisualProperty(prop)) {
-         return false;
-      }
-      return !(prop.getFeatureBase() instanceof Module)
-         || (prop.getName().equals("M_T") && prop.getFeatureBase() instanceof Module)
-         || prop instanceof AbstractFeature;
-   }
-
    public static boolean exportSettingGroup(Module module, SettingGroup group) {
       String encoded = encodeSettingGroup(module, group);
       if (encoded == null) {
@@ -167,29 +275,6 @@ public class ClipboardConfigCodec {
       ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
       ChatUtil.sendChat("Exported " + group.getDisplayName() + " successfully to clipboard");
       return true;
-   }
-
-   public static boolean importModule(Module module) {
-      try {
-         String decoded = decodePayload(GuiScreen.getClipboardString());
-         JsonObject json = GsonConstants.GSON.fromJson(decoded, JsonObject.class);
-         if (json.has("ModuleOrCategoryName") && json.has("Values") && json.get("Values").isJsonObject()) {
-            if (!json.get("ModuleOrCategoryName").getAsString().equals(module.getName())) {
-               return false;
-            }
-            json = json.getAsJsonObject("Values");
-         }
-
-         CODEC.setFeatures2(new Module[]{module});
-         boolean ok = CODEC.deserializeFromObject(json, true, obj -> true);
-         if (ok) {
-            ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
-            ChatUtil.sendChat("Imported " + module.getName() + " successfully from clipboard");
-         }
-         return ok;
-      } catch (Exception e) {
-         return false;
-      }
    }
 
    public static boolean exportModule(Module module) {

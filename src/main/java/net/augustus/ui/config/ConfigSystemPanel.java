@@ -5,6 +5,9 @@ import net.augustus.ClientManagers;
 import net.augustus.clickgui.ClickGuiWindow;
 import net.augustus.clickgui.CreateConfigScreen;
 import net.augustus.config.ModuleConfigStorage;
+import net.augustus.config.share.ConfigShareCodec;
+import net.augustus.config.share.ConfigShareImportScreen;
+import net.augustus.config.share.ConfigShareLink;
 import net.augustus.font.CustomFontUtil;
 import net.augustus.font.FontManager;
 import net.augustus.render.RenderUtil;
@@ -25,13 +28,20 @@ import net.augustus.utils.file.DirectoryWatchService;
 import net.augustus.utils.render.BlurComponent;
 import net.augustus.utils.render.ScrollFadeCompositor;
 import java.awt.Desktop;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.network.PacketThreadUtil;
 import org.lwjgl.opengl.GL11;
 
 public class ConfigSystemPanel extends ClickGuiWindow {
@@ -50,6 +60,21 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    private static final float REFRESH_BUTTON_SMALL_WIDTH = FontManager.consolas30.getStringWidth("Refresh");
    private static final float DELETE_BUTTON_SMALL_WIDTH = FontManager.consolas30.getStringWidth("Delete");
 
+   /**
+    * Name a shared config gets when the code carries no usable {@code Config_Name}. Lower case and ASCII so it
+    * also survives case-insensitive file systems and the panel's own name rules.
+    */
+   private static final String DEFAULT_IMPORT_NAME = "imported";
+   private static final int IMPORT_NAME_MAX_LENGTH = 32;
+
+   
+
+   /**
+    * Windows refuses to create a file whose base name is one of these, even with a {@code .json} extension, so
+    * a config imported from a shared code that happens to be called "aux" would fail at write time otherwise.
+    */
+   private static final String RESERVED_FILE_NAMES = "|CON|PRN|AUX|NUL|COM1|COM2|COM3|COM4|COM5|COM6|COM7|COM8|COM9|LPT1|LPT2|LPT3|LPT4|LPT5|LPT6|LPT7|LPT8|LPT9|";
+
    public final CopyOnWriteArrayList<AbstractConfigListItem> userConfigs = new CopyOnWriteArrayList<>();
    private final SmoothScrollBar userConfigsScrollBar = new SmoothScrollBar();
    private final CustomFontUtil itemFont = FontManager.interSemiBold;
@@ -60,6 +85,8 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    private final ModernButton folderButton = new ModernButton();
    private final ModernButton refreshButton = new ModernButton();
    private final ModernButton deleteButton = new ModernButton();
+   private final ModernButton shareButton = new ModernButton();
+   private final ModernButton importButton = new ModernButton();
    private int userConfigsScrollOffset = 0;
    private AbstractConfigListItem selectedConfig;
    public CompletableFuture refreshFuture;
@@ -265,6 +292,14 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       this.refreshButton.render(btnX, 190.0F, btnW, 28.0F, "Refresh", LucideIcon.REFRESH_CW, ModernButton.Variant.GLASS, mouseX, mouseY);
 
       float deleteY = (float)(this.getHeight() - 42);
+      // Share/Import continue the same 36 px button column below Refresh, but only when the window is tall
+      // enough for them to end above Delete - a resized (short) configs window keeps its old five-button
+      // column instead of overlapping the danger button.
+      if (this.hasRoomForShareActions(deleteY)) {
+         this.shareButton.render(btnX, 226.0F, btnW, 28.0F, "Share", LucideIcon.COPY, ModernButton.Variant.GLASS, mouseX, mouseY);
+         this.importButton.render(btnX, 262.0F, btnW, 28.0F, "Import", LucideIcon.CLIPBOARD, ModernButton.Variant.GLASS, mouseX, mouseY);
+      }
+
       this.deleteButton.render(btnX, deleteY, btnW, 28.0F, "Delete", LucideIcon.TRASH_2, ModernButton.Variant.DANGER, mouseX, mouseY);
 
       GL11.glDisable(GL11.GL_SCISSOR_TEST);
@@ -345,6 +380,16 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          }
          notifyConfigStatus("Refreshing local configs...", NotificationLevel.INFO);
          ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
+      }
+
+      if (mouseButton == 0 && this.hasRoomForShareActions((float)(this.getHeight() - 42))) {
+         if (this.shareButton.isHovered(mouseX, mouseY)) {
+            this.shareSelectedConfig();
+         }
+
+         if (this.importButton.isHovered(mouseX, mouseY)) {
+            this.beginShareImport();
+         }
       }
 
       if (mouseButton == 0 && this.deleteButton.isHovered(mouseX, mouseY) && this.selectedConfig != null) {
@@ -512,5 +557,273 @@ public class ConfigSystemPanel extends ClickGuiWindow {
             notifyConfigStatus("Config moved to trash bin: §c" + configName, NotificationLevel.ERROR);
          }
       }
+   }
+
+   // ---------------------------------------------------------------------------------------------
+   // Share / Import (self-contained config codes)
+   // ---------------------------------------------------------------------------------------------
+
+   /**
+    * True when a config row is selected, so a host can grey out or hide the Share action.
+    */
+   public boolean isConfigSelected() {
+      return this.selectedConfig != null;
+   }
+
+   /**
+    * Serializes the selected config through the same serializer the Save button uses, encodes it as a
+    * self-contained share code, and hands out a <b>link</b> to it: the code is uploaded and the URL that
+    * comes back is copied to the clipboard.
+    *
+    * <p>WHY {@code buildConfigJson} and not a fresh serializer: that call is exactly what
+    * {@code ModuleConfigStorage.saveConfig} writes to disk, so a shared code carries the same JSON a saved
+    * config file would - the share feature never invents a format of its own and can never drift from Save.
+    * It also encodes the live state rather than whatever was last written to disk, which is what a user
+    * means by "share the config I have selected".
+    *
+    * <p>Threading: the serialization below runs on the caller (render) thread - it touches no file and no
+    * network, only Gson, and costs one Save. The upload that follows is off-thread
+    * ({@link ConfigShareLink}) and answers on the Minecraft thread; if it cannot reach a host, the raw code
+    * is copied instead, so sharing still works with the network down.
+    */
+   public void shareSelectedConfig() {
+      AbstractConfigListItem selected = this.selectedConfig;
+      if (selected == null) {
+         notifyConfigStatus("Selecciona una config para compartirla", NotificationLevel.WARNING);
+         return;
+      }
+
+      String code;
+      try {
+         ModuleConfigStorage storage = Augustus.getInstance().getConfigManager().moduleConfigStorage;
+         JsonObject json = storage.buildConfigJson(selected.getConfigName(), selected.isEditable());
+         if (json == null) {
+            throw new IllegalStateException("el serializador devolvió null");
+         }
+         code = ConfigShareCodec.encode(json.toString());
+      } catch (Throwable failure) {
+         notifyConfigStatus("No se pudo generar el código de la config: §c" + describe(failure), NotificationLevel.ERROR);
+         return;
+      }
+
+      ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
+      // The thing that gets copied is a LINK, not the code: a real config is ~250 000 characters of Base64 and
+      // no chat client survives that (see ConfigShareLink for the full reasoning and the hosts involved).
+      // The upload is asynchronous, so this click answers twice: once now, so pressing Share is never silent,
+      // and once with the outcome.
+      final String shareCode = code;
+      notifyConfigStatus("Creando el enlace de la config...", NotificationLevel.INFO);
+      ConfigShareLink.createAsync(shareCode, link -> {
+         if (!copyToClipboard(link)) {
+            notifyConfigStatus("Enlace listo: §d" + link, NotificationLevel.WARNING);
+            return;
+         }
+         ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
+         notifyConfigStatus("Enlace copiado: §d" + link, NotificationLevel.INFO);
+      }, failure -> {
+         // Offline, or every host refused: the code itself always works without a network, so sharing degrades
+         // to what it used to do instead of failing outright.
+         if (!copyToClipboard(shareCode)) {
+            notifyConfigStatus("§c" + failure, NotificationLevel.ERROR);
+            return;
+         }
+         notifyConfigStatus("§e" + failure + "§f · código copiado (" + shareCode.length() + " caracteres)",
+               NotificationLevel.WARNING);
+      });
+   }
+
+   /**
+    * Opens the paste-a-code-or-link dialog. All of its UI lives in {@link ConfigShareImportScreen}; this panel
+    * only provides the entry point so a host (configs tab bar, detached window) does not have to know how the
+    * import is presented.
+    */
+   public void beginShareImport() {
+      ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
+      GuiScreen parent = mc.currentScreen != null ? mc.currentScreen : Augustus.getInstance().getClickGui();
+      mc.displayGuiScreen(new ConfigShareImportScreen(parent, this));
+   }
+
+   /**
+    * Writes an imported config JSON as a <b>new</b> config file and returns the name it was given.
+    *
+    * <p>Robustness rules, all here so every entry point (dialog, future CLI) shares them:
+    * <ul>
+    *   <li>the name comes from {@code Config_Header.Config_Name}, is sanitized down to
+    *       {@code [A-Za-z0-9 _-]} and trimmed (the same alphabet {@code ConfigNameValidator} accepts);</li>
+    *   <li>an existing name is never reused: {@code -2}, {@code -3}... is appended instead, so importing the
+    *       same code twice cannot destroy an edited config;</li>
+    *   <li>the header name is rewritten to the final file name, otherwise the list row and the file would
+    *       disagree about what the config is called;</li>
+    *   <li>the write goes through {@code ModuleConfigStorage.writeJsonFile}, the same atomic tmp+move writer
+    *       and pretty Gson the save path uses.</li>
+    * </ul>
+    *
+    * @return the name of the created config (without the {@code .json} extension)
+    * @throws IllegalArgumentException when the JSON or the file could not be used; the message is user-facing
+    */
+   public String importSharedConfigJson(String configJson) {
+      if (configJson == null || configJson.trim().isEmpty()) {
+         throw new IllegalArgumentException("La config importada está vacía");
+      }
+
+      JsonObject json;
+      try {
+         json = new JsonParser().parse(configJson).getAsJsonObject();
+      } catch (Throwable invalidJson) {
+         throw new IllegalArgumentException("El JSON de la config no se pudo leer (está incompleto o dañado)");
+      }
+
+      String name = this.uniqueImportedConfigName(sanitizeImportedConfigName(suggestedImportedConfigName(json)));
+      if (json.has("Config_Header") && json.get("Config_Header").isJsonObject()) {
+         json.getAsJsonObject("Config_Header").addProperty("Config_Name", name);
+      }
+
+      File target = new File(CONFIGS_DIRECTORY, name + ".json");
+      try {
+         Augustus.getInstance().getConfigManager().moduleConfigStorage.writeJsonFile(target, json);
+      } catch (Throwable writeFailure) {
+         throw new IllegalArgumentException("No se pudo escribir la config importada: " + describe(writeFailure));
+      }
+      if (!target.isFile() || target.length() == 0L) {
+         throw new IllegalArgumentException("No se pudo escribir la config importada en " + target.getName());
+      }
+      return name;
+   }
+
+   /**
+    * Applies a freshly imported config and refreshes the list. Called by the import dialog once
+    * {@link #importSharedConfigJson(String)} returned.
+    *
+    * <p>WHY the quiet load: the import already reported its own success, so a second "Config loaded" toast for
+    * the same click would read as two events. The loading itself still goes through the Load button's path
+    * ({@code ModuleConfigStorage.loadConfig}), so reporting, fallbacks and module re-sort stay identical.
+    */
+   public void onShareImported(String configName) {
+      if (configName == null || configName.isEmpty()) {
+         return;
+      }
+      try {
+         Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(configName, "configs", false);
+      } catch (Throwable failure) {
+         notifyConfigStatus("Config importada, pero no se pudo aplicar: §c" + describe(failure), NotificationLevel.ERROR);
+      }
+      this.refreshConfigsAndSelect(configName);
+   }
+
+   /**
+    * Rescans the configs folder off the render thread (like Refresh/Delete already do) and selects the named
+    * config once the scan is done, on the main thread where {@code selectedConfig} is read by the draw loop.
+    */
+   public void refreshConfigsAndSelect(final String configName) {
+      Runnable scan = () -> {
+         this.reloadAllConfigs();
+         PacketThreadUtil.runOnMainThreadImmediate(() -> {
+            AbstractConfigListItem found = this.userConfigs.stream()
+               .filter(item -> item.getConfigName().equalsIgnoreCase(configName))
+               .findFirst()
+               .orElse(null);
+            if (found != null) {
+               this.selectedConfig = found;
+            }
+         });
+      };
+      CompletableFuture previous = this.refreshFuture;
+      if (previous != null && !previous.isDone()) {
+         // Chain a scan after the one already running instead of walking the folder twice in parallel, so the
+         // freshly written file is always seen even if the running scan started before it existed.
+         this.refreshFuture = previous.thenRunAsync(scan);
+         return;
+      }
+      this.refreshFuture = CompletableFuture.runAsync(scan);
+   }
+
+   /**
+    * True when the sidebar column has room for the two extra actions. The configs window can be resized
+    * shorter than the 380 px it opens with, and Share/Import must never be drawn on top of Delete.
+    */
+   private boolean hasRoomForShareActions(float deleteY) {
+      return deleteY > 296.0F;
+   }
+
+   private String uniqueImportedConfigName(String base) {
+      if (!this.importedConfigNameTaken(base)) {
+         return base;
+      }
+      for (int suffix = 2; suffix < 1000; suffix++) {
+         String candidate = base + "-" + suffix;
+         if (!this.importedConfigNameTaken(candidate)) {
+            return candidate;
+         }
+      }
+      return base + "-" + System.currentTimeMillis();
+   }
+
+   private boolean importedConfigNameTaken(String name) {
+      if (new File(CONFIGS_DIRECTORY, name + ".json").exists()) {
+         return true;
+      }
+      // The directory watcher can lag one tick behind a file that was just written, so the loaded list counts
+      // too. Case-insensitive because the file systems this client runs on are.
+      return this.userConfigs.stream().anyMatch(item -> item.getConfigName().equalsIgnoreCase(name));
+   }
+
+   /**
+    * Keeps only {@code [A-Za-z0-9 _-]}, trims, and falls back to {@value #DEFAULT_IMPORT_NAME}.
+    *
+    * <p>WHY strip instead of reject: the name arrives from someone else's config header, and refusing an import
+    * because their config was called "PvP §red§" would be a worse outcome than importing it as "PvP red".
+    */
+   private static String sanitizeImportedConfigName(String raw) {
+      StringBuilder builder = new StringBuilder();
+      if (raw != null) {
+         for (char c : raw.trim().toCharArray()) {
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '-') {
+               builder.append(c);
+            }
+         }
+      }
+      String cleaned = builder.toString().trim();
+      if (cleaned.length() > IMPORT_NAME_MAX_LENGTH) {
+         cleaned = cleaned.substring(0, IMPORT_NAME_MAX_LENGTH).trim();
+      }
+      if (cleaned.isEmpty()) {
+         cleaned = DEFAULT_IMPORT_NAME;
+      }
+      if (RESERVED_FILE_NAMES.contains("|" + cleaned.toUpperCase(Locale.ROOT) + "|")) {
+         cleaned = cleaned + "_";
+      }
+      // Belt and braces: the panel's own validator stays the single source of truth for legal config names.
+      return ConfigNameValidator.isValidConfigName(cleaned) ? cleaned : DEFAULT_IMPORT_NAME;
+   }
+
+   private static String suggestedImportedConfigName(JsonObject json) {
+      if (json.has("Config_Header") && json.get("Config_Header").isJsonObject()) {
+         JsonObject header = json.getAsJsonObject("Config_Header");
+         if (header.has("Config_Name") && !header.get("Config_Name").isJsonNull()) {
+            try {
+               return header.get("Config_Name").getAsString();
+            } catch (Throwable notAString) {
+               return null;
+            }
+         }
+      }
+      return null;
+   }
+
+   private static boolean copyToClipboard(String text) {
+      try {
+         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+         return true;
+      } catch (Throwable clipboardUnavailable) {
+         return false;
+      }
+   }
+
+   private static String describe(Throwable failure) {
+      if (failure == null) {
+         return "error desconocido";
+      }
+      String message = failure.getMessage();
+      return message != null && !message.isEmpty() ? message : failure.getClass().getSimpleName();
    }
 }

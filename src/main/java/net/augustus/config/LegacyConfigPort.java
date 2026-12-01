@@ -348,6 +348,98 @@ public final class LegacyConfigPort {
       if (trimmed.isEmpty()) {
          return null;
       }
+      JsonObject direct = parseJsonObjectLenientWithoutRepair(trimmed);
+      if (direct != null) {
+         return direct;
+      }
+
+      // Last resort: a payload that was cut mid-value while being copied (the Windows clipboard and some
+      // editors do this with very long single-line JSON). Keep everything up to the last complete object and
+      // close the containers ourselves instead of throwing the whole payload away.
+      String repaired = closeTruncatedJson(trimmed, trimmed.indexOf('{'));
+      if (repaired != null) {
+         try {
+            JsonReader reader = new JsonReader(new StringReader(repaired));
+            reader.setLenient(true);
+            JsonElement el = new JsonParser().parse(reader);
+            if (el != null && el.isJsonObject()) {
+               return el.getAsJsonObject();
+            }
+         } catch (Exception ignored) {
+         }
+      }
+      return null;
+   }
+
+   /**
+    * Rebuilds a JSON object from text that stops mid-value, by cutting at the last completed nested object and
+    * appending the closers of the containers that were still open.
+    *
+    * @return valid JSON text, or null when nothing of value could be salvaged
+    */
+   private static String closeTruncatedJson(String text, int start) {
+      if (start < 0) {
+         return null;
+      }
+      StringBuilder sb = new StringBuilder(text.length() + 8);
+      List<Character> open = new ArrayList<>();
+      boolean inString = false;
+      boolean escaped = false;
+      int safeEnd = -1;
+      List<Character> safeOpen = null;
+      for (int i = start; i < text.length(); i++) {
+         char c = text.charAt(i);
+         sb.append(c);
+         if (inString) {
+            if (escaped) {
+               escaped = false;
+            } else if (c == '\\') {
+               escaped = true;
+            } else if (c == '"') {
+               inString = false;
+            }
+            continue;
+         }
+         if (c == '"') {
+            inString = true;
+         } else if (c == '{' || c == '[') {
+            open.add(c == '{' ? '}' : ']');
+         } else if (c == '}' || c == ']') {
+            if (!open.isEmpty() && open.get(open.size() - 1) == c) {
+               open.remove(open.size() - 1);
+               // A closed nested object is the safest cut point: the trailing partial key/value is dropped.
+               if (!open.isEmpty() && (c == '}')) {
+                  safeEnd = sb.length();
+                  safeOpen = new ArrayList<>(open);
+               }
+            } else {
+               break;
+            }
+         }
+      }
+      if (safeEnd <= 0 || safeOpen == null) {
+         return null;
+      }
+      StringBuilder out = new StringBuilder(sb.substring(0, safeEnd));
+      for (int i = safeOpen.size() - 1; i >= 0; i--) {
+         out.append(safeOpen.get(i));
+      }
+      return out.toString();
+   }
+
+   /** True when {@code text} holds JSON that stops mid-value (a truncated copy/paste). */
+   public static boolean isTruncatedJson(String text) {
+      if (text == null || text.trim().isEmpty()) {
+         return false;
+      }
+      String trimmed = text.trim();
+      if (parseJsonObjectLenientWithoutRepair(trimmed) != null) {
+         return false;
+      }
+      return closeTruncatedJson(trimmed, trimmed.indexOf('{')) != null;
+   }
+
+   private static JsonObject parseJsonObjectLenientWithoutRepair(String trimmed) {
       try {
          JsonReader reader = new JsonReader(new StringReader(trimmed));
          reader.setLenient(true);
@@ -360,9 +452,8 @@ public final class LegacyConfigPort {
       int firstBrace = trimmed.indexOf('{');
       int lastBrace = trimmed.lastIndexOf('}');
       if (firstBrace >= 0 && lastBrace > firstBrace) {
-         String sliced = trimmed.substring(firstBrace, lastBrace + 1);
          try {
-            JsonReader reader = new JsonReader(new StringReader(sliced));
+            JsonReader reader = new JsonReader(new StringReader(trimmed.substring(firstBrace, lastBrace + 1)));
             reader.setLenient(true);
             JsonElement el = new JsonParser().parse(reader);
             if (el != null && el.isJsonObject()) {
@@ -378,6 +469,12 @@ public final class LegacyConfigPort {
       JsonObject oldDoc = input.document;
       if (oldDoc == null) {
          throw new IllegalArgumentException("Input config root must be a JSON object");
+      }
+      if (isFragmentDocument(oldDoc)) {
+         throw new IllegalArgumentException(
+            "This file is a single module/category clipboard fragment, not a full config. "
+               + "Paste it with Import Settings instead, or let the migrator apply it as a fragment."
+         );
       }
 
       JsonObject oldCfg;
@@ -520,6 +617,243 @@ public final class LegacyConfigPort {
          renamedSettingsCopied,
          notes
       );
+   }
+
+   /**
+    * Returns true when {@code doc} is a clipboard fragment ({@code "ModuleOrCategoryName"} + {@code "Values"})
+    * instead of a full config document.
+    *
+    * <p>WHY this needs its own entry point: the ClickGUI copies a single module, a single setting group or a
+    * whole category to the clipboard in this shape. Feeding that document to {@link #migrateDocument} made the
+    * port read {@code "Values"} as if it were a module name, drop it, and still return a "successful" migration
+    * of an all-default config — the "it says it imported but nothing changed" bug. Fragments are migrated
+    * here, onto the live client, instead of being turned into a config file.</p>
+    */
+   public static boolean isFragmentDocument(JsonObject doc) {
+      return doc != null && doc.has("Values") && doc.get("Values").isJsonObject();
+   }
+
+   /** Reads the {@code ModuleOrCategoryName} tag of a clipboard fragment; null when absent. */
+   public static String readFragmentTargetName(JsonObject doc) {
+      if (doc == null || !doc.has("ModuleOrCategoryName")) {
+         return null;
+      }
+      JsonElement el = doc.get("ModuleOrCategoryName");
+      return el != null && el.isJsonPrimitive() ? el.getAsString() : null;
+   }
+
+   /** Maps a legacy module name onto the current schema name (identity when unknown). */
+   public static String mapModuleName(String name) {
+      if (name == null) {
+         return null;
+      }
+      String mapped = MODULE_RENAMES.get(name);
+      return mapped != null ? mapped : name;
+   }
+
+   /** True when {@code name} (already migrated or not) is a module of the current schema. */
+   public static boolean isKnownModule(String name) {
+      return isTemplateModule(getTemplateConfiguration(), mapModuleName(name));
+   }
+
+   /**
+    * Outcome of migrating one clipboard fragment.
+    *
+    * <p>{@link #values} always uses the category shape ({@code {ModuleName: {Setting: value}}}) even when the
+    * payload only carried one module's settings, so callers can feed it straight to the config codec.</p>
+    */
+   public static final class FragmentResult {
+      public final JsonObject values;
+      public final String targetName;
+      public final int modules;
+      public final int settings;
+      public final int renamedSettings;
+      public final List<String> droppedModules;
+      public final List<String> notes;
+
+      FragmentResult(
+         JsonObject values,
+         String targetName,
+         int modules,
+         int settings,
+         int renamedSettings,
+         List<String> droppedModules,
+         List<String> notes
+      ) {
+         this.values = values;
+         this.targetName = targetName;
+         this.modules = modules;
+         this.settings = settings;
+         this.renamedSettings = renamedSettings;
+         this.droppedModules = droppedModules;
+         this.notes = notes;
+      }
+
+      public boolean isEmpty() {
+         return this.settings <= 0;
+      }
+   }
+
+   /**
+    * Migrates a clipboard payload onto the current schema.
+    *
+    * <p>The payload shape is detected from the template: when {@code ownerName} is a known module and its keys
+    * look like that module's settings the fragment is treated as a module/setting-group copy, otherwise it is
+    * treated as a map of module name to settings (a category copy). Only settings actually present in the
+    * payload are returned, so importing never resurrects defaults the user did not copy.</p>
+    */
+   public static FragmentResult migrateFragment(String ownerName, JsonObject values) {
+      JsonObject templateCfg = getTemplateConfiguration();
+      List<String> notes = new ArrayList<>();
+      List<String> dropped = new ArrayList<>();
+      int[] counters = new int[2];
+      JsonObject out = new JsonObject();
+      if (values == null) {
+         return new FragmentResult(out, ownerName, 0, 0, 0, dropped, notes);
+      }
+
+      String mappedOwner = mapModuleName(ownerName);
+      boolean ownerIsModule = isTemplateModule(templateCfg, mappedOwner);
+      int moduleHits = 0;
+      int ownerSettingHits = 0;
+      for (Map.Entry<String, JsonElement> entry : values.entrySet()) {
+         if (entry.getValue() == null || !entry.getValue().isJsonObject()) {
+            continue;
+         }
+         if (isTemplateModule(templateCfg, entry.getKey())) {
+            moduleHits++;
+         }
+         if (ownerIsModule && hasTemplateSetting(templateCfg, mappedOwner, entry.getKey())) {
+            ownerSettingHits++;
+         }
+      }
+
+      int modules = 0;
+      if (ownerIsModule && ownerSettingHits > 0 && ownerSettingHits >= moduleHits) {
+         JsonObject migrated = migrateModuleSettings(
+            mappedOwner, values, templateCfg.getAsJsonObject(mappedOwner), notes, counters
+         );
+         if (migrated.size() > 0) {
+            out.add(mappedOwner, migrated);
+            modules = 1;
+         } else {
+            dropped.add(mappedOwner);
+         }
+      } else {
+         for (Map.Entry<String, JsonElement> entry : values.entrySet()) {
+            if (entry.getValue() == null || !entry.getValue().isJsonObject()) {
+               continue;
+            }
+            String modName = mapModuleName(entry.getKey());
+            if (!isTemplateModule(templateCfg, modName)) {
+               dropped.add(entry.getKey());
+               continue;
+            }
+            if (!modName.equals(entry.getKey())) {
+               notes.add("Module renamed: " + entry.getKey() + " -> " + modName);
+            }
+            JsonObject migrated = migrateModuleSettings(
+               modName, entry.getValue().getAsJsonObject(), templateCfg.getAsJsonObject(modName), notes, counters
+            );
+            if (migrated.size() == 0) {
+               dropped.add(entry.getKey());
+               continue;
+            }
+            out.add(modName, migrated);
+            modules++;
+         }
+      }
+
+      int settings = 0;
+      for (Map.Entry<String, JsonElement> entry : out.entrySet()) {
+         if (entry.getValue().isJsonObject()) {
+            settings += entry.getValue().getAsJsonObject().size();
+         }
+      }
+      return new FragmentResult(out, ownerName, modules, settings, counters[1], dropped, notes);
+   }
+
+   /**
+    * Copies the settings of one legacy module onto the template shape and returns only the keys that were
+    * actually carried over (renamed ones included).
+    */
+   private static JsonObject migrateModuleSettings(
+      String modName, JsonObject oldMod, JsonObject tmplMod, List<String> notes, int[] counters
+   ) {
+      JsonObject work = tmplMod.deepCopy();
+      LinkedHashSet<String> touched = new LinkedHashSet<>();
+      for (Map.Entry<String, JsonElement> entry : oldMod.entrySet()) {
+         String key = entry.getKey();
+         JsonElement oldVal = entry.getValue();
+         if (oldVal == null || oldVal.isJsonNull()) {
+            continue;
+         }
+         if (tmplMod.has(key)) {
+            work.add(key, coerceValue(modName, key, oldVal, tmplMod.get(key), notes));
+            touched.add(key);
+            counters[0]++;
+         } else {
+            String stripped = key.trim();
+            if (!stripped.equals(key) && tmplMod.has(stripped) && !oldMod.has(stripped)) {
+               work.add(stripped, coerceValue(modName, stripped, oldVal, tmplMod.get(stripped), notes));
+               touched.add(stripped);
+               counters[1]++;
+            }
+         }
+      }
+
+      Map<String, List<String>> modRenames = SETTING_RENAMES.get(modName);
+      if (modRenames != null) {
+         for (Map.Entry<String, List<String>> renameEntry : modRenames.entrySet()) {
+            String oldKey = renameEntry.getKey();
+            if (!oldMod.has(oldKey)) {
+               continue;
+            }
+            JsonElement oldVal = oldMod.get(oldKey);
+            for (String dstKey : renameEntry.getValue()) {
+               if (tmplMod.has(dstKey)) {
+                  work.add(dstKey, coerceValue(modName, dstKey, oldVal, tmplMod.get(dstKey), notes));
+                  touched.add(dstKey);
+                  counters[1]++;
+                  notes.add(modName + ": " + oldKey + " -> " + dstKey);
+               }
+            }
+         }
+      }
+
+      applySpecialModuleMigrations(modName, oldMod, work, notes);
+      // Special migrations write settings directly (no coerceValue), so diff against the template to catch them.
+      for (Map.Entry<String, JsonElement> entry : work.entrySet()) {
+         String key = entry.getKey();
+         if (touched.contains(key)) {
+            continue;
+         }
+         JsonElement base = tmplMod.get(key);
+         if (base == null || !base.equals(entry.getValue())) {
+            touched.add(key);
+         }
+      }
+
+      JsonObject out = new JsonObject();
+      for (String key : touched) {
+         if (work.has(key)) {
+            out.add(key, work.get(key).deepCopy());
+         }
+      }
+      return out;
+   }
+
+   private static boolean isTemplateModule(JsonObject templateCfg, String name) {
+      if (name == null) {
+         return false;
+      }
+      JsonElement el = templateCfg.get(name);
+      return el != null && el.isJsonObject();
+   }
+
+   private static boolean hasTemplateSetting(JsonObject templateCfg, String module, String setting) {
+      JsonElement el = module == null ? null : templateCfg.get(module);
+      return el != null && el.isJsonObject() && el.getAsJsonObject().has(setting);
    }
 
    private static JsonElement coerceValue(
