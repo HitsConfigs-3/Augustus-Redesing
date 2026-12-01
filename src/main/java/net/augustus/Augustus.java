@@ -131,6 +131,9 @@ public class Augustus {
       this.settingNameManager.initialize();
       this.clientTabManager.initTabs();
       this.configManager.loadAll();
+      // Every config source has now picked its shader, so this is the one that will actually be drawn:
+      // compile exactly that one, off the first menu frame.
+      this.backgroundShaderManager.compileSelected();
       if (this.moduleManager.noDiscordRPC == null || !this.moduleManager.noDiscordRPC.isToggled()) {
          this.discordRpcManager.start();
       }
@@ -141,6 +144,8 @@ public class Augustus {
       net.augustus.ui.StartupSplashRenderer.advance(0.96F);
       this.migrateRenderLoadFromConfigOnce();
       MinotarAvatarCache.preloadAccountAvatars();
+      // Ctrl+K palette. Registered here so the listener exists before any screen or world is shown.
+      net.augustus.events.listeners.SpotlightKeybind.register();
 
       try {
          ClientFileUtil.extractResource(

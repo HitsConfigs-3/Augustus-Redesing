@@ -369,6 +369,11 @@ public class ClickGuiScreen extends GuiScreen {
       }
 
       KawaseBlurEngine.invalidateFrame();
+      // Start every overlay frame on the stock radius tokens: MainClickGuiWindow publishes its Corner
+      // Radius bias for the duration of its own paint and clears it on the way out, and this reset is the
+      // belt to that braces - a frame that was aborted mid-window can never leak a rounded scale into the
+      // menus or the config panel of the next one.
+      UiTheme.clearRadiusBias();
       this.glStateSaver.setAlpha(false);
       TextFieldComponent.anyFieldFocused = false;
       BlurShadowManager.disableGuiLayer();
