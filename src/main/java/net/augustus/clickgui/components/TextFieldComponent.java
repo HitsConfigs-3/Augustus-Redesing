@@ -31,6 +31,13 @@ public class TextFieldComponent extends GuiComponent {
    public static boolean anyFieldFocused = false;
    private long backspaceRepeatTime;
    private long cursorBlinkTime;
+   /**
+    * First index drawn by the last {@code drawTextField}, i.e. the left edge of the visible slice. Published for
+    * the click handler, so a click can be resolved against the same window the player actually sees.
+    */
+   private int lastFrom;
+   /** Width the last {@code drawTextField} was given; {@code <= 0} means the run was drawn unbounded. */
+   private float lastMaxWidth = -1.0F;
 
    public void setText(String text) {
       this.rebuildTextBuffer(text);
@@ -75,8 +82,27 @@ public class TextFieldComponent extends GuiComponent {
    }
 
    public void drawTextField(int n, int n2, int n3, int n4, CustomFontUtil customFontUtil, int n5) {
+      this.drawTextField(n, n2, n3, n4, -1.0F, customFontUtil, n5);
+   }
+
+   /**
+    * Draws the field, and - when {@code maxWidth} is positive - only the slice of the text that fits in it,
+    * scrolled so the caret stays visible.
+    *
+    * <p>WHY the slice: the config-import dialog prefills the clipboard, and a shared config link or code is
+    * hundreds of thousands of characters. Drawing the whole run put ~96 bytes per glyph into one Tessellator
+    * batch, which is what overflowed the 2 MiB vertex buffer and killed the client inside
+    * {@code WorldRenderer.pos} (crash-2026-11-30 14:22), and measuring {@code substring(0, caret)} once per
+    * frame made it quadratic on top. Windowing makes both the draw and the caret maths cost
+    * O(visible characters) instead of O(text), and it is what the field was already documented to do - the
+    * caller's scissor was the only clipping, and a scissor cannot stop the batch from being built.
+    *
+    * @param maxWidth width of the text area in pixels; {@code <= 0} keeps the old unbounded behaviour
+    */
+   public void drawTextField(int n, int n2, int n3, int n4, float maxWidth, CustomFontUtil customFontUtil, int n5) {
       super.updateLayout(n, n2, n3, n4, customFontUtil);
       this.textFont = customFontUtil;
+      this.lastMaxWidth = maxWidth;
       if (this.textBuffer.length() > 2 && !this.isFocused()) {
          if (this.textBuffer.substring(this.textBuffer.length() - 2, this.textBuffer.length()).equals(".0") && this.inputMode.numeric) {
             this.rebuildTextBuffer(this.textBuffer.getCachedText().substring(0, this.textBuffer.length() - 2));
@@ -84,22 +110,32 @@ public class TextFieldComponent extends GuiComponent {
       }
 
       String displayText = this.getDisplayText();
+      int caret = Math.max(0, Math.min(this.cursorIndex, displayText.length()));
+      int from = 0;
+      int to = displayText.length();
+      if (maxWidth > 0.0F) {
+         from = this.visibleStart(displayText, caret, maxWidth, customFontUtil);
+         to = this.visibleEnd(displayText, from, caret, maxWidth, customFontUtil);
+      }
+      this.lastFrom = from;
+
       if (this.focused && this.cursorIndex != this.selectionAnchor) {
          int n8 = Math.min(this.cursorIndex, this.selectionAnchor);
          int n9 = Math.max(this.cursorIndex, this.selectionAnchor);
-         n8 = Math.max(0, Math.min(n8, displayText.length()));
-         n9 = Math.max(0, Math.min(n9, displayText.length()));
-         String str3 = displayText.substring(0, n8);
-         String str4 = displayText.substring(n8, n9);
-         double d = (double)(((float)n) + customFontUtil.getStringWidth(str3));
-         RenderUtil.drawRect((int)d, n2, (int)(d + ((double)customFontUtil.getStringWidth(str4))), n2 + (int)customFontUtil.getFontHeight(), new Color(0, 0, 255, 100).getRGB());
+         n8 = Math.max(from, Math.min(n8, to));
+         n9 = Math.min(to, Math.max(n9, from));
+         if (n9 > n8) {
+            double d = (double)(((float)n) + customFontUtil.getStringWidth(displayText.substring(from, n8)));
+            RenderUtil.drawRect((int)d, n2, (int)(d + ((double)customFontUtil.getStringWidth(displayText.substring(n8, n9)))), n2 + (int)customFontUtil.getFontHeight(), new Color(0, 0, 255, 100).getRGB());
+         }
       }
 
-      customFontUtil.drawString(displayText, (double)n, (double)n2, n5);
+      customFontUtil.drawString(displayText.substring(from, to), (double)n, (double)n2, n5);
       if (this.focused) {
          anyFieldFocused = true;
          if (!hasElapsed(this.cursorBlinkTime, 500)) {
-            double d5 = (double)(((float)n) + customFontUtil.getStringWidth(displayText.substring(0, Math.max(0, Math.min(this.cursorIndex, displayText.length())))));
+            int caretInWindow = Math.max(from, Math.min(caret, to));
+            double d5 = (double)(((float)n) + customFontUtil.getStringWidth(displayText.substring(from, caretInWindow)));
             float[] floats = ColorUtil.toHsb(ClientManagers.moduleManager.clickGui.textColor.getColorInt((byte)0));
             float f3 = (float)((double)floats[2] + -0.2);
             if ((double)floats[2] + -0.2 > 1.0) {
@@ -118,6 +154,72 @@ public class TextFieldComponent extends GuiComponent {
 
          this.handleKeyRepeat();
       }
+   }
+
+   /**
+    * First index of the slice that keeps the caret visible within {@code maxWidth} pixels.
+    *
+    * <p>Walks BACKWARDS from the caret adding one advance at a time, so it costs the visible characters only -
+    * never the length of the text. At least one character is always kept so a field narrower than a glyph still
+    * shows something.
+    */
+   private int visibleStart(String text, int caret, float maxWidth, CustomFontUtil font) {
+      float used = 0.0F;
+      int i = caret;
+      while (i > 0) {
+         float advance = font.getCharWidth(text.charAt(i - 1));
+         if (used + advance > maxWidth && used > 0.0F) {
+            break;
+         }
+         used += advance;
+         i--;
+      }
+      return i;
+   }
+
+   /** One past the last index that still fits to the right of (and including) the caret. */
+   private int visibleEnd(String text, int from, int caret, float maxWidth, CustomFontUtil font) {
+      int start = Math.max(from, Math.min(caret, text.length()));
+      float used = font.getStringWidth(text.substring(from, start));
+      int i = start;
+      while (i < text.length()) {
+         float advance = font.getCharWidth(text.charAt(i));
+         if (used + advance > maxWidth) {
+            break;
+         }
+         used += advance;
+         i++;
+      }
+      return i;
+   }
+
+   /**
+    * Caret index under a click at {@code localX} inside the field.
+    *
+    * <p>WHY it walks advances from the published window instead of measuring {@code substring(0, i)} per index:
+    * the old loop was quadratic, so one click inside a field holding a pasted share code froze the frame. The
+    * caret can only land where the text is visible, so the visible slice is the whole search space.
+    */
+   private int caretIndexAt(String text, float localX) {
+      if (this.textFont == null || text.isEmpty()) {
+         return 0;
+      }
+      int from = Math.max(0, Math.min(this.lastFrom, text.length()));
+      if (localX <= 0.0F) {
+         return from;
+      }
+      float used = 0.0F;
+      for (int i = from; i < text.length(); i++) {
+         float advance = this.textFont.getCharWidth(text.charAt(i));
+         if (used + advance > localX) {
+            return (localX - used) < advance * 0.5F ? i : i + 1;
+         }
+         used += advance;
+         if (this.lastMaxWidth > 0.0F && used > this.lastMaxWidth) {
+            return i + 1;
+         }
+      }
+      return text.length();
    }
 
    public TextFieldComponent(String str, StringInputMode stringInputMode) {
@@ -338,28 +440,10 @@ public class TextFieldComponent extends GuiComponent {
                      this.selectionAnchor = this.cursorIndex;
                   } else {
                      double d = (double)(mouseX2 - this.x);
-                     int length = displayText.length();
-                     if (d <= 0.0) {
-                        length = 0;
-                     } else {
-                        for (int i = 0; i < displayText.length(); i++) {
-                           String str = displayText.substring(0, i);
-                           String str2 = displayText.substring(0, i + 1);
-                           double stringWidth = (double)this.textFont.getStringWidth(str);
-                           double stringWidth2 = (double)this.textFont.getStringWidth(str2);
-                           if (d >= stringWidth && d < stringWidth2) {
-                              double d2 = stringWidth2 - stringWidth;
-                              if (d - stringWidth < d2 / 2.0) {
-                                 length = i;
-                              } else {
-                                 length = i + 1;
-                              }
-                              break;
-                           }
-                        }
-                     }
-
-                     this.cursorIndex = length;
+                     // The click is resolved against the slice the last draw published (see caretIndexAt),
+                     // so a field showing a 250 000-character code answers a click in O(visible) instead of
+                     // measuring every prefix of the whole string the way this used to.
+                     this.cursorIndex = this.caretIndexAt(displayText, (float)d);
                      if (!this.isShiftDown()) {
                         this.selectionAnchor = this.cursorIndex;
                      }

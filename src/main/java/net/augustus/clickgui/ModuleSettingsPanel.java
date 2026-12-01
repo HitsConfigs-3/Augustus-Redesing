@@ -260,7 +260,7 @@ public class ModuleSettingsPanel {
       // Close/open transition: the envelope cannot live in GL state (the glass primitives and the font
       // renderer both reset the colour per call), so it is folded into each colour this panel paints.
       int accent = ClickGuiScreen.fadeArgb(UiTheme.accentColor());
-      GlassRenderer.drawHeroCard(0.0F, heroY, headerCardW, heroH, UiTheme.CARD_RADIUS, this.heroCardAnim, this.heroToggleAnim, (float)n, (float)n2, accent);
+      GlassRenderer.drawHeroCard(0.0F, heroY, headerCardW, heroH, UiTheme.cardRadius(), this.heroCardAnim, this.heroToggleAnim, (float)n, (float)n2, accent);
 
       // No module icon container: the page already names the module in its title, and the squircle
       // glyph only ate 54px of the header's leading edge. The title block starts on the card's own

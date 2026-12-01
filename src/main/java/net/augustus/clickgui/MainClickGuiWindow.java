@@ -13,6 +13,7 @@ import net.augustus.modules.EntityRotationModule;
 import net.augustus.modules.Module;
 import net.augustus.modules.RotationModule;
 import net.augustus.modules.misc.ClientAntiCheat;
+import net.augustus.modules.render.ClickGui;
 import net.augustus.render.ClasspathTexture;
 import net.augustus.render.RenderUtil;
 import net.augustus.settings.Setting;
@@ -53,9 +54,11 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.WorldRenderer;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
@@ -153,6 +156,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private static final int SIDEBAR_ITEM_H = 38;
    /** Row pitch. The 4px difference to {@link #SIDEBAR_ITEM_H} is the row's own vertical air. */
    private static final int SIDEBAR_ITEM_STEP = 42;
+   /** That air on its own, so the box and the step can ride the sidebar content size as one pair. */
+   private static final int RAIL_ROW_AIR = SIDEBAR_ITEM_STEP - SIDEBAR_ITEM_H;
    /** Top of the first group's header, below the brand block. Puts its caps label at y=112, as measured. */
    private static final int SIDEBAR_GROUP1_TOP = 104;
    /**
@@ -404,6 +409,14 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private InterFontUtil railLabelFont;
    /** Lazily derived face for the rail's row counts (see {@link #railCountFont()}). */
    private InterFontUtil railCountFont;
+   /** Sidebar content size each of those faces was derived at; -1 = not derived yet. */
+   private float railHeaderFontScale = -1.0F;
+   private float railLabelFontScale = -1.0F;
+   private float railCountFontScale = -1.0F;
+   private float brandWordmarkFontScale = -1.0F;
+   private float brandVersionFontScale = -1.0F;
+   private float footerNameFontScale = -1.0F;
+   private float footerStatusFontScale = -1.0F;
    /** Lazily derived face for the footer's player name (see {@link #footerNameFont()}). */
    private InterFontUtil footerNameFont;
    /** Lazily derived face for the footer's status line (see {@link #footerStatusFont()}). */
@@ -442,10 +455,54 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private int railGroupModulesHeaderY = SIDEBAR_GROUP1_TOP;
    /** Top of the second (GENERAL) group header, published by buildRailRows for drawing and hit tests. */
    private int railGroup2HeaderY = SIDEBAR_GROUP1_TOP;
+
+   /*
+    * ---- Sidebar content size -----------------------------------------------------------------------
+    *
+    * The rail's own width is fixed, but everything it carries is content: the brand block at its top, its
+    * rows and the hover/selection plate, the profile footer at its bottom, its glyphs, its type and the
+    * columns and gutters between them. The user asked for exactly that - "solo el sidebar" - to have a size
+    * of its own, so one factor is resolved per frame (see {@link #refreshRailContentMetrics()}) and every
+    * metric below is derived from it there. Deriving once into fields is what keeps the layout, the drawing
+    * pass and the hit tests on one arithmetic: the row box (or footer button) the mouse is tested against is
+    * the one that was drawn, scaled or not. At 1.0 every one of these is the authored constant again, so the
+    * shipped look is untouched by construction.
+    *
+    * <p>Not every number in those blocks is here, on purpose: the three bands (RAIL_VIEW_TOP,
+    * SIDEBAR_GROUP1_TOP, FOOTER_HEIGHT) and the rail's own leading gutters (RAIL_ROW_X, RAIL_BRAND_X) are the
+    * frame the content sits in, not the content, so they keep their authored values at every size and the
+    * sidebar grows inwards from them. RAIL_BRAND_X especially: the mark and the wordmark beside it stay on
+    * the rail's authored left edge, which is what leaves a bigger wordmark the width it needs (at 1.35 the
+    * pair ends at 209.6 of the rail's 216).
+    */
+   private float railContentScale = 1.0F;
+   /** Row box height: the layout, the drawing pass and every rail hit test read this one value. */
+   private int railRowH = SIDEBAR_ITEM_H;
+   /** Row pitch: the row box plus its own vertical air. */
+   private int railRowStep = SIDEBAR_ITEM_STEP;
+   /** Group header box height, and the two gaps the rail's groups are laid out with. */
+   private int railGroupHeaderH = RAIL_GROUP_HEADER_H;
+   private int railGroupLabelGap = RAIL_GROUP_LABEL_GAP;
+   private int railGroupGap = RAIL_GROUP_GAP;
+   /** Height of the header's separator rule above its box; part of the group's own vertical rhythm. */
+   private float railGroupRuleOffset = RAIL_GROUP_RULE_OFFSET;
+   /** Plate overhang, plate corner radius and bloom ring: one object with the row box it marks. */
+   private float railPlateOverhang = RAIL_PLATE_OVERHANG;
+   private float railPlateRadius = RAIL_PLATE_RADIUS;
+   private float railGlowRadius = RAIL_GLOW_RADIUS;
+   /** Row icon box, and the rail-local columns its glyphs, labels and counts are placed in. */
+   private float railIconSize = RAIL_ICON_SIZE;
+   private float railIconCenterX = RAIL_ICON_CENTER_X;
+   private float railLabelX = RAIL_LABEL_X;
+   private float railCountCenterX = RAIL_COUNT_CENTER_X;
+   /** Footer avatar box, and the shortcut hit box the click handler tests at the footer's own scale. */
+   private int railFooterAvatarSize = FOOTER_AVATAR_SIZE;
+   private float railFooterShortcutBox = FOOTER_SHORTCUT_BOX;
+
    private float railPillX = (float)RAIL_ROW_X;
-   private float railPillY = (float)SIDEBAR_GROUP1_TOP + RAIL_GROUP_HEADER_H + RAIL_GROUP_LABEL_GAP - RAIL_PLATE_OVERHANG;
+   private float railPillY = (float)SIDEBAR_GROUP1_TOP + (float)this.railGroupHeaderH + (float)this.railGroupLabelGap - this.railPlateOverhang;
    private float railPillW = (float)(SIDEBAR_WIDTH - 2 * RAIL_ROW_X);
-   private float railPillH = (float)SIDEBAR_ITEM_H + 2.0F * RAIL_PLATE_OVERHANG;
+   private float railPillH = (float)this.railRowH + 2.0F * this.railPlateOverhang;
    private float railPillVis;
    /** Row box the rail laid out this frame, so drawing and hit testing share one geometry. */
    private float railRowX = (float)RAIL_ROW_X;
@@ -566,12 +623,21 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private final ModernButton[] configBarButtons = new ModernButton[]{
       new ModernButton(), new ModernButton(), new ModernButton(),
       new ModernButton(), new ModernButton(), new ModernButton(),
-      new ModernButton()
+      new ModernButton(), new ModernButton(), new ModernButton()
    };
 
    public PopupHost getPopupHost() {
       return this.popupHost;
    }
+
+   /**
+    * Live sidebar shadow inset, in content pixels, mirrored from the ClickGUI setting once per frame.
+    *
+    * <p>It is a field and not a read of the setting at the point of use because the rail tint is painted
+    * while the content transform is already applied: the value has to be the one {@link #syncRadiusSettings()}
+    * resolved for this frame, or the tint would jump a frame behind a slider drag.</p>
+    */
+   private float sidebarShadowInset;
 
    public static PopupHost activePopupHost() {
       if (Augustus.getInstance() != null && Augustus.getInstance().getClickGui() != null && Augustus.getInstance().getClickGui().getMainWindow() != null) {
@@ -589,9 +655,11 @@ public class MainClickGuiWindow extends ClickGuiWindow {
 
    public MainClickGuiWindow(String str, int n, int n2, int n3, int n4) {
       super(str, n, n2, n3, n4);
-      // Measured off the reference: the panel's corner arc is 15 content px, fitted on four points of
-      // the arc with under 0.05px of error, so this is not a taste call.
-      this.cornerRadius = 15;
+      // Was a measured 15 off the old reference. It is now seeded from the module's shipped Corner Radius
+      // (19) and re-read from the setting every frame in syncRadiusSettings(), so this class initialiser is
+      // only what the very first frame - and the mouse paths that run before the first draw - see.
+      this.cornerRadius = Math.round(ClickGui.DEFAULT_CORNER_RADIUS);
+      this.sidebarShadowInset = ClickGui.DEFAULT_SIDEBAR_SHADOW_INSET;
       this.categoryTabs = new ArrayList();
       this.moduleScrollBar = new SmoothScrollBar();
       this.categoryScrollBar = new SmoothScrollBar();
@@ -855,6 +923,106 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       TooltipRenderer.drawTooltip(customFontUtil, str, n, n2, Math.max(180, mw.getContentWidth() - mw.getSettingsOffsetX() - mw.cornerRadius - 20));
    }
 
+   /**
+    * Mirrors the ClickGUI's Corner Radius / Sidebar Shadow Inset / Sidebar Content Size settings into this
+    * window for the frame that is about to be drawn, and publishes the matching radius bias for the nested
+    * tokens.
+    *
+    * <p>WHY this is a per-frame sync and not a change listener on the setting: {@code cornerRadius} is read
+    * by four different things per frame - the base class' deferred background pass (the shell surface, its
+    * outline and its drop shadow, which run inside the blur task's lambda), this window's own liquid-glass
+    * pass, the rail tint and the settings panel. Reading the slider once, here, before any of them, is what
+    * guarantees one frame cannot draw its shell with two radii. It also means dragging the slider is live:
+    * the value on screen is always the one the user just set.</p>
+    *
+    * <p>WHY the sidebar content size is resolved in the same pass: the rail's rows, plate, columns and faces
+    * all derive from it (see {@link #refreshRailContentMetrics()}), so they have to be derived after the one
+    * read and before the first draw of the frame, or a frame would lay its rows out at one size and paint
+    * them at another.</p>
+    *
+    * <p>WHY the bias is published here and cleared at the end of {@link #drawWindow(int, int, float)}: the
+    * UiTheme tokens are global, so the scale may only be in force while this window is painting. Every other
+    * screen - the menus, the HUD editor, the create-config overlay, other windows' title bars - composes its
+    * own frame without ever seeing a bias, which is exactly the "constants stay constants" contract.</p>
+    */
+   private void syncRadiusSettings() {
+      if (ClientManagers.moduleManager == null) {
+         return;
+      }
+      ClickGui clickGui = ClientManagers.moduleManager.clickGui;
+      if (clickGui == null) {
+         return;
+      }
+      this.cornerRadius = Math.round(clickGui.getCornerRadius());
+      this.sidebarShadowInset = clickGui.getSidebarShadowInset();
+      this.railContentScale = clickGui.getSidebarContentScale();
+      this.refreshRailContentMetrics();
+      UiTheme.setRadiusBias(clickGui.getRadiusBias());
+   }
+
+   /**
+    * The factor the rail's type is derived at, quantised to whole percent.
+    *
+    * <p>WHY quantised and not the raw factor: deriving a face builds an AWT font every call (see
+    * {@link InterFontUtil#deriveSize}), so a slider dragged continuously would build one per frame of the
+    * drag. A percent is three tenths of a pixel on a 13.4px face - invisible - and it caps the number of
+    * faces the rail can ever build at the setting's own 66 steps. At 1.0 the quantisation is exact, so the
+    * default still derives the authored faces.
+    */
+   private float railTypeScale() {
+      return (float)Math.round(this.railContentScale * 100.0F) / 100.0F;
+   }
+
+   /**
+    * Derives every rail content metric from the sidebar content size for this frame.
+    *
+    * <p>WHY one pass into fields and not a multiply at each use: the row box, the plate, the columns and
+    * the fonts are read by the layout, by the drawing pass and - a frame later - by the hit tests, so they
+    * have to come out of one arithmetic or a click can land on a row the user never saw. WHY the authored
+    * constants are still the operands: at the default factor of 1.0 each product is the constant itself
+    * ({@code 38 * 1.0F} is 38), so the shipped rail is the shipped rail pixel for pixel and the setting only
+    * ever adds a second size on top of it.
+    *
+    * <p>WHY the columns are not all scaled the same way: the rail's width is fixed at
+    * {@link #SIDEBAR_WIDTH}, so a fully proportional column scale would spend the label's own room on its
+    * own offset -- at 1.35 a proportional label column starts at 101 and, with the count column pulled in by
+    * the same factor, leaves 46px for row names that need 73, i.e. every name truncated. The icon column
+    * therefore rides its own gutter, the label column follows the icon's growth so the two never collide
+    * (the icon box clears the label by 24.8 at the authored size and its ink still clears it by 17 at 1.35),
+    * and the count column stays on the trailing edge its
+    * authored measurement put it on: it is a right-aligned end marker, and its chip still closes inside the
+    * row box at the top of the range (213.5 of the row's 216). At 1.35 the label keeps 74px there, which is
+    * what "ClickGUI" needs at that size.
+    */
+   private void refreshRailContentMetrics() {
+      float scale = this.railContentScale;
+      // Vertical rhythm: the row box and the air above it are one pair, then the group header and the two
+      // gaps that separate groups. All of them are content pixels of the rail, so all of them ride the factor.
+      this.railRowH = Math.round((float)SIDEBAR_ITEM_H * scale);
+      this.railRowStep = this.railRowH + Math.round((float)RAIL_ROW_AIR * scale);
+      this.railGroupHeaderH = Math.round((float)RAIL_GROUP_HEADER_H * scale);
+      this.railGroupLabelGap = Math.round((float)RAIL_GROUP_LABEL_GAP * scale);
+      this.railGroupGap = Math.round((float)RAIL_GROUP_GAP * scale);
+      this.railGroupRuleOffset = RAIL_GROUP_RULE_OFFSET * scale;
+      // The plate, its radius and the selected row's bloom are one object with the row box they mark.
+      this.railPlateOverhang = RAIL_PLATE_OVERHANG * scale;
+      this.railPlateRadius = RAIL_PLATE_RADIUS * scale;
+      this.railGlowRadius = RAIL_GLOW_RADIUS * scale;
+      // Columns, measured from the row's own leading gutter: the fixed margins are SIDEBAR_WIDTH, RAIL_ROW_X
+      // and the row box, so the icon keeps exactly the optical gutter the reference measured for it.
+      float rowX = (float)RAIL_ROW_X;
+      this.railIconSize = RAIL_ICON_SIZE * scale;
+      this.railIconCenterX = rowX + (RAIL_ICON_CENTER_X - rowX) * scale;
+      // Half the icon's growth, i.e. its own ink reaching towards the label: enough to keep the gap the
+      // reference measured between the two (24.8 at 1.0) while the label stays the rail's widest column.
+      this.railLabelX = RAIL_LABEL_X + RAIL_ICON_SIZE * (scale - 1.0F) * 0.5F;
+      this.railCountCenterX = RAIL_COUNT_CENTER_X;
+      // The footer's two published boxes. The avatar is drawn from them and the shortcut box is tested by
+      // the click handler, which runs outside the draw pass and can only read what the footer published.
+      this.railFooterAvatarSize = Math.round((float)FOOTER_AVATAR_SIZE * scale);
+      this.railFooterShortcutBox = FOOTER_SHORTCUT_BOX * scale;
+   }
+
    @Override
    public void drawWindow(int n, int n2, float f) {
       if (!this.isVisible()) {
@@ -883,6 +1051,10 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // The shell itself (glass surface, outline, resize grip) is drawn by the base class in
       // window-local pixels and is intentionally NOT scaled: the outer window keeps its size and only
       // its interior zooms.
+      //
+      // The radius settings are resolved first so the shell the base class is about to queue, and every
+      // surface this pass paints afterwards, all read one value for this frame.
+      this.syncRadiusSettings();
       super.drawWindow(n, n2, f);
 
       ScaledResolution sr = new ScaledResolution(mc);
@@ -983,10 +1155,17 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // Sidebar opacity is applied by UiTheme.glassSidebarTintArgb() (single application point), so the
       // returned ARGB already carries the user's "Sidebar Opacity". Only the open animation is folded
       // in here; the tint itself is never re-scaled by sidebarOpacity() to avoid applying it twice.
+      //
+      // WHY the guard and not an unconditional UiTheme.scaleAlpha: scaleAlpha reads a zero alpha as "this
+      // colour has no alpha byte" and treats it as opaque, which its older callers rely on. Sidebar Opacity
+      // 0 has to stay exactly 0 - that is the "no scrim at all, only the glass" end of the slider.
+      //
+      // The rail's whole surface - ambient halo, glass pane, tint and rim - is resolved behind this one
+      // call, so the four draws share the slab definition (see railSlab) and the "Liquid Glass Sidebar"
+      // switch has exactly one branch to keep in step with the plain-tint path.
       int sidebarTint = UiTheme.glassSidebarTintArgb();
-      if ((sidebarTint >>> 24) > 0) {
-         this.drawRailTint(UiTheme.scaleAlpha(sidebarTint, this.getOpenProgress()), height, cornerContent);
-      }
+      sidebarTint = (sidebarTint >>> 24) > 0 ? UiTheme.scaleAlpha(sidebarTint, this.getOpenProgress()) : 0;
+      this.drawRailSurface(sidebarTint, height, cornerContent);
 
       // ---- brand wash -------------------------------------------------------------------------
       // Under the rail's own rows and the header, above the rail's tint: the reference's violet corner
@@ -1120,6 +1299,11 @@ public class MainClickGuiWindow extends ClickGuiWindow {
 
       GL11.glPopMatrix();
       GL11.glPopMatrix();
+
+      // The radius bias lives exactly as long as this window's paint: everything above (shell, rail,
+      // header, grid, popups, context menus, tooltips) was drawn against it, and the next screen to draw
+      // - a menu, the create-config overlay, the HUD editor - must see the stock UiTheme constants again.
+      UiTheme.clearRadiusBias();
    }
 
    private void triggerContentTransition(float dir) {
@@ -1140,8 +1324,168 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       return 0xFF000000 | r << 16 | g << 8 | b;
    }
 
+   /*
+    * ---- Rail surface: halo, glass pane, tint, rim ------------------------------------------------
+    *
+    * With "Liquid Glass Sidebar" on, the rail stops being a scrim painted over the window and becomes a
+    * surface of its own: a violet ambient halo around it, the shared glass material inside it, the (now
+    * thinner) sidebar tint on top of that material, and a 1px rim where its edge catches the light.
+    *
+    * All four draws take their shape from ONE slab (railSlab), because the property that makes the feature
+    * read - the halo following the pane's own silhouette, at the same inset and the same radius as the tint
+    * it is stacked with - is exactly what a second copy of that arithmetic destroys. The rail's previous
+    * "todo descuadrado" was a second, differently placed shape; there is no second shape here.
+    */
+   /** Peak alpha of the rail's ambient halo at the pane's edge; the gaussian spreads it out from there. */
+   private static final int SIDEBAR_GLOW_ALPHA = 84;
    /**
-    * Paints the rail tint as ONE flat column that ends exactly on the rail's own boundary.
+    * How much of the sidebar tint survives once the rail is a real glass pane.
+    *
+    * <p>WHY it is scaled down at all: the tint IS the old rail's whole surface, and painting it at full
+    * strength over a pane that already carries the shared material would bury the very material the pane
+    * was drawn for. 60% keeps the rail one step darker than the content column - which is what tells the
+    * two apart - while letting the glass read through it. It never touches
+    * {@link UiTheme#glassSidebarTintArgb()}: that method stays the single owner of the tint's own alpha, so
+    * Sidebar Opacity is still applied exactly once and this scale is unbiased by it.</p>
+    */
+   private static final float SIDEBAR_GLASS_TINT_SCALE = 0.60F;
+   /** Peak alpha of the pane's 1px rim: a hairline, deliberately quieter than a card's own border. */
+   private static final int SIDEBAR_PANE_RIM_ALPHA = 52;
+
+   /** The rail slab's geometry in content pixels, resolved once per frame and shared by every draw above. */
+   private static final class RailSlab {
+      final float x;
+      final float y;
+      final float width;
+      final float height;
+      final float radius;
+
+      RailSlab(float x, float y, float width, float height, float radius) {
+         this.x = x;
+         this.y = y;
+         this.width = width;
+         this.height = height;
+         this.radius = radius;
+      }
+   }
+
+   /**
+    * Resolves the rail slab for this frame.
+    *
+    * <p>WHY one exit point: the halo, the pane, the tint and the rim must be the same shape, and the only
+    * thing that can ever make them differ is one of them carrying its own copy of this arithmetic. The
+    * inset and the {@code cornerContent - inset} radius are explained in {@link #drawRailTint(int, RailSlab)}.
+    */
+   private RailSlab railSlab(int height, float cornerContent) {
+      float inset = Math.max(0.0F, this.sidebarShadowInset);
+      float slabW = Math.max(1.0F, (float)SIDEBAR_WIDTH - inset);
+      float slabH = Math.max(1.0F, (float)height - inset * 2.0F);
+      // Capped at half the slab, so a 28px slider value against a short window can never invert the arcs.
+      float radius = Math.max(0.0F, cornerContent - inset);
+      radius = Math.min(radius, Math.min(slabW, slabH) * 0.5F);
+      return new RailSlab(inset, inset, slabW, slabH, radius);
+   }
+
+   /**
+    * Paints the rail: its ambient halo, its glass pane, its tint and its rim, in that order.
+    *
+    * <p>WHY the glass switch forks here and nowhere else: with "Liquid Glass Sidebar" off this method draws
+    * exactly the single tinted slab the window painted before the feature existed - same geometry, same
+    * alpha, and the same "Sidebar Opacity 0 paints nothing" early exit that lives in
+    * {@link #drawRailTint(int, RailSlab)} - so a configuration that never touches the switch cannot see a
+    * difference, not even an extra transparent quad.
+    *
+    * <p>WHY the halo is first: it is light spilling out of the pane, so everything the pane itself covers
+    * has to land on top of it or the halo would wash the rail's own material. WHY the rim is last: it is
+    * the pane's lit edge, and drawing it under the veil would attenuate it into a second tint edge instead
+    * of a highlight.
+    *
+    * @param tintArgb the sidebar tint with the window's open envelope already folded in (see the caller)
+    */
+   private void drawRailSurface(int tintArgb, int height, float cornerContent) {
+      ClickGui clickGui = ClientManagers.moduleManager != null ? ClientManagers.moduleManager.clickGui : null;
+      RailSlab slab = this.railSlab(height, cornerContent);
+      if (clickGui == null || !clickGui.isSidebarGlassEnabled()) {
+         this.drawRailTint(tintArgb, slab);
+         return;
+      }
+
+      // ---- ambient halo ---------------------------------------------------------------------------
+      // A symmetric gaussian around the slab (offsetY 0), not a drop shadow: the rail already sits at the
+      // window's edge, so a downward offset would only fake a depth that is not there.
+      //
+      // WHY it is scissored to the window's frame: the halo is far wider than the slab's 5px inset, so
+      // unclipped it would spill over the game world outside the glass and read as a light leak instead of
+      // as depth inside the glass. The scissor is turned straight back off - the pane, the tint and the rim
+      // are all inside the slab, and everything after this block expects the unclipped state the window had
+      // before it (the shell clip is only opened much later, around the content pass).
+      float glowRadius = clickGui.getSidebarGlow();
+      if (glowRadius > 0.0F) {
+         GL11.glEnable(GL11.GL_SCISSOR_TEST);
+         this.clipToShell();
+         GlassRenderer.drawSoftShadow(
+            slab.x,
+            slab.y,
+            slab.width,
+            slab.height,
+            slab.radius,
+            glowRadius,
+            0.0F,
+            UiTheme.scaleAlpha(UiTheme.withAlpha(UiTheme.accentColor(), SIDEBAR_GLOW_ALPHA), this.getOpenProgress())
+         );
+         GL11.glDisable(GL11.GL_SCISSOR_TEST);
+      }
+
+      // ---- liquid glass pane ----------------------------------------------------------------------
+      // The shared material, through the same per-frame backdrop capture and the same blur radius as the
+      // shell: GlassRenderer resolves that radius through GlassBackdrop.materialRadius(), i.e. the one
+      // UiTheme.blurRadius() every other surface of this window asks for. Asking for a radius of our own
+      // here is the one thing that would force a second capture generation mid-frame - a rail sampling an
+      // already-tinted backdrop - so the material radius is deliberately not a parameter.
+      //
+      // The level is LEVEL_CARD on purpose. LEVEL_SIDEBAR would be the literal id, but its role in the
+      // ladder is the old recessed scrim (-0.45 luminance), and a recessed material under an even thinner
+      // tint is what would keep the rail as dark as the veil it replaces. The rail is a structural pane of
+      // this window, at the elevation of the module cards it sits beside and one step under the hero
+      // header, which is exactly LEVEL_CARD.
+      boolean pane = GlassRenderer.drawGlassMaterialPane(slab.x, slab.y, slab.width, slab.height, slab.radius, UiTheme.LEVEL_CARD);
+      if (!pane) {
+         // No blurred backdrop to be had (every blur toggle off, BlurIntensity 0, or the Kawase engine
+         // unavailable): fall back to the pre-feature tint at full strength. A damped tint without a pane
+         // would just be a paler flat slab - the opposite of what the switch promises. The halo above is
+         // kept, because it is its own primitive and does not need the blur engine to separate the rail.
+         this.drawRailTint(tintArgb, slab);
+         return;
+      }
+
+      // The damped tint is scaled through the file's own alpha helpers rather than UiTheme.scaleAlpha:
+      // that one promotes a zero alpha to opaque, and "Sidebar Opacity 0" hands us exactly a zero alpha
+      // that must survive the damping as zero instead of reappearing at 60% strength.
+      int paneTint = scaleAlphaOf(tintArgb, Math.round((float)alphaOf(tintArgb) * SIDEBAR_GLASS_TINT_SCALE));
+      this.drawRailTint(paneTint, slab);
+
+      // ---- inner rim ------------------------------------------------------------------------------
+      // 1px, and only while Outline is on: this is the pane's crystal edge - the same kind of hairline the
+      // shell, the cards and the wells draw - so it follows that toggle like they do rather than becoming a
+      // second, always-on border around one surface.
+      if (clickGui.outline.getValue()) {
+         GlassRenderer.drawRoundedOutline(
+            slab.x,
+            slab.y,
+            slab.width,
+            slab.height,
+            slab.radius,
+            UiTheme.BORDER_THICKNESS,
+            UiTheme.scaleAlpha(
+               UiTheme.withAlpha(UiTheme.lerpArgb(UiTheme.accentColor(), 0xFFF8FAFC, 0.35F), SIDEBAR_PANE_RIM_ALPHA),
+               this.getOpenProgress()
+            )
+         );
+      }
+   }
+
+   /**
+    * Paints the rail tint as ONE flat slab, inset from the window's left, top and bottom edges.
     *
     * <p>WHY one primitive with a crisp edge, and not the two-layer "solid core plus gaussian glow" this
     * used to be: the core stopped a whole shadow pad short of the rail boundary (at 228 - 37.2 = 190.8
@@ -1155,14 +1499,31 @@ public class MainClickGuiWindow extends ClickGuiWindow {
     * <p>WHY the edge is crisp rather than feathered: that is what the reference does. Sampling its rail
     * boundary shows the tint's own luminance held flat right up to a step of one or two pixels, so a
     * wide gaussian falloff was never in the target - and a falloff that reaches zero at x = 228 leaves
-    * the last ~20px of every row at half strength, which is a second misalignment. The rounded left
-    * corners keep the tint inside the shell's own silhouette (the shell clip is a plain scissor rect, so
-    * the corner has to come from the geometry).
+    * the last ~20px of every row at half strength, which is a second misalignment.
+    *
+    * <p>WHY the slab is inset at all (Sidebar Shadow Inset): painted edge to edge, this scrim shares its
+    * left, top and bottom borders with the window itself, so the darkest part of the frame is one whole
+    * side of it and the window stops reading as a single piece of glass that happens to have a darker zone
+    * inside. Holding it off those three edges by {@code sidebarShadowInset} leaves a strip of the window's
+    * own material all the way round it, which is what makes it read as a surface sitting <em>inside</em>
+    * the window instead of as the window's own edge. The right edge deliberately stays ON the rail boundary
+    * ({@code SIDEBAR_WIDTH}): that side is an internal hand-off to the content column, not a silhouette -
+    * inset it too and a bogus gutter of window glass appears between the rail and the header rule, and the
+    * two stop meeting where the layout says they do.
+    *
+    * <p>WHY the corner radius is {@code cornerContent - inset}: the shell's corner is an arc of radius
+    * {@code cornerContent} whose centre sits {@code cornerContent} in from both edges of the frame, and a
+    * slab inset by {@code inset} and rounded by {@code cornerContent - inset} has exactly that same centre.
+    * The gap between the two silhouettes is therefore a constant-width band rather than one that pinches at
+    * the diagonal, which is exactly what a smaller radius - or the shell's radius kept unchanged - produces.
+    * Both numbers are content pixels, so the band stays parallel at every GUI Scale.
     *
     * <p>{@code tintArgb} already carries the user's Sidebar Opacity (applied once inside
     * {@link UiTheme#glassSidebarTintArgb()}); this method only shapes it, it never re-scales the alpha.
+    * The shape itself comes from {@link #railSlab(int, float)}, which is also what the halo, the pane and
+    * the rim are drawn against.
     */
-   private void drawRailTint(int tintArgb, int height, float cornerContent) {
+   private void drawRailTint(int tintArgb, RailSlab slab) {
       if ((tintArgb >>> 24) <= 0) {
          return;
       }
@@ -1171,14 +1532,10 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // of the transition -- exactly the kind of effect this UI avoids. The rail's content narrows
       // inside it instead, which is the motion the eye actually reads.
       //
-      // All four corners are rounded, not just the two that sit on the shell: the tint is a surface in its
-      // own right, and a column with two live corners and two square ones reads as a clipped rectangle
-      // rather than as a panel. The left pair still uses the shell's own radius, so the tint keeps hugging
-      // the window's silhouette in the corners it shares with it.
-      GlassRenderer.drawRoundedRect(
-         0.0F, 0.0F, (float)SIDEBAR_WIDTH, (float)height,
-         cornerContent, cornerContent, cornerContent, cornerContent, tintArgb
-      );
+      // All four corners are rounded, not just the ones that sit on the shell: the tint is a surface in its
+      // own right, and a slab with some live corners and some square ones reads as a clipped rectangle
+      // rather than as a panel.
+      GlassRenderer.drawRoundedRect(slab.x, slab.y, slab.width, slab.height, slab.radius, slab.radius, slab.radius, slab.radius, tintArgb);
    }
 
    /**
@@ -1330,11 +1687,14 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // Header position is computed first and the rows only start below it, so a collapsed group still
       // shows its own label and its own chevron -- otherwise a collapsed group would be unreachable,
       // which is the one thing a collapsing section must never be.
+      //
+      // Every step below is the scaled one (see refreshRailContentMetrics): this list is what the rail
+      // scrolls, so its total height is the scroll extent the wheel and the track measure.
       int y = SIDEBAR_GROUP1_TOP;
       this.railGroupModulesHeaderY = y;
-      y += RAIL_GROUP_HEADER_H;
+      y += this.railGroupHeaderH;
       if (this.railGroupExpanded(RAIL_GROUP_MODULES)) {
-         y += RAIL_GROUP_LABEL_GAP;
+         y += this.railGroupLabelGap;
          y = this.addRailGroupRow(rows, new RailRow(
             RailRow.KIND_MODULES, "Modules", String.valueOf(this.countVisibleModules()), LucideIcon.LAYOUT_GRID, null, null, RAIL_GROUP_MODULES
          ), y, true);
@@ -1350,11 +1710,11 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          ), y, false);
       }
 
-      y += RAIL_GROUP_GAP;
+      y += this.railGroupGap;
       this.railGroup2HeaderY = y;
-      y += RAIL_GROUP_HEADER_H;
+      y += this.railGroupHeaderH;
       if (this.railGroupExpanded(RAIL_GROUP_GENERAL)) {
-         y += RAIL_GROUP_LABEL_GAP;
+         y += this.railGroupLabelGap;
          y = this.addRailGroupRow(rows, new RailRow(
             RailRow.KIND_MODULE, "ClickGUI", null, LucideIcon.SLIDERS_HORIZONTAL, ClientManagers.moduleManager.clickGui, null, RAIL_GROUP_GENERAL
          ), y, true);
@@ -1379,7 +1739,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       row.targetY = (float)y;
       row.drawY = (float)y;
       rows.add(row);
-      return y + (moreAfter ? SIDEBAR_ITEM_STEP : SIDEBAR_ITEM_H);
+      return y + (moreAfter ? this.railRowStep : this.railRowH);
    }
 
    /** Group header under the mouse, using the geometry the rail last published. */
@@ -1394,12 +1754,12 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // space the rail drew in, so the offset is removed here and nowhere else.
       float w = (float)(this.railColumnW() - 2 * RAIL_ROW_X);
       if (RenderUtil.isHovered(
-         (float)RAIL_ROW_X, (float)(this.railGroupModulesHeaderY - this.railScrollOffset), w, (float)RAIL_GROUP_HEADER_H, mouseX, mouseY
+         (float)RAIL_ROW_X, (float)(this.railGroupModulesHeaderY - this.railScrollOffset), w, (float)this.railGroupHeaderH, mouseX, mouseY
       )) {
          return RAIL_GROUP_MODULES;
       }
       if (RenderUtil.isHovered(
-         (float)RAIL_ROW_X, (float)(this.railGroup2HeaderY - this.railScrollOffset), w, (float)RAIL_GROUP_HEADER_H, mouseX, mouseY
+         (float)RAIL_ROW_X, (float)(this.railGroup2HeaderY - this.railScrollOffset), w, (float)this.railGroupHeaderH, mouseX, mouseY
       )) {
          return RAIL_GROUP_GENERAL;
       }
@@ -1441,26 +1801,31 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    }
 
    /**
-    * Version label face: Inter Medium at 12px, derived once. Deriving a size builds a new face (atlas handle
-    * plus AWT metrics) on every call, so the header must never derive it per frame.
+    * Version label face: Inter Medium at 12px, derived once per sidebar content size. Deriving a size builds
+    * a new face (atlas handle plus AWT metrics) on every call, so the header must never derive it per frame.
     */
    private CustomFontUtil brandVersionFont() {
-      if (this.brandVersionFont == null) {
-         this.brandVersionFont = FontManager.interMedium.deriveSize(9.86F);
+      float typeScale = this.railTypeScale();
+      if (this.brandVersionFont == null || this.brandVersionFontScale != typeScale) {
+         this.brandVersionFont = FontManager.interMedium.deriveSize(9.86F * typeScale);
+         this.brandVersionFontScale = typeScale;
       }
       return this.brandVersionFont;
    }
 
    /**
-    * Wordmark face: Inter SemiBold at 17px, derived once.
+    * Wordmark face: Inter SemiBold at 17px, derived once per sidebar content size.
     *
     * <p>Measured off the target, whose wordmark caps are 12.3 content px tall (a ~17px face). Same
     * one-derivation rule as {@link #brandVersionFont()}: deriving a size builds a new face, so the draw
-    * path must never do it per frame.
+    * path must never do it per frame. It follows the rail's content size because the wordmark is the rail's
+    * own information, not the window's chrome.
     */
    private CustomFontUtil brandWordmarkFont() {
-      if (this.brandWordmarkFont == null) {
-         this.brandWordmarkFont = FontManager.interSemiBold.deriveSize(15.2F);
+      float typeScale = this.railTypeScale();
+      if (this.brandWordmarkFont == null || this.brandWordmarkFontScale != typeScale) {
+         this.brandWordmarkFont = FontManager.interSemiBold.deriveSize(15.2F * typeScale);
+         this.brandWordmarkFontScale = typeScale;
       }
       return this.brandWordmarkFont;
    }
@@ -1507,12 +1872,16 @@ public class MainClickGuiWindow extends ClickGuiWindow {
     *
     * <p>Measured off the target: its "MODULES & CONFIG" caps are 8.1 content px tall, which is an
     * ~11.2px face, and its strokes are the same weight as a row label's -- a Bold header at 12px
-    * (what this used to be) reads a full step heavier than everything under it. Derived once, for the
-    * same reason as {@link #brandVersionFont()}.
+    * (what this used to be) reads a full step heavier than everything under it. Derived once per
+    * sidebar content size, for the same reason as {@link #brandVersionFont()}.
     */
    private InterFontUtil railHeaderFont() {
-      if (this.railHeaderFont == null) {
-         this.railHeaderFont = FontManager.interMedium.deriveSize(11.4F);
+      float typeScale = this.railTypeScale();
+      if (this.railHeaderFont == null || this.railHeaderFontScale != typeScale) {
+         // Keyed by the factor: the header's caps belong to the rail's content, so they follow the size
+         // setting, and a new size earns a new face only when the slider actually moves.
+         this.railHeaderFont = FontManager.interMedium.deriveSize(11.4F * typeScale);
+         this.railHeaderFontScale = typeScale;
       }
       return this.railHeaderFont;
    }
@@ -1523,10 +1892,15 @@ public class MainClickGuiWindow extends ClickGuiWindow {
     * <p>Measured off the target: row label caps are 9.74 content px and "Client Color" inks 72.2
     * content px wide, which agree on a 13.4px face (Inter Medium at 13.4 predicts 9.75 caps and 72.9
     * width). Inter Medium's own 16px default is a fifth larger than that on both axes.
+    *
+    * <p>Derived once per sidebar content size: 13.4 at the authored size (where the product is the constant
+    * itself) and the same face scaled with the rail's own type at any other.
     */
    private InterFontUtil railLabelFont() {
-      if (this.railLabelFont == null) {
-         this.railLabelFont = FontManager.interMedium.deriveSize(13.4F);
+      float typeScale = this.railTypeScale();
+      if (this.railLabelFont == null || this.railLabelFontScale != typeScale) {
+         this.railLabelFont = FontManager.interMedium.deriveSize(13.4F * typeScale);
+         this.railLabelFontScale = typeScale;
       }
       return this.railLabelFont;
    }
@@ -1537,37 +1911,45 @@ public class MainClickGuiWindow extends ClickGuiWindow {
     * <p>Measured off the target: count digits are 8.92 content px tall (cap height) and "248" inks
     * 20.3 content px wide, which agree on a ~12.3px face. Tabular figures are what keep the column
     * from jittering, and the derived face keeps them.
+    *
+    * <p>Derived once per sidebar content size, like {@link #railLabelFont()}.
     */
    private InterFontUtil railCountFont() {
-      if (this.railCountFont == null) {
-         this.railCountFont = FontManager.interMedium.deriveSize(12.25F);
+      float typeScale = this.railTypeScale();
+      if (this.railCountFont == null || this.railCountFontScale != typeScale) {
+         this.railCountFont = FontManager.interMedium.deriveSize(12.25F * typeScale);
+         this.railCountFontScale = typeScale;
       }
       return this.railCountFont;
    }
 
    /**
-    * Footer name face: Inter SemiBold at 13.4px, derived once.
+    * Footer name face: Inter SemiBold at 13.4px, derived once per sidebar content size.
     *
     * <p>The target inks the player name 13 ref px tall -- the same height as a row label -- so the
     * footer's hierarchy is carried by weight, not by size. Inter Bold at 20.5px (what this used to
     * be) made the name the largest text in the rail, which the reference never does.
     */
    private InterFontUtil footerNameFont() {
-      if (this.footerNameFont == null) {
-         this.footerNameFont = FontManager.interSemiBold.deriveSize(13.4F);
+      float typeScale = this.railTypeScale();
+      if (this.footerNameFont == null || this.footerNameFontScale != typeScale) {
+         this.footerNameFont = FontManager.interSemiBold.deriveSize(13.4F * typeScale);
+         this.footerNameFontScale = typeScale;
       }
       return this.footerNameFont;
    }
 
    /**
-    * Footer status face: Inter Regular at 11.2px, derived once.
+    * Footer status face: Inter Regular at 11.2px, derived once per sidebar content size.
     *
     * <p>Measured: the status line's caps are ~8.1 content px, one step under the name, and its ink
     * sits 18 content px below the name's baseline.
     */
    private InterFontUtil footerStatusFont() {
-      if (this.footerStatusFont == null) {
-         this.footerStatusFont = FontManager.interRegular.deriveSize(11.2F);
+      float typeScale = this.railTypeScale();
+      if (this.footerStatusFont == null || this.footerStatusFontScale != typeScale) {
+         this.footerStatusFont = FontManager.interRegular.deriveSize(11.2F * typeScale);
+         this.footerStatusFontScale = typeScale;
       }
       return this.footerStatusFont;
    }
@@ -1645,6 +2027,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
     */
    private void drawSidebar(int mouseX, int mouseY, int width, int height, int accentColor, int textColor, int dividerColor) {
       float colW = this.railColumnAnimW;
+      float scale = this.railContentScale;
       // The brand block now owns the whole rail: the fold control that used to reserve this row's trailing
       // end is gone, so the wordmark and the version line stop being truncated against a control that no
       // longer exists.
@@ -1655,8 +2038,15 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // Wordmark row and the version row under it. Measured: the target's wordmark caps are centred at
       // content y 39 and its version line at 58.5, so the two rows are 20 apart and the whole block
       // starts low enough that the mark's ink clears the panel's own top rounding.
-      float brandY = 25.56F;
-      float subY = brandY + 19.45F;
+      //
+      // The block scales from the rail's top edge, not from its own middle: it hugs that edge, so every
+      // authored offset here is already measured from y = 0 and scaling them together keeps the mark, the
+      // wordmark and the version line in exactly the relationship the reference has, at any size. The
+      // tallest the block gets is its bottom row at 1.35 (101.3), which still clears the first group header
+      // at SIDEBAR_GROUP1_TOP (104), so a bigger sidebar can never push its own rows down.
+      float brandY = 25.56F * scale;
+      float subY = brandY + 19.45F * scale;
+      float brandRowH = BRAND_ROW_HEIGHT * scale;
 
       // Brand mark: the reference's own "A", lifted out of the reference render at 6x because the
       // artwork that used to ship here was a different drawing (0.73 silhouette IoU against the
@@ -1668,7 +2058,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // strength while it has clearance, ramps out over a short band, and is dropped once the block cannot
       // hold it.
       boolean hasMark = BRAND_MARK.isReady();
-      float markH = BRAND_MARK_HEIGHT;
+      float markH = BRAND_MARK_HEIGHT * scale;
       float markW = hasMark ? markH * BRAND_MARK.getAspect() : 0.0F;
       float markRoom = rightEdge - RAIL_BRAND_X;
       float markAlpha = hasMark ? UiAnimation.clamp01((markRoom - markW) / RAIL_BRAND_MARK_FADE_BAND) : 0.0F;
@@ -1677,7 +2067,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          int markAlpha255 = Math.round(255.0F * markAlpha);
          BRAND_MARK.draw(
             RAIL_BRAND_X,
-            BRAND_MARK_Y,
+            BRAND_MARK_Y * scale,
             markW,
             markH,
             UiTheme.accentColor(),
@@ -1689,7 +2079,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // Name and version: the name carries the hierarchy, the version is metadata one step down the
       // type scale and a register quieter, never a second wordmark. Both keep the same left column as
       // the mark, so the block has one edge instead of three.
-      float brandTextX = RAIL_BRAND_X + (markShown ? markW + BRAND_MARK_GAP : 0.0F);
+      float brandTextX = RAIL_BRAND_X + (markShown ? markW + BRAND_MARK_GAP * scale : 0.0F);
       // The protected badge shares the version row, so the version line has to fit beside it.
       boolean protectedBadge = (!ClickGuiScreen.configEditable || ClickGuiScreen.protectedConfigCreator) && rightEdge - brandTextX >= 86.0F;
       if (compact < 0.99F && brandTextX < rightEdge - 12.0F) {
@@ -1706,7 +2096,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          }
          if (brandTextX + brandWidth <= rightEdge) {
             brandFont.drawVerticallyCenteredString(
-               brand, (double)brandTextX, (double)brandY, (double)BRAND_ROW_HEIGHT,
+               brand, (double)brandTextX, (double)brandY, (double)brandRowH,
                fadedArgb(scaleAlphaOf(UiTheme.TEXT_PRIMARY, Math.round(255.0F * reveal)))
             );
          }
@@ -1722,7 +2112,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
             String versionLine = versionLines[i];
             if (brandTextX + versionFont.getStringWidth(versionLine) <= versionRight) {
                versionFont.drawVerticallyCenteredString(
-                  versionLine, (double)brandTextX, (double)subY, (double)BRAND_ROW_HEIGHT,
+                  versionLine, (double)brandTextX, (double)subY, (double)brandRowH,
                   fadedArgb(scaleAlphaOf(UiTheme.mutedTextColor(), Math.round(235.0F * reveal)))
                );
                break;
@@ -1750,8 +2140,15 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // and the pinned profile footer, and scroll inside it when the zoom (or a short window) leaves
       // too little room. The band is fully inside the shell, so it can replace the shell clip for the
       // duration of the rail; the shell rect is re-issued afterwards (glScissor has no stack of its own).
+      //
+      // The rail's band itself does NOT scale: RAIL_VIEW_TOP and FOOTER_HEIGHT are the frame this content
+      // sits in, so each block scales its own content INSIDE its band - the brand block from the rail's top
+      // edge above, the profile footer about its band's centre below - and the row list that got taller
+      // scrolls between the two instead of pushing either of them out of the window.
       int viewTop = RAIL_VIEW_TOP;
       int viewBottom = height - FOOTER_HEIGHT - 4;
+      // The list build publishes the extent at the scaled pitch, so this is the scaled content height the
+      // scrollbar and the wheel measure -- not the authored 374.
       int contentH = Math.max(1, this.railContentBottom - this.railContentTop);
       // Row box for this frame: one value, read by the drawing pass and by the hit test. It widens with
       // the column, so the row is never wider than the rail it sits in -- at the narrow end of the fold
@@ -1775,10 +2172,15 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // Rows compute their eased y in this pass, so the selected item's plate can be drawn behind them
       // at the exact y the selected row ended up at -- with one plate, one easing, and no ordering
       // dependency left between the two.
+      //
+      // The rail's scroll offset is folded in here, the same way the group headers fold it in above: a
+      // taller content size makes the list overrun the band (see refreshRailContentMetrics), and the wheel
+      // has to move the whole list -- headers, rows and the plate riding them -- or the rows below the fold
+      // would be drawn off the band and stay unreachable. The hit test reads this same published y.
       RailRow selected = null;
       for (Object obj : this.railRows) {
          RailRow row = (RailRow)obj;
-         row.drawY = UiAnimation.smoothState(row.animKey() + "_y", row.targetY, 16.0F);
+         row.drawY = UiAnimation.smoothState(row.animKey() + "_y", row.targetY, 16.0F) + (float)this.railScrollOffset;
          if (selected == null && this.isRailRowActive(row)) {
             selected = row;
          }
@@ -1792,7 +2194,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          if (revealGroup <= 0.01F) {
             continue; // fully closed group: nothing to draw, and (see buildRailRows) nothing to hit
          }
-         if (row.drawY + SIDEBAR_ITEM_H < viewTop || row.drawY > viewBottom) {
+         if (row.drawY + (float)this.railRowH < (float)viewTop || row.drawY > (float)viewBottom) {
             continue; // clipped away: drawn neither here nor clickable
          }
          this.drawRailRow(row, mouseX, mouseY, this.isRailRowActive(row));
@@ -1839,12 +2241,15 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private void drawRailRow(RailRow row, int mouseX, int mouseY, boolean active) {
       float compact = UiAnimation.easeOutCubic(this.railCollapse);
       float reveal = UiAnimation.easeOutCubic(this.railGroupReveal(row.group));
+      // The rail's content size, for the two micro-metrics below that are not worth a field of their own
+      // (the chip's own box and the hover nudge): at 1.0 they are the authored numbers again.
+      float scale = this.railContentScale;
       float w = this.railRowW;
       float x = this.railRowX;
       // Live y read from the row: the rail's own pass already eased it this frame (see drawSidebar), so
       // the row, the plate behind it and the hit test all use one value and cannot drift apart.
       float y = row.drawY;
-      float h = (float)SIDEBAR_ITEM_H;
+      float h = (float)this.railRowH;
 
       boolean pointerInRow = this.railGroupPointerInRow(row, mouseX, mouseY);
       // Collapsed rail: the label is gone, so the row's own name becomes its tooltip. This is what
@@ -1870,16 +2275,16 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // material - at a fraction of its state-layer alpha.
       float hovVis = hovT * (1.0F - actT) * reveal;
       if (hovVis > 0.03F) {
-         float hovY = y - RAIL_PLATE_OVERHANG;
-         float hovH = h + 2.0F * RAIL_PLATE_OVERHANG;
+         float hovY = y - this.railPlateOverhang;
+         float hovH = h + 2.0F * this.railPlateOverhang;
          float hovAlpha = RAIL_PLATE_ALPHA * RAIL_HOVER_ALPHA_SCALE * hovVis;
-         GlassRenderer.drawGlassMaterialPane(x, hovY, w, hovH, RAIL_PLATE_RADIUS, UiTheme.LEVEL_CONTROL_RAISED);
+         GlassRenderer.drawGlassMaterialPane(x, hovY, w, hovH, this.railPlateRadius, UiTheme.LEVEL_CONTROL_RAISED);
          GlassRenderer.drawRoundedGradientBoxHorizontal(
             x,
             hovY,
             w,
             hovH,
-            RAIL_PLATE_RADIUS,
+            this.railPlateRadius,
             fadedArgb(UiTheme.withAlpha(railPlateLeadingRgb(), Math.round(hovAlpha))),
             fadedArgb(UiTheme.withAlpha(railPlateTrailingRgb(), Math.round(hovAlpha))),
             1.0F
@@ -1890,11 +2295,11 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // optical centre while the label fades out underneath it, so the collapse reads as one motion
       // instead of the icon jumping to the middle on the last frame. The two gutter positions are the
       // measured ones, expressed relative to the row box so they follow RAIL_ROW_X.
-      float iconRel = RAIL_ICON_CENTER_X - x + (w * 0.5F - (RAIL_ICON_CENTER_X - x)) * compact;
-      float labelRel = RAIL_LABEL_X - x + (w * 0.5F - (RAIL_LABEL_X - x)) * compact;
+      float iconRel = this.railIconCenterX - x + (w * 0.5F - (this.railIconCenterX - x)) * compact;
+      float labelRel = this.railLabelX - x + (w * 0.5F - (this.railLabelX - x)) * compact;
       // Centre of the count column, row-local, so the badge and a bare count share one column.
-      float countCx = RAIL_COUNT_CENTER_X - x;
-      float slide = hovered ? UiAnimation.easeOutCubic(hovT) * 2.0F : 0.0F;
+      float countCx = this.railCountCenterX - x;
+      float slide = hovered ? UiAnimation.easeOutCubic(hovT) * 2.0F * scale : 0.0F;
       int contentFade = Math.round(255.0F * UiAnimation.clamp01(reveal * (1.0F - compact)));
 
       // Fade once, on the final RGB-resolved colour: fading an input of a later lerp would apply the
@@ -1914,9 +2319,11 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // would only be two chances to disagree.
       float countW = row.count == null ? 0.0F : this.railCountFont().getStringWidthTabular(row.count);
       boolean badge = actT > 0.35F && row.count != null;
-      float badgeW = countW + 14.0F;
+      // The chip is the count's own box and the gap before it is the label's clearance, so both ride the
+      // type scale with the digits instead of staying authored against a larger face.
+      float badgeW = countW + 14.0F * scale;
       float countHalf = row.count == null ? 0.0F : (badge ? badgeW : countW) * 0.5F;
-      float labelMaxW = Math.max(36.0F, countCx - countHalf - 8.0F - labelRel);
+      float labelMaxW = Math.max(36.0F * scale, countCx - countHalf - 8.0F * scale - labelRel);
       String safeLabel = ModernSettingsPanel.trimToWidth(this.railLabelFont(), row.label, labelMaxW);
       boolean showLabel = compact < 0.99F;
 
@@ -1933,11 +2340,11 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          ));
          for (int tap = 0; tap < 8; tap++) {
             double angle = Math.PI * 0.25D * (double)tap;
-            float offsetX = (float)Math.cos(angle) * RAIL_GLOW_RADIUS;
-            float offsetY = (float)Math.sin(angle) * RAIL_GLOW_RADIUS;
+            float offsetX = (float)Math.cos(angle) * this.railGlowRadius;
+            float offsetY = (float)Math.sin(angle) * this.railGlowRadius;
             if (row.icon != null) {
                row.icon.drawCentered(
-                  x + iconRel + slide + offsetX, y + h * 0.5F + offsetY, RAIL_ICON_SIZE, glowArgb, false
+                  x + iconRel + slide + offsetX, y + h * 0.5F + offsetY, this.railIconSize, glowArgb, false
                );
             }
             if (showLabel) {
@@ -1952,7 +2359,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          // No accent pool behind the selected icon any more: the reference's plate is flat behind the
          // glyph, and a coloured disc there read as a badge hanging off the icon rather than as the
          // plate catching light. The bloom above is what carries the "lit" read instead.
-         row.icon.drawCentered(x + iconRel + slide, y + h * 0.5F, RAIL_ICON_SIZE, iconColor);
+         row.icon.drawCentered(x + iconRel + slide, y + h * 0.5F, this.railIconSize, iconColor);
       }
 
       if (!showLabel) {
@@ -1964,7 +2371,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       if (row.count != null) {
          int countColor = fadedArgb(scaleAlphaOf(UiTheme.lerpArgb(UiTheme.mutedTextColor(), UiTheme.TEXT_PRIMARY, actT), contentFade));
          if (badge) {
-            float bh = 21.0F;
+            float bh = 21.0F * scale;
             float bw = badgeW;
             float bx = x + countCx - bw * 0.5F;
             float by = y + (h - bh) * 0.5F;
@@ -1992,13 +2399,13 @@ public class MainClickGuiWindow extends ClickGuiWindow {
 
    /** Whether the pointer is inside one rail row's box, at the position the row was last drawn at. */
    private boolean railGroupPointerInRow(RailRow row, int mouseX, int mouseY) {
-      return RenderUtil.isHovered(this.railRowX, row.drawY, this.railRowW, (float)SIDEBAR_ITEM_H, mouseX, mouseY);
+      return RenderUtil.isHovered(this.railRowX, row.drawY, this.railRowW, (float)this.railRowH, mouseX, mouseY);
    }
 
    /**
     * The row the pointer is over, using the exact geometry {@link #drawRailRow} drew with -- including
-    * the eased y and the collapsed rail's box -- so a click can never land on a row the pointer is not
-    * visibly over. Compact rows are still clickable: the rail is navigation, not decoration.
+    * the eased y, the rail's scroll offset and the scaled row box -- so a click can never land on a row the
+    * pointer is not visibly over. Compact rows are still clickable: the rail is navigation, not decoration.
     */
    private RailRow railRowAt(int mouseX, int mouseY, int height) {
       int viewTop = RAIL_VIEW_TOP;
@@ -2008,7 +2415,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       }
       for (Object obj : this.railRows) {
          RailRow row = (RailRow)obj;
-         if (RenderUtil.isHovered(this.railRowX, row.drawY, this.railRowW, (float)SIDEBAR_ITEM_H, mouseX, mouseY)) {
+         if (RenderUtil.isHovered(this.railRowX, row.drawY, this.railRowW, (float)this.railRowH, mouseX, mouseY)) {
             return row;
          }
       }
@@ -2039,9 +2446,10 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          this.railPillX = UiAnimation.smooth(this.railPillX, this.railRowX, 20.0F);
          this.railPillW = UiAnimation.smooth(this.railPillW, this.railRowW, 20.0F);
          // The plate is taller than the row box it marks (measured: 45 against 38), and it stays
-         // centred on it, so the row needs no vertical easing of its own.
-         this.railPillY = activeRow.drawY - RAIL_PLATE_OVERHANG;
-         this.railPillH = (float)SIDEBAR_ITEM_H + 2.0F * RAIL_PLATE_OVERHANG;
+         // centred on it, so the row needs no vertical easing of its own. It reads the row and the plate
+         // from the same scaled metrics the row was drawn with, so the two cannot come apart at any size.
+         this.railPillY = activeRow.drawY - this.railPlateOverhang;
+         this.railPillH = (float)this.railRowH + 2.0F * this.railPlateOverhang;
       }
 
       float a = this.railPillVis * revealOverall;
@@ -2061,13 +2469,13 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // while still leaving the material visible. There is deliberately no rim, no leading spine and no
       // drop shadow under it - those three were what made the old pill a different object from the
       // reference's plate.
-      GlassRenderer.drawGlassMaterialPane(px, py, pw, ph, RAIL_PLATE_RADIUS, UiTheme.LEVEL_CONTROL_RAISED);
+      GlassRenderer.drawGlassMaterialPane(px, py, pw, ph, this.railPlateRadius, UiTheme.LEVEL_CONTROL_RAISED);
       GlassRenderer.drawRoundedGradientBoxHorizontal(
          px,
          py,
          pw,
          ph,
-         RAIL_PLATE_RADIUS,
+         this.railPlateRadius,
          fadedArgb(UiTheme.withAlpha(railPlateLeadingRgb(), Math.round(RAIL_PLATE_ALPHA * a))),
          fadedArgb(UiTheme.withAlpha(railPlateTrailingRgb(), Math.round(RAIL_PLATE_ALPHA * a))),
          1.0F
@@ -2100,14 +2508,14 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private void drawRailGroupHeader(String group, float y, int mouseX, int mouseY, int dividerColor, int accentColor, boolean withSeparator) {
       float x = (float)RAIL_ROW_X;
       float w = this.railRowW;
-      float h = (float)RAIL_GROUP_HEADER_H;
+      float h = (float)this.railGroupHeaderH;
       String label = RAIL_GROUP_MODULES.equals(group) ? RAIL_GROUP_MODULES_LABEL : RAIL_GROUP_GENERAL_LABEL;
       float compact = UiAnimation.easeOutCubic(this.railCollapse);
 
       // Separator: the group's own rule, measured 12.5px above the header box, so it reads as "the
       // section starts here" rather than "the previous section ends here".
       if (withSeparator) {
-         float ruleY = y - RAIL_GROUP_RULE_OFFSET;
+         float ruleY = y - this.railGroupRuleOffset;
          float ruleRight = Math.max(x + 8.0F, this.railColumnAnimW - (float)RAIL_ROW_X);
          GlassRenderer.drawSeparator(x, ruleY, ruleRight, ruleY, UiTheme.SEPARATOR_THICKNESS, dividerColor);
       }
@@ -2122,7 +2530,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       if (hovT > 0.03F && compact < 0.5F) {
          // Group headers are quiet targets: hover is a whisper of the accent, not a button.
          GlassRenderer.drawRoundedRect(
-            x, y, w, h, UiTheme.CONTROL_RADIUS, fadedArgb(UiTheme.withAlpha(accentColor, Math.round(16.0F * hovT * (1.0F - compact))))
+            x, y, w, h, UiTheme.controlRadius(), fadedArgb(UiTheme.withAlpha(accentColor, Math.round(16.0F * hovT * (1.0F - compact))))
          );
       }
 
@@ -2133,8 +2541,9 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          // Measured off the target: the caps label's ink starts at content x 17.5, i.e. 5.5 in from the
          // row gutter. The disclosure glyph the reference does NOT have is gone (see the class note on
          // the rail's own chrome), so the label is the whole header and its column is the only cue.
+         // The 5.5 is the label's own inset, so it rides the content size with the caps it indents.
          this.railHeaderFont().drawStringSpaced(
-            label, x + 5.5F, y + (h - this.railHeaderFont().getFontHeight()) * 0.5F, 1.0F, labelColor
+            label, x + 5.5F * this.railContentScale, y + (h - this.railHeaderFont().getFontHeight()) * 0.5F, 1.0F, labelColor
          );
       }
    }
@@ -2186,30 +2595,49 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private void drawProfileFooter(int footerY, int accentColor, int textColor, int mutedText, int mouseX, int mouseY) {
       float colW = this.railColumnAnimW;
       float compact = UiAnimation.easeOutCubic(this.railCollapse);
+      float scale = this.railContentScale;
       // Everything in the band is centred on its middle, which is what keeps the avatar, the name and
       // the shortcuts on one optical line at any footer height.
+      //
+      // The band's height is chrome (FOOTER_HEIGHT is the rail's fixed bottom margin, like RAIL_VIEW_TOP is
+      // its top one), so the band does not grow: its CONTENT scales about this centre instead, which is the
+      // only anchor that keeps the three blocks on one line at every size and keeps the tallest of them (the
+      // 47px avatar at 1.35) inside the 67px band rather than growing through the hairline above it.
       float bandCentre = (float)footerY + (float)FOOTER_HEIGHT * 0.5F;
 
-      int avatarSize = FOOTER_AVATAR_SIZE;
+      int avatarSize = this.railFooterAvatarSize;
       // Compact rail: the avatar slides to the middle of the narrow column instead of hugging a gutter
-      // that no longer has anything beside it.
+      // that no longer has anything beside it. The gutter itself is the rail's, so it scales with the box
+      // that fills it and the slide still lands on colW's centre.
+      float avatarGutterX = FOOTER_AVATAR_X * scale;
       float centredX = (colW - (float)avatarSize) * 0.5F;
-      float avatarX = FOOTER_AVATAR_X + (centredX - FOOTER_AVATAR_X) * compact;
+      float avatarX = avatarGutterX + (centredX - avatarGutterX) * compact;
       // Measured off the target: the avatar box is y 589.4..624.7 inside a band whose centre is 607.5, so
       // its top is 0.6 ABOVE the arithmetic centre line rather than 2.5 below it.
-      float avatarY = bandCentre - (float)avatarSize * 0.5F - 0.6F;
-      int avatarXi = Math.round(avatarX);
-      int avatarYi = Math.round(avatarY);
-      GlassRenderer.drawSoftShadow(avatarX, avatarY, (float)avatarSize, (float)avatarSize, UiTheme.CONTROL_RADIUS, 6.0F, 1.0F, UiTheme.withAlpha(accentColor, 42));
-      GlassRenderer.drawRoundedBox(avatarX, avatarY, (float)avatarSize, (float)avatarSize, UiTheme.CONTROL_RADIUS, UiTheme.glassRecessedFillArgb(0.0F, 0.0F, accentColor), fadedArgb(UiTheme.withAlpha(UiTheme.accentSoftGlow(), 160)), UiTheme.BORDER_THICKNESS);
+      float avatarY = bandCentre - (float)avatarSize * 0.5F - 0.6F * scale;
+      // Well and shadow carry the well radius; the head itself is inset 2px into that well and rounded by
+      // the SAME ring radius minus that inset, so the two silhouettes are concentric (see
+      // drawRoundedSkinLayer).
+      float avatarRingRadius = Math.min(UiTheme.controlRadius(), (float)avatarSize * 0.5F);
+      GlassRenderer.drawSoftShadow(avatarX, avatarY, (float)avatarSize, (float)avatarSize, avatarRingRadius, 6.0F, 1.0F, UiTheme.withAlpha(accentColor, 42));
+      GlassRenderer.drawRoundedBox(avatarX, avatarY, (float)avatarSize, (float)avatarSize, avatarRingRadius, UiTheme.glassRecessedFillArgb(0.0F, 0.0F, accentColor), fadedArgb(UiTheme.withAlpha(UiTheme.accentSoftGlow(), 160)), UiTheme.BORDER_THICKNESS);
 
+      // The head's own inset and the status dot are the avatar's internals, so they ride the box's size:
+      // a fixed 2px inset and a fixed 4px dot on a 47px avatar would read as a different object.
+      float headInset = 2.0F * scale;
       if (mc.thePlayer != null && mc.thePlayer.getLocationSkin() != null) {
          GlStateManager.enableTexture2D();
          GlStateManager.enableBlend();
          GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
          mc.getTextureManager().bindTexture(mc.thePlayer.getLocationSkin());
-         Gui.drawScaledCustomSizeModalRect(avatarXi + 2, avatarYi + 2, 8.0F, 8.0F, 8, 8, avatarSize - 4, avatarSize - 4, 64.0F, 64.0F);
-         Gui.drawScaledCustomSizeModalRect(avatarXi + 2, avatarYi + 2, 40.0F, 8.0F, 8, 8, avatarSize - 4, avatarSize - 4, 64.0F, 64.0F);
+         // Face (8,8) then the hat layer (40,8) on top, both through the same rounded outline, so the two
+         // layers are clipped by one identical silhouette and there is no 1px seam where they overlap.
+         float headX = avatarX + headInset;
+         float headY = avatarY + headInset;
+         float headSize = (float)avatarSize - 2.0F * headInset;
+         float headRadius = Math.max(0.0F, Math.min(avatarRingRadius - headInset, headSize * 0.5F));
+         drawRoundedSkinLayer(headX, headY, headSize, 8.0F, 8.0F, headRadius);
+         drawRoundedSkinLayer(headX, headY, headSize, 40.0F, 8.0F, headRadius);
       } else {
          String user = mc.getSession() != null && mc.getSession().getUsername() != null ? mc.getSession().getUsername() : "A";
          String initial = user.isEmpty() ? "A" : user.substring(0, 1).toUpperCase(Locale.ROOT);
@@ -2217,31 +2645,39 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       }
 
       // Live online status dot, anchored to the avatar's bottom-right corner.
-      float dotX = avatarX + (float)avatarSize - 2.0F;
-      float dotY = avatarY + (float)avatarSize - 2.0F;
-      GlassRenderer.drawCircle(dotX, dotY, 4.3F, fadedArgb(0xFF090B10));
-      GlassRenderer.drawCircle(dotX, dotY, 2.9F, fadedArgb(UiTheme.enabledColor()));
+      float dotX = avatarX + (float)avatarSize - headInset;
+      float dotY = avatarY + (float)avatarSize - headInset;
+      GlassRenderer.drawCircle(dotX, dotY, 4.3F * scale, fadedArgb(0xFF090B10));
+      GlassRenderer.drawCircle(dotX, dotY, 2.9F * scale, fadedArgb(UiTheme.enabledColor()));
 
       // Shortcuts are anchored to the rail's TRAILING edge, not to a fixed x, so they glide inwards with
       // the fold instead of hanging outside the column mid-transition.
       float textAlpha = 1.0F - compact;
-      float glyphCy = bandCentre - 2.0F;
+      float glyphCy = bandCentre - 2.0F * scale;
       // The shared capsule comes first, because its box is what the target measures cleanly: x 166.1..223.0,
       // i.e. 57 x 32.5 with a 12.2 radius, 5.3 in from the rail's trailing edge. The two glyph centres
       // then sit inside it -- 15.3 in from its left edge and 26.7 apart -- which is where the reference
       // puts them (x 181.4 / 208.1).
+      //
+      // WHY the capsule scales in height but not in x: it is a decorative hint for two shortcuts, while the
+      // player name beside it is identity, and the name column is the only block in the footer that can pay
+      // for a wider capsule. Pinning its x-metrics keeps the name at 90.9px at the authored size and 64.7 at
+      // 1.35 instead of 42.9, and 21.6px glyphs still sit inside the 57px box with 4.5 / 4.2 margins and 5.1
+      // between them, because the pins are exactly where the reference measured the glyph centres.
       float pillW = FOOTER_SHORTCUT_PILL_W;
+      float pillH = FOOTER_SHORTCUT_PILL_H * scale;
       float pillX = colW - FOOTER_SHORTCUT_CAPSULE_END - pillW;
       float guiCx = pillX + FOOTER_SHORTCUT_FIRST_DX;
       float colourCx = guiCx + FOOTER_SHORTCUT_STEP;
       // A folded rail cannot hold a text column beside the shortcuts, so they fade out with it (and stop
       // being hit tested, see mouseClicked): the rail's own ClickGUI / Client Color rows stay the way
-      // to those two modules.
-      boolean shortcutsFit = pillX >= FOOTER_INFO_X + 40.0F;
+      // to those two modules. The 40 is the smallest strip of name worth drawing, a stop condition rather
+      // than a size, so it does not scale with the content.
+      boolean shortcutsFit = pillX >= FOOTER_INFO_X * scale + 40.0F;
       float shownText = shortcutsFit ? textAlpha : 0.0F;
       if (shownText > 0.02F) {
          GlassRenderer.drawRoundedBox(
-            pillX, glyphCy - FOOTER_SHORTCUT_PILL_H * 0.5F, pillW, FOOTER_SHORTCUT_PILL_H, FOOTER_SHORTCUT_PILL_RADIUS,
+            pillX, glyphCy - pillH * 0.5F, pillW, pillH, FOOTER_SHORTCUT_PILL_RADIUS * scale,
             fadedArgb(UiTheme.withAlpha(0xFFCFC8FF, Math.round(12.0F * shownText))),
             fadedArgb(UiTheme.withAlpha(0xFFE4E0FF, Math.round(18.0F * shownText))),
             UiTheme.BORDER_THICKNESS
@@ -2265,12 +2701,13 @@ public class MainClickGuiWindow extends ClickGuiWindow {
 
       // Name and status: the name carries the hierarchy at Inter SemiBold, the status is one step down
       // the type scale in the muted register. Measured: name ink at y+19.5, status ink at y+39.8, and the
-      // column starts 14 clear of the avatar's trailing edge.
-      float infoX = FOOTER_INFO_X;
-      float infoMaxW = Math.max(0.0F, pillX - 8.0F - infoX) * shownText;
+      // column starts 14 clear of the avatar's trailing edge (FOOTER_INFO_X is exactly the sum of the
+      // avatar's gutter, its box and that clearance, so scaling all three keeps the clearance proportional).
+      float infoX = FOOTER_INFO_X * scale;
+      float infoMaxW = Math.max(0.0F, pillX - 8.0F * scale - infoX) * shownText;
       String username = mc.getSession() != null && mc.getSession().getUsername() != null ? mc.getSession().getUsername() : "Player";
       String safeUser = ModernSettingsPanel.trimToWidth(this.footerNameFont(), username, infoMaxW);
-      float nameY = bandCentre - 15.0F;
+      float nameY = bandCentre - 15.0F * scale;
       this.footerNameFont().drawString(
          safeUser, (double)infoX, (double)nameY, fadedArgb(scaleAlphaOf(UiTheme.TEXT_PRIMARY, Math.round(255.0F * shownText)))
       );
@@ -2281,8 +2718,88 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          this.footerStatusFont(), "Augustus" + (version == null || version.isEmpty() ? "" : " " + version), infoMaxW
       );
       this.footerStatusFont().drawString(
-         status, (double)infoX, (double)(nameY + 20.5F), fadedArgb(scaleAlphaOf(mutedText, Math.round(255.0F * shownText)))
+         status, (double)infoX, (double)(nameY + 20.5F * scale), fadedArgb(scaleAlphaOf(mutedText, Math.round(255.0F * shownText)))
       );
+   }
+
+   /**
+    * Draws one 8x8 skin layer of the footer avatar as a rounded square, cut by real geometry.
+    *
+    * <p>WHY geometry instead of masking, and instead of the "overpaint the four corners" trick: the avatar
+    * sits on blurred glass with a violet wash over it, so corners painted with a flat colour would show as
+    * four blobs on a surface that is not flat. A real mask (alpha test or a stencil pass) would mean either
+    * a second shader or reconfiguring the framebuffer's depth/stencil attachment in the middle of the GUI
+    * pass, which is a lot of global state to spend on one 31px square. Replacing the quad by the shape
+    * avoids both: a skin layer's UVs are linear in window space, so an arc vertex simply carries the UV of
+    * its own position, and there is nothing left to blend - the corners are cut, not covered. The face and
+    * the hat layer are cut by the same outline, so they cannot part company where they overlap.
+    *
+    * <p>The arc is a fan of straight segments: 6 per corner on the ~7px radius the caller passes leaves a
+    * maximum sagitta of r * (1 - cos 7.5 deg) = 0.06px, below one framebuffer pixel at every GUI Scale, so
+    * the corner reads as a smooth squircle for ~30 vertices. Winding is irrelevant here because the fan is
+    * drawn with culling forced off and restored, rather than trusting whatever the caller left enabled.
+    *
+    * @param uTexel skin sheet column of the layer's top-left texel (8 = face, 40 = hat)
+    * @param vTexel skin sheet row of the layer's top-left texel (8 for both layers)
+    */
+   private static void drawRoundedSkinLayer(float x, float y, float size, float uTexel, float vTexel, float radius) {
+      if (size <= 0.0F) {
+         return;
+      }
+      // The skin sheet is 64x64 and a face/hat layer is 8x8 texels, so one texel is 1/64 of the atlas.
+      float u0 = uTexel / 64.0F;
+      float v0 = vTexel / 64.0F;
+      float du = 8.0F / 64.0F;
+      float dv = 8.0F / 64.0F;
+      float r = Math.max(0.0F, Math.min(radius, size * 0.5F));
+      int segments = r >= 1.0F ? Math.max(3, Math.min(8, Math.round(r * 0.55F) + 2)) : 1;
+
+      boolean cullWasOn = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+      if (cullWasOn) {
+         GlStateManager.disableCull();
+      }
+      Tessellator tessellator = Tessellator.getInstance();
+      WorldRenderer worldRenderer = tessellator.getWorldRenderer();
+      // POSITION_TEX, exactly the format Gui.drawScaledCustomSizeModalRect used for these two calls: the
+      // fixed pipeline takes the colour from the current glColor (white, set by the caller), so the skin
+      // keeps its own pixels and only its outline changes.
+      worldRenderer.begin(GL11.GL_TRIANGLE_FAN, DefaultVertexFormats.POSITION_TEX);
+      putSkinVertex(worldRenderer, x + size * 0.5F, y + size * 0.5F, x, y, size, u0, v0, du, dv);
+      float firstX = 0.0F;
+      float firstY = 0.0F;
+      for (int corner = 0; corner < 4; corner++) {
+         // Clockwise from the top-left arc. Screen y grows downwards, so the corner centres walk
+         // (r,r) -> (size-r,r) -> (size-r,size-r) -> (r,size-r) and each arc sweeps a quarter turn:
+         // 180..270 (top-left), 270..360 (top-right), 0..90 (bottom-right), 90..180 (bottom-left).
+         float cx = x + (corner == 1 || corner == 2 ? size - r : r);
+         float cy = y + (corner >= 2 ? size - r : r);
+         float startDeg = 180.0F + (float)corner * 90.0F;
+         for (int step = 0; step <= segments; step++) {
+            double angle = Math.toRadians((double)(startDeg + 90.0F * (float)step / (float)segments));
+            float px = cx + (float)Math.cos(angle) * r;
+            float py = cy + (float)Math.sin(angle) * r;
+            if (corner == 0 && step == 0) {
+               firstX = px;
+               firstY = py;
+            }
+            putSkinVertex(worldRenderer, px, py, x, y, size, u0, v0, du, dv);
+         }
+      }
+      // Closing vertex: a fan has no implicit loop, so the last arc point has to meet the first one.
+      putSkinVertex(worldRenderer, firstX, firstY, x, y, size, u0, v0, du, dv);
+      tessellator.draw();
+      if (cullWasOn) {
+         GlStateManager.enableCull();
+      }
+   }
+
+   /** One fan vertex: position plus the skin UV that position maps to, so the shape and the sprite agree. */
+   private static void putSkinVertex(
+      WorldRenderer worldRenderer, float px, float py, float x, float y, float size, float u0, float v0, float du, float dv
+   ) {
+      worldRenderer.pos((double)px, (double)py, 0.0)
+         .tex((double)(u0 + (px - x) / size * du), (double)(v0 + (py - y) / size * dv))
+         .endVertex();
    }
 
    /**
@@ -2307,7 +2824,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       float alpha,
       boolean isGuiShortcut
    ) {
-      float size = FOOTER_SHORTCUT_BOX;
+      float size = this.railFooterShortcutBox;
+      float scale = this.railContentScale;
       float bx = cx - size * 0.5F;
       float by = cy - size * 0.5F;
       boolean hovered = RenderUtil.isHovered(bx, by, size, size, mouseX, mouseY)
@@ -2331,7 +2849,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       float vis = UiAnimation.clamp01(alpha);
       if (hovT > 0.03F) {
          GlassRenderer.drawRoundedRect(
-            bx, by, size, size, UiTheme.CONTROL_RADIUS,
+            bx, by, size, size, UiTheme.controlRadius(),
             fadedArgb(UiTheme.withAlpha(accentColor, Math.round(20.0F * hovT * vis)))
          );
       }
@@ -2340,7 +2858,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          UiTheme.accentSoftGlow(),
          active ? 0.55F : 0.0F
       );
-      icon.drawCentered(cx, cy + pressT * 0.4F, FOOTER_SHORTCUT_GLYPH, fadedArgb(scaleAlphaOf(glyphColor, Math.round(235.0F * vis))));
+      icon.drawCentered(cx, cy + pressT * 0.4F * scale, FOOTER_SHORTCUT_GLYPH * scale, fadedArgb(scaleAlphaOf(glyphColor, Math.round(235.0F * vis))));
    }
 
    private void drawHeader(int mouseX, int mouseY, int width, int accentColor, int textColor, int outlineColor, boolean windowBlur) {
@@ -3005,7 +3523,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
 
       // The row card follows the theme's card radius, so it stays in the same corner family as the cards,
       // fields and buttons inside the settings page it opens.
-      float radius = compact ? UiTheme.CONTROL_RADIUS : UiTheme.CARD_RADIUS;
+      float radius = compact ? UiTheme.controlRadius() : UiTheme.cardRadius();
       this.drawModuleSurface((float)rowX, (float)rowY, (float)rowW, (float)rowH, radius, hoverT, enableT, pressT, rowHover, listeningBind, mouseX, mouseY, accentColor, outlineColor, windowBlur);
 
       // Left active accent indicator bar
@@ -3039,7 +3557,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       if (gearHovT > 0.03F) {
          int gFill = UiTheme.glassControlFillArgb(gearHovT, 0.0F, accentColor);
          GlassRenderer.drawInteractiveSurface(
-            gearX, gearY, gearSize, gearSize, UiTheme.CARD_RADIUS,
+            gearX, gearY, gearSize, gearSize, UiTheme.cardRadius(),
             fadedArgb(UiTheme.scaleAlpha(gFill, gearHovT)),
             fadedArgb(UiTheme.scaleAlpha(UiTheme.lerpArgb(gFill, 0xFF0A0A14, 0.25F), gearHovT)),
             fadedArgb(UiTheme.withAlpha(UiTheme.accentSoftGlow(), Math.round(180.0F * gearHovT))),
@@ -3141,7 +3659,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       float enableT = anim[1];
       float pressT = anim[2];
 
-      this.drawModuleSurface((float)cardX, (float)cardY, (float)cardW, (float)cardH, UiTheme.CARD_RADIUS, hoverT, enableT, pressT, cardHover, listeningBind, mouseX, mouseY, accentColor, outlineColor, windowBlur);
+      this.drawModuleSurface((float)cardX, (float)cardY, (float)cardW, (float)cardH, UiTheme.cardRadius(), hoverT, enableT, pressT, cardHover, listeningBind, mouseX, mouseY, accentColor, outlineColor, windowBlur);
 
       // Subtle left active edge indicator
       if (enableT > 0.04F) {
@@ -3170,7 +3688,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
             (float)gearY,
             gearSize,
             gearSize,
-            UiTheme.CARD_RADIUS,
+            UiTheme.cardRadius(),
             fadedArgb(gFill),
             fadedArgb(gBot),
             gBorder,
@@ -3312,13 +3830,22 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       int areaLeft = this.layoutOffsetX();
       int areaRight = width - CONTENT_TRAILING_PADDING;
       int topBarY = 66;
-      String[] labels = new String[]{"Create", "Load", "Unload", "Save", "Folder", "Refresh", "Delete"};
+      // Share/Import sit at the end on purpose: the click handler indexes this array by position, so appending
+      // keeps every existing case number stable. WHY both exist: share packs the selected config into a
+      // self-contained code (copy to clipboard) and import accepts that code, a raw paste/gist URL or raw JSON.
+      String[] labels = new String[]{"Create", "Load", "Unload", "Save", "Folder", "Refresh", "Delete", "Share", "Import"};
       LucideIcon[] icons = new LucideIcon[]{
-         LucideIcon.PLUS, LucideIcon.UPLOAD, LucideIcon.CLOSE, LucideIcon.DOWNLOAD, LucideIcon.FOLDER, LucideIcon.REFRESH_CW, LucideIcon.TRASH_2
+         LucideIcon.PLUS, LucideIcon.UPLOAD, LucideIcon.CLOSE, LucideIcon.DOWNLOAD, LucideIcon.FOLDER, LucideIcon.REFRESH_CW,
+         LucideIcon.TRASH_2, LucideIcon.COPY, LucideIcon.CLIPBOARD
       };
       int btnX = areaLeft;
       for (int i = 0; i < labels.length; i++) {
          int btnW = (int)FontManager.interMedium.getStringWidth(labels[i]) + 34;
+         // Stop before the first button that would cross the content area: the click handler runs the same
+         // arithmetic, so what is drawn and what is clickable stay in step on a narrow ClickGUI window.
+         if (btnX + btnW > areaRight - 4) {
+            break;
+         }
          ModernButton.Variant variant = i == 0 ? ModernButton.Variant.PRIMARY : (i == 6 ? ModernButton.Variant.DANGER : ModernButton.Variant.GLASS);
          this.configBarButtons[i].render((float)btnX, (float)topBarY, (float)btnW, 26.0F, labels[i], icons[i], variant, mouseX, mouseY);
          btnX += btnW + 8;
@@ -3344,7 +3871,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
             float selT = UiTheme.smoothStateAt("cfg_sel_" + item.getConfigName(), selected ? 1.0F : 0.0F, 16.0F);
             float hovT = UiTheme.smoothStateAt("cfg_hov_" + item.getConfigName(), hovered ? 1.0F : 0.0F, 16.0F);
             int rowBorder = UiTheme.lerpArgb(outlineColor, fadedArgb(UiTheme.withAlpha(UiTheme.accentSoftGlow(), 230)), Math.max(selT, hovT * 0.7F));
-            GlassRenderer.drawGlassCardWithHover((float)areaLeft, (float)y, (float)(listW - 14), (float)rowH, UiTheme.CARD_RADIUS, hovT, selT, 0.0F, 0.0F, (float)mouseX, (float)mouseY, accentColor, rowBorder, UiTheme.BORDER_THICKNESS);
+            GlassRenderer.drawGlassCardWithHover((float)areaLeft, (float)y, (float)(listW - 14), (float)rowH, UiTheme.cardRadius(), hovT, selT, 0.0F, 0.0F, (float)mouseX, (float)mouseY, accentColor, rowBorder, UiTheme.BORDER_THICKNESS);
             if (selT > 0.05F) {
                GlassRenderer.drawRoundedRect((float)(areaLeft + 3), (float)(y + 7), 3.0F, (float)(rowH - 14), 1.5F, UiTheme.withAlpha(accentColor, Math.round(240.0F * selT)));
             }
@@ -3584,15 +4111,16 @@ public class MainClickGuiWindow extends ClickGuiWindow {
 
          // The two footer shortcuts are hidden while the rail is folded (they cannot fit beside the text
          // column), so they must not answer clicks there either -- a control that is not drawn must not
-         // be clickable.
+         // be clickable. The box comes from the footer's own published scale, so the button answers exactly
+         // where it was drawn at any sidebar content size.
          if (this.footerShortcutGuiVisible && this.isHovered(
-            this.footerShortcutGuiX, this.footerShortcutGuiY, FOOTER_SHORTCUT_BOX, FOOTER_SHORTCUT_BOX, mouseX, mouseY
+            this.footerShortcutGuiX, this.footerShortcutGuiY, this.railFooterShortcutBox, this.railFooterShortcutBox, mouseX, mouseY
          )) {
             this.openModuleSettings(ClientManagers.moduleManager.clickGui);
             return;
          }
          if (this.footerShortcutColorVisible && this.isHovered(
-            this.footerShortcutColorX, this.footerShortcutColorY, FOOTER_SHORTCUT_BOX, FOOTER_SHORTCUT_BOX, mouseX, mouseY
+            this.footerShortcutColorX, this.footerShortcutColorY, this.railFooterShortcutBox, this.railFooterShortcutBox, mouseX, mouseY
          )) {
             // Exit: the glyph promises "leave", so it leaves through the same animated close the
             // window-controls button uses.
@@ -3785,10 +4313,13 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       int areaLeft = this.layoutOffsetX();
       int areaRight = width - CONTENT_TRAILING_PADDING;
       int topBarY = 66;
-      String[] labels = new String[]{"Create", "Load", "Unload", "Save", "Folder", "Refresh", "Delete"};
+      String[] labels = new String[]{"Create", "Load", "Unload", "Save", "Folder", "Refresh", "Delete", "Share", "Import"};
       int btnX = areaLeft;
       for (int i = 0; i < labels.length; i++) {
          int btnW = (int)FontManager.interMedium.getStringWidth(labels[i]) + 34;
+         if (btnX + btnW > areaRight - 4) {
+            break;
+         }
          if (RenderUtil.isHovered((float)btnX, (float)topBarY, (float)btnW, 26.0F, mouseX, mouseY)) {
             switch (i) {
                case 0:
@@ -3811,6 +4342,12 @@ public class MainClickGuiWindow extends ClickGuiWindow {
                   return;
                case 6:
                   configPanel.deleteSelectedConfig();
+                  return;
+               case 7:
+                  configPanel.shareSelectedConfig();
+                  return;
+               case 8:
+                  configPanel.beginShareImport();
                   return;
             }
          }
@@ -4003,7 +4540,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    }
 
    private void drawContextMenuBackground(int x, int y, int width, int height, int fallbackB) {
-      GlassRenderer.drawFloatingGlassPopup((float)x, (float)y, (float)width, (float)height, UiTheme.POPUP_RADIUS, UiTheme.THICK_BORDER_THICKNESS, fadedArgb(UiTheme.GLASS_BORDER_STRONG));
+      GlassRenderer.drawFloatingGlassPopup((float)x, (float)y, (float)width, (float)height, UiTheme.popupRadius(), UiTheme.THICK_BORDER_THICKNESS, fadedArgb(UiTheme.GLASS_BORDER_STRONG));
    }
 
    private void drawContextMenuItem(String text, LucideIcon icon, int x, int y, int w, int h, int mouseX, int mouseY) {
@@ -4022,7 +4559,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
             (float)(y + 1),
             (float)(w - 8),
             (float)(h - 2),
-            UiTheme.PILL_RADIUS,
+            UiTheme.pillRadius(),
             topFill,
             botFill,
             border,

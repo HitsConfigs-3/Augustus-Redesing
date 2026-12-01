@@ -69,7 +69,7 @@ public class CreateConfigScreen extends GuiScreen {
       float x = ((float)sr.getScaledWidth() - w) * 0.5F;
       float y = ((float)sr.getScaledHeight() - h) * 0.5F;
 
-      GlassRenderer.drawFloatingGlassPopup(x, y, w, h, UiTheme.WINDOW_RADIUS, UiTheme.THICK_BORDER_THICKNESS, UiTheme.GLASS_BORDER_STRONG);
+      GlassRenderer.drawFloatingGlassPopup(x, y, w, h, UiTheme.windowRadius(), UiTheme.THICK_BORDER_THICKNESS, UiTheme.GLASS_BORDER_STRONG);
 
       float pad = 16.0F;
       FontManager.interBold.drawString("Create Config", (double)(x + pad), (double)(y + 14.0F), UiTheme.TEXT_PRIMARY);

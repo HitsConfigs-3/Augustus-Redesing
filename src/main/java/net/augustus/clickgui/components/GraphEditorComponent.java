@@ -351,7 +351,7 @@ public class GraphEditorComponent extends GuiComponent {
       this.canvasX = canvasXPos;
       this.canvasY = canvasYPos;
       GL11.glEnable(2848);
-      GlassRenderer.drawRecessedWell((float)this.canvasX, (float)this.canvasY, 800.0F, 200.0F, UiTheme.CONTROL_RADIUS, this.draggedPointIndex != -1 ? 1.0F : 0.0F, 0.0F, (float)mouseXIn, (float)mouseYIn, UiTheme.accentColor(), 1.0F);
+      GlassRenderer.drawRecessedWell((float)this.canvasX, (float)this.canvasY, 800.0F, 200.0F, UiTheme.controlRadius(), this.draggedPointIndex != -1 ? 1.0F : 0.0F, 0.0F, (float)mouseXIn, (float)mouseYIn, UiTheme.accentColor(), 1.0F);
       this.drawGridAndTicks(graphSetting, UiTheme.GLASS_BORDER_STRONG, 0x2ED8D0FF);
       this.drawCurve(graphSetting);
       this.drawControlPoints(graphSetting, textPrimary);
@@ -376,7 +376,7 @@ public class GraphEditorComponent extends GuiComponent {
       this.canvasX = n;
       this.canvasY = n5;
       GL11.glEnable(2848);
-      GlassRenderer.drawRecessedWell((float)this.canvasX, (float)this.canvasY, 800.0F, 200.0F, UiTheme.CARD_RADIUS, this.draggedPointIndex != -1 ? 1.0F : 0.0F, 0.0F, (float)n3, (float)n4, UiTheme.accentColor(), 1.0F);
+      GlassRenderer.drawRecessedWell((float)this.canvasX, (float)this.canvasY, 800.0F, 200.0F, UiTheme.cardRadius(), this.draggedPointIndex != -1 ? 1.0F : 0.0F, 0.0F, (float)n3, (float)n4, UiTheme.accentColor(), 1.0F);
       this.drawGridAndTicks(graphSetting, UiTheme.GLASS_BORDER_STRONG, 0x2ED8D0FF);
       this.drawCurve(graphSetting);
       this.drawControlPoints(graphSetting, textPrimary);

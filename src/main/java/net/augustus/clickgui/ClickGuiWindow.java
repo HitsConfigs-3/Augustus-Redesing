@@ -349,7 +349,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
 
             int capsuleW = 84;
             int capsuleX = this.getWidth() - 10 - capsuleW;
-            GlassRenderer.drawRecessedWell((float)capsuleX, 5.0F, (float)capsuleW, 24.0F, UiTheme.CARD_RADIUS, 0.0F, 0.0F, (float)n, (float)n2, UiTheme.accentColor(), overlay);
+            GlassRenderer.drawRecessedWell((float)capsuleX, 5.0F, (float)capsuleW, 24.0F, UiTheme.cardRadius(), 0.0F, 0.0F, (float)n, (float)n2, UiTheme.accentColor(), overlay);
 
             int closeX = capsuleX + 58;
             int maxX = capsuleX + 31;
@@ -363,13 +363,13 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
             float mHov = UiAnimation.smoothState("cw_m_" + this.title, minHover ? 1.0F : 0.0F, 18.0F);
 
             if (cHov > 0.02F) {
-               GlassRenderer.drawRoundedBox((float)closeX, 6.0F, 22.0F, 22.0F, UiTheme.CONTROL_RADIUS, UiTheme.withAlpha(UiTheme.DANGER_ACCENT, Math.round(215.0F * cHov * overlay)), UiTheme.withAlpha(0xFFFFD0D2, Math.round(160.0F * cHov * overlay)), 1.0F);
+               GlassRenderer.drawRoundedBox((float)closeX, 6.0F, 22.0F, 22.0F, UiTheme.controlRadius(), UiTheme.withAlpha(UiTheme.DANGER_ACCENT, Math.round(215.0F * cHov * overlay)), UiTheme.withAlpha(0xFFFFD0D2, Math.round(160.0F * cHov * overlay)), 1.0F);
             }
             if (xHov > 0.02F) {
-               GlassRenderer.drawRoundedBox((float)maxX, 6.0F, 22.0F, 22.0F, UiTheme.CONTROL_RADIUS, UiTheme.withAlpha(UiTheme.accentColor(), Math.round(85.0F * xHov * overlay)), UiTheme.withAlpha(UiTheme.accentSoftGlow(), Math.round(145.0F * xHov * overlay)), 1.0F);
+               GlassRenderer.drawRoundedBox((float)maxX, 6.0F, 22.0F, 22.0F, UiTheme.controlRadius(), UiTheme.withAlpha(UiTheme.accentColor(), Math.round(85.0F * xHov * overlay)), UiTheme.withAlpha(UiTheme.accentSoftGlow(), Math.round(145.0F * xHov * overlay)), 1.0F);
             }
             if (mHov > 0.02F) {
-               GlassRenderer.drawRoundedBox((float)minX, 6.0F, 22.0F, 22.0F, UiTheme.CONTROL_RADIUS, UiTheme.withAlpha(UiTheme.accentColor(), Math.round(85.0F * mHov * overlay)), UiTheme.withAlpha(UiTheme.accentSoftGlow(), Math.round(145.0F * mHov * overlay)), 1.0F);
+               GlassRenderer.drawRoundedBox((float)minX, 6.0F, 22.0F, 22.0F, UiTheme.controlRadius(), UiTheme.withAlpha(UiTheme.accentColor(), Math.round(85.0F * mHov * overlay)), UiTheme.withAlpha(UiTheme.accentSoftGlow(), Math.round(145.0F * mHov * overlay)), 1.0F);
             }
 
             GlassRenderer.drawVectorClose((float)(closeX + 11), 17.0F, 9.0F, fadedArgb(closeHover ? UiTheme.TEXT_PRIMARY : UiTheme.secondaryTextColor()));
