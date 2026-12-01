@@ -39,3 +39,8 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Local scratch: verification probe output and Python bytecode
+/dist/
+__pycache__/
+*.pyc
