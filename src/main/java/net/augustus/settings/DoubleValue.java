@@ -212,14 +212,18 @@ public class DoubleValue extends Setting {
       this.lastSyncedValue = 0.0;
       this.wasArrowAdjusting = false;
       this.scrollAdjusted = false;
-      this.setValue(d);
-      DoubleProperty doubleProperty = this.v;
-      Double d4 = d;
-      doubleProperty.setDefaultValue(d4);
-      this.minValue = d2;
-      this.maxValue = d3;
+      // Defensive: a range declared with min > max collapses the slider span to ~0 and the
+      // value can never be dragged (e.g. AutoBlock "MaximumHurtTime"). Normalize the bounds
+      // and clamp the initial value so an inverted range can never lock a slider again.
+      double min = Math.min(d2, d3);
+      double max = Math.max(d2, d3);
+      double initial = MathHelper.clamp_double(d, min, max);
+      this.setValue(initial);
+      this.v.setDefaultValue(initial);
+      this.minValue = min;
+      this.maxValue = max;
       this.decimalPlaces = n;
-      this.textField = new TextFieldComponent(String.valueOf(d), StringInputMode.NUMERIC);
+      this.textField = new TextFieldComponent(String.valueOf(initial), StringInputMode.NUMERIC);
    }
 
    public DoubleValue(String str, double d, double d2, double d3, int n) {

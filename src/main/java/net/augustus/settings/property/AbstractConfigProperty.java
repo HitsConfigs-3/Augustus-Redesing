@@ -54,7 +54,19 @@ public abstract class AbstractConfigProperty implements ConfigProperty {
 
    public void setValue(Object obj) {
       if (!this.isLocked()) {
+         // WHY the previous value is compared here: several call sites re-apply a value every frame or every
+         // tick (serialization supplies, slider clamping, HUD layout sync). Those writes change nothing, but
+         // they used to mark the active config dirty over and over, which turned the autosave into a write
+         // every couple of seconds - a 3 MB config per write, one backup per write and a flickering config
+         // row that watched the file change. Only a real value change is an edit worth persisting.
+         boolean changed = !java.util.Objects.equals(this.value, obj);
          this.value = obj;
+
+         // Every setting, module toggle and keybind funnels through here, which is why the config autosave
+         // only needs this single hook: it is a no-op while a config is being loaded or written.
+         if (changed) {
+            net.augustus.config.ConfigAutosave.markDirty();
+         }
 
          for (int i = 0; i < this.changeListeners.size(); i++) {
             ((Runnable)this.changeListeners.get(i)).run();

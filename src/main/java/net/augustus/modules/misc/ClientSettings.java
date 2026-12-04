@@ -47,6 +47,8 @@ public class ClientSettings extends Module implements TickListener, PacketListen
    public final StringValue commandPrefixes;
    private final SettingGroup configSettings;
    public final BooleanValue loadKeysFromConfigs;
+   /** Writes the loaded config back to disk shortly after any edit; see {@code ConfigAutosave}. */
+   public final BooleanValue autosaveConfigs;
    private final SettingGroup chatSettings;
    private final BooleanValue chatCopySymbol;
    public final BooleanValue fastServerPining1;
@@ -81,7 +83,10 @@ public class ClientSettings extends Module implements TickListener, PacketListen
          )
          .markVisualOnly();
       this.configSettings = (SettingGroup)new SettingGroup(this, "ConfigSettings", true).markVisualOnly();
-      this.loadKeysFromConfigs = (BooleanValue)new BooleanValue(this, "LoadKeysFromConfigs", false, this.configSettings).markVisualOnly();
+      // Defaults changed to true: a config is authoritative for what it stores, keybinds included, otherwise a
+      // cleared keybind would not survive a config switch. The toggle is kept for users who prefer it off.
+      this.loadKeysFromConfigs = (BooleanValue)new BooleanValue(this, "LoadKeysFromConfigs", true, this.configSettings).markVisualOnly();
+      this.autosaveConfigs = (BooleanValue)new BooleanValue(this, "AutoSaveConfigs", true, this.configSettings).markVisualOnly();
       this.chatSettings = (SettingGroup)new SettingGroup(this, "ChatSettings", true).markVisualOnly();
       this.chatCopySymbol = (BooleanValue)new BooleanValue(this, "ChatCopySymbol", false, this.chatSettings).markVisualOnly();
       this.fastServerPining1 = (BooleanValue)((BooleanValue)new BooleanValue(this, "FastServerPining1", false).withVisibility(() -> false)).markVisualOnly();

@@ -370,7 +370,7 @@ public class GuiChat extends GuiScreen {
          if (str.length() > 0) {
             net.augustus.irc.IrcManager irc = net.augustus.irc.IrcManager.getInstance();
             String prefix = Augustus.getInstance().getModuleManager().clientSettings.commandPrefixes.getSelectedValue();
-            if (irc.getConfig().isIrcEnabled() && irc.getConfig().isExclusiveChatMode() && !str.startsWith(prefix)) {
+            if (irc.getConfig().isIrcEnabled() && irc.getConfig().isExclusiveChatMode() && !str.startsWith(prefix) && !str.startsWith("/")) {
                this.mc.ingameGUI.getChatGUI().addToSentMessages(str);
                if (str.startsWith("@") && str.indexOf(' ') > 1) {
                   int sp = str.indexOf(' ');

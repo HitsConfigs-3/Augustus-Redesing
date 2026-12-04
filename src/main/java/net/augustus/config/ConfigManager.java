@@ -65,6 +65,8 @@ public class ConfigManager {
    }
 
    public void saveAllForShutdown() {
+      // Flush pending config edits first: once shuttingDown is set, the async path stops writing.
+      ConfigAutosave.flush(false);
       this.shuttingDown = true;
       this.saveAll();
    }
@@ -75,14 +77,21 @@ public class ConfigManager {
       }
 
       Map<JsonConfigFile, JsonElement> snapshots = new LinkedHashMap<>();
-      for (JsonConfigFile jsonConfigFile : (List<JsonConfigFile>)CONFIG_FILES) {
-         if (jsonConfigFile.isAutoManaged()) {
-            jsonConfigFile.captureSnapshot();
-            JsonElement snapshot = jsonConfigFile.getCachedJson();
-            if (snapshot != null) {
-               snapshots.put(jsonConfigFile, snapshot);
+      // Serializing a config re-applies some property values, which would mark the active config dirty again:
+      // suspend the autosave while snapshots are taken so its own housekeeping never triggers a write.
+      ConfigAutosave.suspend();
+      try {
+         for (JsonConfigFile jsonConfigFile : (List<JsonConfigFile>)CONFIG_FILES) {
+            if (jsonConfigFile.isAutoManaged()) {
+               jsonConfigFile.captureSnapshot();
+               JsonElement snapshot = jsonConfigFile.getCachedJson();
+               if (snapshot != null) {
+                  snapshots.put(jsonConfigFile, snapshot);
+               }
             }
          }
+      } finally {
+         ConfigAutosave.resume();
       }
 
       if (snapshots.isEmpty()) {

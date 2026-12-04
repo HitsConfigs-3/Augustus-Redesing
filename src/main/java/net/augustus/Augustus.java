@@ -143,9 +143,12 @@ public class Augustus {
       }
       net.augustus.ui.StartupSplashRenderer.advance(0.96F);
       this.migrateRenderLoadFromConfigOnce();
+      this.migrateLoadKeysFromConfigsOnce();
       MinotarAvatarCache.preloadAccountAvatars();
       // Ctrl+K palette. Registered here so the listener exists before any screen or world is shown.
       net.augustus.events.listeners.SpotlightKeybind.register();
+      // Autosave ticker: writes the loaded config back once the user stops editing.
+      net.augustus.config.ConfigAutosave.register();
 
       try {
          ClientFileUtil.extractResource(
@@ -191,6 +194,36 @@ public class Augustus {
          java.nio.file.Files.write(marker.toPath(), "migrated=true\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
       } catch (Throwable t) {
          System.err.println("[OpenAugustus] Failed during one-time Render LoadFromConfig migration:");
+         t.printStackTrace();
+      }
+   }
+
+   /**
+    * One-time switch to "configs own their keybinds" (see {@code ConfigFormatV2}).
+    *
+    * <p>WHY a migration instead of just changing the default: {@code LoadKeysFromConfigs} is a normal setting
+    * persisted in {@code settings/Modules_Settings.json}, so every existing install would keep loading its old
+    * {@code false} value and the fix would never reach it. This flips it once, persists, and leaves a marker so
+    * a user who turns it back off keeps that choice.</p>
+    */
+   private void migrateLoadKeysFromConfigsOnce() {
+      try {
+         java.io.File marker = new java.io.File(
+            net.augustus.config.JsonConfigFile.BASE_CONFIG_DIR + java.io.File.separator + "settings",
+            ".keys_from_configs_migrated"
+         );
+         if (marker.exists()) {
+            return;
+         }
+         this.moduleManager.clientSettings.loadKeysFromConfigs.setValue(Boolean.TRUE);
+         this.configManager.snapshotAll();
+         this.configManager.moduleSettingsConfig.save(true);
+         if (marker.getParentFile() != null && !marker.getParentFile().exists()) {
+            marker.getParentFile().mkdirs();
+         }
+         java.nio.file.Files.write(marker.toPath(), "migrated=true\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      } catch (Throwable t) {
+         System.err.println("[OpenAugustus] Failed during one-time LoadKeysFromConfigs migration:");
          t.printStackTrace();
       }
    }

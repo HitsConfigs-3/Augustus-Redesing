@@ -6,6 +6,7 @@ import net.augustus.ui.notifications.NotificationLevel;
 import net.augustus.ui.notifications.NotificationManager;
 import net.augustus.utils.ChatUtil;
 import net.augustus.utils.audio.ClientSounds;
+import net.augustus.utils.file.ClientFileUtil;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -14,7 +15,10 @@ import java.io.File;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
@@ -23,12 +27,20 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.PacketThreadUtil;
 
 public class ModuleConfigStorage extends JsonConfigFile {
+   /** How many rotated copies of a config file are kept under {@code configs/backups/<name>/}. */
+   private static final int MAX_CONFIG_BACKUPS = 10;
    private static final byte[] ENCRYPTED_MAGIC_HEADER = new byte[]{-82, 83, 1, 0};
    private static final byte[] AES_KEY = new byte[]{
       114, -27, 95, -64, 18, -101, 73, -38, 126, -9, 44, -87, 61, -122, 7, -55,
       89, -16, 35, -78, 103, -41, 52, -94, 67, -128, 21, -63, 98, -11, 76, -49
    };
    private static final Aes256Ecb CONFIG_CIPHER = new Aes256Ecb(AES_KEY);
+   /** Hash of the JSON last written per config file, so an unchanged save never touches the disk. */
+   private static final java.util.Map<String, Integer> LAST_WRITTEN_HASH = new java.util.concurrent.ConcurrentHashMap<>();
+   /** How long file events are treated as echoes of our own write instead of an external edit. */
+   private static final long SELF_WRITE_WINDOW_MS = 4000L;
+   private static volatile String lastSelfWritePath;
+   private static volatile long lastSelfWriteAt;
    private final HashMap<Integer, ModuleConfigCodec> formatCodecs;
 
    public ModuleConfigStorage() {
@@ -432,6 +444,12 @@ public class ModuleConfigStorage extends JsonConfigFile {
    }
 
    public void loadConfig(String configName, String subDir, boolean notify) {
+      // Persist whatever the config we are leaving still has pending, otherwise switching configs silently
+      // drops the edits made since the last save (this is what made removed keybinds reappear).
+      if (ConfigAutosave.isDirty()) {
+         ConfigAutosave.flush(false);
+      }
+
       File file = new File(this.getDirectoryPath() + subDir, configName + ".json");
       ConfigLoadReport report = new ConfigLoadReport(configName, file);
       long startTime = System.currentTimeMillis();
@@ -484,7 +502,7 @@ public class ModuleConfigStorage extends JsonConfigFile {
          return;
       }
 
-      this.applyConfigJson(json, configName, notify, report, startTime);
+      this.applyConfigJson(json, configName, notify, report, startTime, subDir);
    }
 
    /**
@@ -820,14 +838,37 @@ public class ModuleConfigStorage extends JsonConfigFile {
    }
 
    public void applyConfigJson(JsonObject json, String configName, boolean notify) {
+      this.applyConfigJson(json, configName, notify, "configs");
+   }
+
+   public void applyConfigJson(JsonObject json, String configName, boolean notify, String subDir) {
       ConfigLoadReport report = new ConfigLoadReport(configName, null);
-      this.applyConfigJson(json, configName, notify, report, System.currentTimeMillis());
+      this.applyConfigJson(json, configName, notify, report, System.currentTimeMillis(), subDir);
    }
 
    private void applyConfigJson(JsonObject json, String configName, boolean notify, ConfigLoadReport report, long startTime) {
+      this.applyConfigJson(json, configName, notify, report, startTime, "configs");
+   }
+
+   private void applyConfigJson(
+      JsonObject json, String configName, boolean notify, ConfigLoadReport report, long startTime, String subDir
+   ) {
       if (json == null) {
          return;
       }
+      // Values applied by a load must never count as user edits, or the autosave would immediately rewrite the
+      // file the load just came from.
+      ConfigAutosave.suspend();
+      try {
+         this.applyConfigJsonInternal(json, configName, notify, report, startTime, subDir);
+      } finally {
+         ConfigAutosave.resume();
+      }
+   }
+
+   private void applyConfigJsonInternal(
+      JsonObject json, String configName, boolean notify, ConfigLoadReport report, long startTime, String subDir
+   ) {
       Integer version = this.readConfigVersion(json);
       if (version == null) {
          report.markFallback("Config_Version missing in Config_Header -> falling back to ConfigFormatV2 (version 2)");
@@ -862,9 +903,15 @@ public class ModuleConfigStorage extends JsonConfigFile {
             Augustus.getInstance().getModuleManager().sortModules();
          }
 
+         // The config that is now live becomes the autosave target: every later edit is written back to it.
+         ConfigAutosave.setActive(configName, subDir, this.isConfigMarkedEditable(json));
+
          if (Augustus.getInstance().getConfigManager() != null) {
             Augustus.getInstance().getConfigManager().saveAllAsync();
          }
+
+         // The load is done: whatever the client re-applied while applying is already on disk.
+         ConfigAutosave.markClean();
 
          if (report.hasAnyIssue()) {
             report.logToConsole();
@@ -894,23 +941,135 @@ public class ModuleConfigStorage extends JsonConfigFile {
    }
 
    public void saveConfig(String configName, String subDir, boolean editable) {
+      this.saveConfigAndReport(configName, subDir, editable);
+   }
+
+   /** Reads {@code Config_Editable} so the autosave keeps the flag the config was loaded with. */
+   private boolean isConfigMarkedEditable(JsonObject json) {
+      try {
+         JsonElement header = json == null ? null : json.get("Config_Header");
+         if (header != null && header.isJsonObject() && header.getAsJsonObject().has("Config_Editable")) {
+            return Boolean.parseBoolean(header.getAsJsonObject().get("Config_Editable").getAsString());
+         }
+      } catch (Exception ignored) {
+      }
+      return true;
+   }
+
+   /**
+    * Forgets the config that was loaded, so the autosave stops writing to it.
+    *
+    * <p>WHY: after Unload the client is no longer "inside" that config, and continuing to write the live state
+    * into it would silently rewrite a file the user just stepped out of.</p>
+    */
+   public void unloadActiveConfig() {
+      ConfigAutosave.flush(false);
+      ConfigAutosave.clearActive();
+   }
+
+   /** Name of the config the client is currently running with, or null when none was loaded. */
+   public String getActiveConfigName() {
+      return ConfigAutosave.getActiveName();
+   }
+
+   /** Saves a config and reports the result in chat; used by the panel's Save button and manual flushes. */
+   public boolean saveConfigAndReport(String configName, String subDir, boolean editable) {
+      long startTime = System.currentTimeMillis();
+      boolean ok = this.saveConfigQuietly(configName, subDir, editable);
+      if (!ok) {
+         this.notifyConfigStatus("Failed to save config: §c" + configName, NotificationLevel.ERROR);
+         return false;
+      }
+      long elapsed = System.currentTimeMillis() - startTime;
+      ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
+      this.notifyConfigStatus("Config saved: §c" + configName + " (" + elapsed + "ms)", NotificationLevel.INFO);
+      return true;
+   }
+
+   /**
+    * Writes a config file with no chat or sound feedback; this is what the autosave calls.
+    *
+    * <p>WHY the previous file is backed up first: this path runs unattended, every couple of seconds while the
+    * user drags sliders, so a bad write would otherwise destroy the config with nobody watching. Ten rotating
+    * copies under {@code configs/backups/<name>/} are enough to recover from a mistake.</p>
+    */
+   public boolean saveConfigQuietly(String configName, String subDir, boolean editable) {
       try {
          JsonObject json = this.buildConfigJson(configName, editable);
          if (json == null) {
             System.err.println("[OpenAugustus-Config] Failed to build JSON when saving config: " + configName);
-            this.notifyConfigStatus("Failed to save config: §c" + configName + " §7(null JSON)", NotificationLevel.ERROR);
-            return;
+            return false;
          }
          File file = new File(this.getDirectoryPath() + subDir, configName + ".json");
-         long startTime = System.currentTimeMillis();
+         int contentHash = json.toString().hashCode();
+         String key = file.getAbsolutePath();
+         Integer previousHash = LAST_WRITTEN_HASH.get(key);
+         if (file.isFile() && previousHash != null && previousHash.intValue() == contentHash) {
+            // Identical bytes: writing again would burn a backup slot, rewrite a 3 MB file and fire a
+            // directory event the config list reacts to. Pretend the write happened; nothing changed.
+            noteSelfWrite(file);
+            return true;
+         }
+         this.backupExistingConfig(configName, file);
          this.writeJsonFile(file, json);
-         long elapsed = System.currentTimeMillis() - startTime;
-         ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
-         this.notifyConfigStatus("Config saved: §c" + configName + " (" + elapsed + "ms)", NotificationLevel.INFO);
+         LAST_WRITTEN_HASH.put(key, Integer.valueOf(contentHash));
+         noteSelfWrite(file);
+         return true;
       } catch (Exception e) {
          System.err.println("[OpenAugustus-Config] Failed to save config '" + configName + "': " + e);
          e.printStackTrace();
-         this.notifyConfigStatus("Failed to save config: §c" + configName + " §7(" + e.getMessage() + ")", NotificationLevel.ERROR);
+         return false;
+      }
+   }
+
+   /**
+    * Remembers that the client itself just wrote this file.
+    *
+    * <p>WHY: configs are written through a temp file plus an atomic move, so every save shows up in the
+    * folder watcher as a delete plus a create of the very same name. The config list subscribed to those
+    * events, which made the row of the config being autosaved blink and momentarily disappear. Knowing which
+    * events are our own keeps external edits (hand-edited files, the migrator, another launcher) reactive
+    * while ignoring our own writes.</p>
+    */
+   public static void noteSelfWrite(File file) {
+      if (file != null) {
+         lastSelfWritePath = file.getAbsolutePath();
+         lastSelfWriteAt = System.currentTimeMillis();
+      }
+   }
+
+   /** True when this file event was most likely produced by the client's own writer in the last seconds. */
+   public static boolean isRecentSelfWrite(File file) {
+      String path = lastSelfWritePath;
+      return file != null
+         && path != null
+         && path.equals(file.getAbsolutePath())
+         && System.currentTimeMillis() - lastSelfWriteAt <= SELF_WRITE_WINDOW_MS;
+   }
+
+   private void backupExistingConfig(String configName, File file) {
+      if (file == null || !file.isFile()) {
+         return;
+      }
+      try {
+         File backupDir = new File(file.getParentFile(), "backups" + File.separator + configName);
+         if (!backupDir.isDirectory() && !backupDir.mkdirs()) {
+            return;
+         }
+         File[] existing = backupDir.listFiles(f -> f.getName().endsWith(".json"));
+         if (existing != null && existing.length >= MAX_CONFIG_BACKUPS) {
+            Arrays.sort(existing, Comparator.comparingLong(File::lastModified));
+            int excess = existing.length - MAX_CONFIG_BACKUPS + 1;
+            for (int i = 0; i < excess; i++) {
+               ClientFileUtil.moveToTrashOrDelete(existing[i]);
+            }
+         }
+         Files.copy(
+            file.toPath(),
+            new File(backupDir, System.currentTimeMillis() + ".json").toPath(),
+            StandardCopyOption.REPLACE_EXISTING
+         );
+      } catch (Exception ignored) {
       }
    }
 

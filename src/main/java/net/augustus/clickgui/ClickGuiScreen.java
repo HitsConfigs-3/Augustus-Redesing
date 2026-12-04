@@ -590,6 +590,9 @@ public class ClickGuiScreen extends GuiScreen {
       }
 
       Keyboard.enableRepeatEvents(false);
+      // Closing the GUI is the user saying "I am done": flush pending config edits now instead of waiting for
+      // the autosave tick, so the file on disk already matches what the screen showed.
+      net.augustus.config.ConfigAutosave.flush(false);
       super.onGuiClosed();
    }
 

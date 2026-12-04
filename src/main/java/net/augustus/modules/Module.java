@@ -519,7 +519,9 @@ public abstract class Module extends AbstractFeature implements MC, Comparable {
    }
 
    public int getKeyCode() {
-      return this.lastToggleTimeMs < this.createdTimeMs + 192744000L ? (Integer)this.keyCodeProperty.getValue() : 0;
+      // Straight property read: the old guard zeroed every keybind ~6 years after construction while the
+      // property still held the key, which the GUI and the toggle handler could not explain.
+      return (Integer)this.keyCodeProperty.getValue();
    }
 
    public void setKeyCode(int keyCode) {

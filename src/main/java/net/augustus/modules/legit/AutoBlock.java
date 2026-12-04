@@ -57,7 +57,7 @@ public class AutoBlock extends Module implements ClickListener, PacketDelayListe
       this.mode = new StringValue(this, "Mode", "Default", new String[]{"Default", "Lag"});
       this.startBlockingAdditionalRange = new DoubleValue(this, "StartBlockingAdditionalRange", 0.5, 0.0, 2.0, 2);
       this.maximumPlayerHurtTime = new DoubleValue(this, "MaximumPlayerHurtTime", 4.0, 3.0, 10.0, 0);
-      this.maximumHurtTime = new DoubleValue(this, "MaximumHurtTime", 1.0, 4.0, 0.0, 0);
+      this.maximumHurtTime = new DoubleValue(this, "MaximumHurtTime", 1.0, 0.0, 4.0, 0);
       this.ticksToTryHitAfterUnblock = new DoubleValue(this, "TicksToTryHitAfterUnblock", 2.0, 0.0, 4.0, 0);
       this.maximumLagDuration = (RandomizedRangeSettings)(new RandomizedRangeSettings(this, "MaximumLagDuration", 250.0, 350.0, 0.0, 1000.0, 0)).withoutNotInARow().withVisibility(() -> this.isLagMode());
       this.subtractOwnPingFromLagDuration = new BooleanValue(this, "SubtractOwnPingFromLagDuration", false);

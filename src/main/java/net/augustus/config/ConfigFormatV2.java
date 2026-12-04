@@ -33,6 +33,16 @@ public class ConfigFormatV2 implements ModuleConfigCodec {
       return new String[]{name, date, time, editable, author};
    }
 
+   /**
+    * True when the config being applied may write module keybinds.
+    *
+    * <p>WHY a per-load snapshot instead of reading the setting live inside the loop: {@code LoadKeysFromConfigs}
+    * is itself a config-stored setting, so reading it while a config is being applied made a single load apply
+    * keybinds to some modules and not others depending on property registration order - the "I removed binds,
+    * saved, switched and they came back" report. It is read once, before any property is touched.</p>
+    */
+   private static boolean loadKeysEnabled;
+
    private static Boolean shouldLoadProperty(ConfigProperty configProperty) {
       if (VisualsConfigFile.isProtectedVisualProperty(configProperty)) {
          return false;
@@ -49,8 +59,9 @@ public class ConfigFormatV2 implements ModuleConfigCodec {
             } else if ("M_A".equals(propName)) {
                return module.isLoadFromConfig();
             } else if ("M_K".equals(propName)) {
-               return Augustus.getInstance().getModuleManager().clientSettings.loadKeysFromConfigs.getValue()
-                  && module.isLoadFromConfig();
+               // A config owns its keybinds: 0 is written for cleared binds, so restoring the stored value is
+               // what makes "remove a bind, save, switch and come back" keep the bind removed.
+               return loadKeysEnabled && module.isLoadFromConfig();
             } else {
                return false;
             }
@@ -139,12 +150,23 @@ public class ConfigFormatV2 implements ModuleConfigCodec {
       ClickGuiScreen.configEditable = editable;
       ClickGuiScreen.protectedConfigCreator = false;
       final JsonObject targetSection = configSection;
+      // Snapshot once: see shouldLoadProperty.
+      loadKeysEnabled = readLoadKeysSetting();
       ConfigLoadReport.runWithCurrent(report, () -> ModuleSettingsConfigSection.abstractFeature.deserialize(
          JsonCodecRegistryHolder.GSON_SERIALIZER_PROVIDER,
          targetSection,
          true,
          var -> shouldLoadProperty((ConfigProperty)var)
       ));
+      loadKeysEnabled = false;
+   }
+
+   private static boolean readLoadKeysSetting() {
+      try {
+         return Augustus.getInstance().getModuleManager().clientSettings.loadKeysFromConfigs.getValue();
+      } catch (Throwable t) {
+         return true;
+      }
    }
 
    private static boolean looksLikeFlatModuleMap(JsonObject json) {

@@ -693,6 +693,10 @@ public final class IrcManager implements MC {
          this.appendSystemHistory("El IRC está desactivado.");
          return false;
       }
+      if (isCommandMessage(msg)) {
+         this.rejectCommandInIrcChat();
+         return false;
+      }
 
       this.refreshLocalUserSnapshot();
       IrcUserRecord local = this.localUser;
@@ -717,6 +721,10 @@ public final class IrcManager implements MC {
       }
       if (!this.config.isIrcEnabled()) {
          this.appendSystemHistory("El IRC está desactivado.");
+         return false;
+      }
+      if (isCommandMessage(rawMessage)) {
+         this.rejectCommandInIrcChat();
          return false;
       }
 
@@ -785,6 +793,44 @@ public final class IrcManager implements MC {
          } else {
             PacketThreadUtil.runOnMainThreadImmediate(task);
          }
+      }
+   }
+
+   /**
+    * True when the text is a client or server command and must never be posted to IRC chat.
+    * Central guard used by public IRC messages and private messages, so the in-game exclusive
+    * chat, the IRC menu tab and Spotlight DMs all reject commands the same way.
+    */
+   public static boolean isCommandMessage(String rawMessage) {
+      if (rawMessage == null) {
+         return false;
+      }
+      String msg = rawMessage.trim();
+      if (msg.isEmpty()) {
+         return false;
+      }
+      if (msg.startsWith("/")) {
+         return true;
+      }
+      try {
+         Augustus augustus = Augustus.getInstance();
+         if (augustus != null && augustus.getModuleManager() != null
+               && augustus.getModuleManager().clientSettings != null) {
+            String prefix = augustus.getModuleManager().clientSettings.commandPrefixes.getSelectedValue();
+            if (prefix != null && !prefix.isEmpty() && msg.startsWith(prefix)) {
+               return true;
+            }
+         }
+      } catch (Throwable ignored) {
+      }
+      return false;
+   }
+
+   private void rejectCommandInIrcChat() {
+      String notice = "Los comandos no se pueden enviar por el chat IRC. Usa el chat normal.";
+      this.appendSystemHistory(notice);
+      if (mc != null && mc.thePlayer != null) {
+         ChatUtil.sendPrefixedChat("IRC", "§c" + notice);
       }
    }
 

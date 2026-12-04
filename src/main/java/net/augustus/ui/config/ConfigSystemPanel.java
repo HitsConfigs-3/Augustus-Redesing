@@ -4,6 +4,7 @@ import net.augustus.Augustus;
 import net.augustus.ClientManagers;
 import net.augustus.clickgui.ClickGuiWindow;
 import net.augustus.clickgui.CreateConfigScreen;
+import net.augustus.config.ConfigAutosave;
 import net.augustus.config.ModuleConfigStorage;
 import net.augustus.config.share.ConfigShareCodec;
 import net.augustus.config.share.ConfigShareImportScreen;
@@ -33,7 +34,9 @@ import java.awt.datatransfer.StringSelection;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.text.SimpleDateFormat;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -132,13 +135,23 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    }
 
    private void onLocalConfigFileModified(File file) {
+      // Autosave rewrites the active config through a temp file + atomic move, so the watcher reports a
+      // delete plus a create for a file that is perfectly fine. Rebuilding the row on those echoes is what
+      // made the config blink while it was being autosaved, so our own writes are skipped here.
+      if (net.augustus.config.ModuleConfigStorage.isRecentSelfWrite(file)) {
+         return;
+      }
       this.removeConfigEntryForFile(file);
       this.loadLocalConfigEntry(file);
       this.sortUserConfigs();
    }
 
    private void onLocalConfigFileDeleted(Path path) {
-      this.removeConfigEntryForFile(path.toFile());
+      File file = path.toFile();
+      if (net.augustus.config.ModuleConfigStorage.isRecentSelfWrite(file)) {
+         return;
+      }
+      this.removeConfigEntryForFile(file);
    }
 
    private void sortUserConfigs() {
@@ -168,7 +181,13 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          String time = header != null && header.length > 2 ? header[2] : "";
          String editableStr = header != null && header.length == 5 ? header[3] : "true";
          String author = header != null && header.length >= 4 ? (header.length == 5 ? header[4] : header[3]) : "";
-         this.userConfigs.stream().filter(item -> item.getConfigName().equals(configName)).findAny().ifPresent(this.userConfigs::remove);
+         // WHY an existing row is left alone: rebuilding it would throw away a live row object, and the new
+         // row restarts its fade-in, so every save or autosave made the config name blink. A full rescan
+         // ({@code scanLocalConfigDirectory}) clears the list first, so metadata still refreshes on Refresh
+         // and whenever the panel is opened.
+         if (this.userConfigs.stream().anyMatch(item -> item.getConfigName().equals(configName))) {
+            return;
+         }
          this.userConfigs.add(new UserConfigListItem(configName, author, date, time, Boolean.parseBoolean(editableStr)));
       } catch (Exception e) {
          e.printStackTrace();
@@ -185,6 +204,50 @@ public class ConfigSystemPanel extends ClickGuiWindow {
             NotificationManager.pushNotification("Configsystem", message, level);
          }
       }
+   }
+
+   /**
+    * Draws the autosave state at the right end of the "Local Configs" header.
+    *
+    * <p>WHY this is visible at all: the autosave writes on its own after a short pause, so without a state
+    * readout it looks like nothing was stored and people keep pressing Save out of doubt. The dot tells the
+    * three states apart at a glance: grey = off, amber = pending write, green = already on disk.</p>
+    */
+   private void drawAutosaveStatus(float listWidth) {
+      boolean enabled = ConfigAutosave.isAutosaveEnabled();
+      boolean dirty = ConfigAutosave.isDirty();
+      String activeName = ConfigAutosave.getActiveName();
+      String text;
+      int dotColor;
+      if (!enabled) {
+         text = "Autosave off";
+         dotColor = 0xFF94A3B8;
+      } else if (dirty) {
+         text = "Saving...";
+         dotColor = 0xFFFACC15;
+      } else if (ConfigAutosave.getLastSavedAt() > 0L) {
+         text = activeName != null
+            ? activeName + " · " + new SimpleDateFormat("HH:mm:ss").format(new Date(ConfigAutosave.getLastSavedAt()))
+            : "Saved " + new SimpleDateFormat("HH:mm:ss").format(new Date(ConfigAutosave.getLastSavedAt()));
+         dotColor = 0xFF4ADE80;
+      } else if (activeName != null) {
+         text = "Autosave on";
+         dotColor = 0xFF4ADE80;
+      } else {
+         text = "No config loaded";
+         dotColor = 0xFF94A3B8;
+      }
+
+      CustomFontUtil font = FontManager.interRegular;
+      if (font == null) {
+         return;
+      }
+      float textWidth = font.getStringWidth(text);
+      float dotX = Math.max(90.0F, listWidth - 24.0F - textWidth - 9.0F);
+      float centerY = 34.0F + 24.0F;
+      float dotSize = 4.0F;
+      GlassRenderer.drawRoundedRect(dotX, centerY - dotSize * 0.5F, dotSize, dotSize, dotSize * 0.5F, faded(dotColor));
+      font.drawString(text, (double)(dotX + dotSize + 5.0F), (double)(centerY - font.getFontHeight() * 0.5F), faded(UiTheme.TEXT_MUTED));
    }
 
    @Override
@@ -226,6 +289,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       );
 
       this.headerFont.drawVerticallyCenteredString("Local Configs", 16.0, 34.0, 44.0, faded(UiTheme.TEXT_PRIMARY));
+      this.drawAutosaveStatus((float)listWidth);
 
       RenderUtil.scissorRectScaled(
          (float)(this.getX() + this.cornerRadius),
@@ -504,6 +568,8 @@ public class ConfigSystemPanel extends ClickGuiWindow {
                m.setToggled(false, false);
             }
          }
+         // Leaving the config: keep what is pending on disk first, then stop writing to that file.
+         Augustus.getInstance().getConfigManager().moduleConfigStorage.unloadActiveConfig();
          Augustus.getInstance().getConfigManager().saveAllAsync();
       }
       this.selectedConfig = null;
