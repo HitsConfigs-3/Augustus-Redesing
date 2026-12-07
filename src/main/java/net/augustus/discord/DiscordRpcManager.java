@@ -15,6 +15,14 @@ public class DiscordRpcManager {
    public static final String DEFAULT_APPLICATION_ID = "1576365783783571547";
    public static final String LARGE_IMAGE_KEY = "augustusredesing";
    public static final String LARGE_IMAGE_TEXT = "Redesing by Dream Visuals";
+   /**
+    * Animated Rich Presence art. Discord cannot play a video, but it does animate
+    * <em>external URL</em> assets (GIF / animated WebP / AVIF), so we point the
+    * large image at a hosted loop of the AugustusRedesing logo. Override it at
+    * runtime by writing a URL into &lt;gameDir&gt;/augustus/discord_art_url.txt.
+    */
+   public static final String DEFAULT_LARGE_IMAGE_URL =
+         "https://raw.githubusercontent.com/HitsConfigs-3/Augustus-Redesing/main/discord/augustus_rdc.gif";
    public static final String DEFAULT_DETAILS = "Dream Visuals";
    public static final String DEFAULT_STATE = "In discord.gg/hitsconfigs";
    public static final String REPO_BUTTON_LABEL = "Augustus Redesing";
@@ -30,6 +38,30 @@ public class DiscordRpcManager {
    private long startTimestamp;
    private String pendingDetails = DEFAULT_DETAILS;
    private String pendingState = DEFAULT_STATE;
+   private String largeImageCache;
+
+   /** Large image value sent to Discord: an external URL (animated) or an asset key. */
+   private String resolveLargeImage() {
+      if (this.largeImageCache != null) {
+         return this.largeImageCache;
+      }
+      String value = null;
+      try {
+         File file = new File(Augustus.getInstance().getName().toLowerCase(), "discord_art_url.txt");
+         if (file.isFile()) {
+            String content = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim();
+            if (!content.isEmpty()) {
+               value = content;
+            }
+         }
+      } catch (Throwable ignored) {
+      }
+      if (value == null) {
+         value = DEFAULT_LARGE_IMAGE_URL;
+      }
+      this.largeImageCache = value;
+      return value;
+   }
 
    private void onReady(DiscordUser discordUser) {
       this.connected = true;
@@ -166,7 +198,7 @@ public class DiscordRpcManager {
                this.pendingDetails,
                this.pendingState,
                this.startTimestamp,
-               LARGE_IMAGE_KEY,
+               this.resolveLargeImage(),
                LARGE_IMAGE_TEXT,
                REPO_BUTTON_LABEL,
                REPO_BUTTON_URL);
@@ -174,7 +206,7 @@ public class DiscordRpcManager {
       }
       net.arikia.dev.drpc.DiscordRichPresence.Builder builder = new net.arikia.dev.drpc.DiscordRichPresence.Builder(
             this.pendingState);
-      builder.setBigImage(LARGE_IMAGE_KEY, LARGE_IMAGE_TEXT);
+      builder.setBigImage(this.resolveLargeImage(), LARGE_IMAGE_TEXT);
       builder.setDetails(this.pendingDetails);
       builder.setStartTimestamps(this.startTimestamp);
       DiscordRPC.discordUpdatePresence(builder.build());
