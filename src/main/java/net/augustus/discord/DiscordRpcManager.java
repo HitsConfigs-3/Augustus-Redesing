@@ -19,7 +19,8 @@ public class DiscordRpcManager {
     * Animated Rich Presence art. Discord cannot play a video, but it does animate
     * <em>external URL</em> assets (GIF / animated WebP / AVIF), so we point the
     * large image at a hosted loop of the AugustusRedesing logo. Override it at
-    * runtime by writing a URL into &lt;gameDir&gt;/augustus/discord_art_url.txt.
+    * runtime by writing a URL into augustus/discord_art_url.txt (resolved relative
+    * to the client's working folder).
     */
    public static final String DEFAULT_LARGE_IMAGE_URL =
          "https://raw.githubusercontent.com/HitsConfigs-3/Augustus-Redesing/main/discord/augustus_rdc.gif";
