@@ -23,7 +23,7 @@ public class DiscordRpcManager {
     * to the client's working folder).
     */
    public static final String DEFAULT_LARGE_IMAGE_URL =
-         "https://raw.githubusercontent.com/HitsConfigs-3/Augustus-Redesing/main/discord/augustus_rdc.gif";
+         "https://raw.githubusercontent.com/HitsConfigs-3/Augustus-Redesing/main/discord/augustus_rdc_v2.gif";
    public static final String DEFAULT_DETAILS = "Dream Visuals";
    public static final String DEFAULT_STATE = "In discord.gg/hitsconfigs";
    public static final String REPO_BUTTON_LABEL = "Augustus Redesing";
