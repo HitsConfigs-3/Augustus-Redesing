@@ -30,10 +30,51 @@ public class CustomName extends Module implements LoadWorldListener {
 
    @Override
    public void onEnable() {
+      this.refreshCustomName();
    }
 
    @Override
    public void onDisable() {
+   }
+
+   /**
+    * The name the local player's nametag should render, styled by the selected format preset. Falls back
+    * to the session name when the chosen mode has not been resolved yet (e.g. the module was toggled on
+    * mid-session without a world reload).
+    */
+   public String getStyledName() {
+      String base;
+      switch (this.modes.getSelectedValue()) {
+         case "AugustusName":
+            base = Augustus.getInstance().getUsername();
+            break;
+         case "PCName":
+            base = this.pcUserName;
+            break;
+         case "Custom":
+            base = this.customName.getValue();
+            break;
+         case "IngameName":
+         default:
+            base = mc.getSession() != null ? mc.getSession().getUsername() : "Player";
+      }
+      if (base == null || base.isEmpty()) {
+         base = mc.getSession() != null ? mc.getSession().getUsername() : "Player";
+      }
+      switch (this.nameFormatting.getSelectedValue()) {
+         case "Xanax":
+            return "§7[§b" + base + "§7]";
+         case "Xanax2":
+            return "§b" + base;
+         case "Centaurus":
+            return "§7[§d" + base + "§7]";
+         case "Centaurus2":
+            return "§d" + base;
+         case "Skid":
+            return "§4§l" + base;
+         default:
+            return base;
+      }
    }
 
    @Override

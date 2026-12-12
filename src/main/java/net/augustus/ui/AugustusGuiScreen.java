@@ -274,6 +274,7 @@ public class AugustusGuiScreen extends GuiScreen {
       // Frame clock for the glass buttons this screen hosts (see GuiButton.drawGlassButton): exactly one
       // beginFrame per rendered frame, before any button draws, so hover/press smoothing is real-time.
       UiAnimation.beginFrame();
+      net.augustus.ui.icons.IconManager.beginFrame();
       if (this.renderDefaultBackground) {
          this.drawDefaultBackground();
          BlurShadowManager.flushRenderQueues(new ScaledResolution(this.mc), true);

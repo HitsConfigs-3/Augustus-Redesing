@@ -52,6 +52,7 @@ import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.FrameTimer;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.Util;
 import net.optifine.DynamicLights;
 import net.optifine.VersionCheckThread;
 import net.optifine.gui.GuiMessage;
@@ -605,6 +606,12 @@ public class Config {
 
             fullscreenModeChecked = true;
             desktopModeChecked = false;
+            if (Util.getOSType() == Util.EnumOS.WINDOWS) {
+               mc.gameSettings.updateVSync();
+               Display.update();
+               GlStateManager.enableTexture2D();
+               return;
+            }
             DisplayMode displayMode = Display.getDisplayMode();
             Dimension fullscreenDimension = getFullscreenDimension();
             if (fullscreenDimension == null) {

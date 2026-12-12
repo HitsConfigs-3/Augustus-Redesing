@@ -136,6 +136,17 @@ public class CustomClientColor extends Module implements TimerUpdateListener {
       if (this.syncing) {
          return;
       }
+      this.applyThemePresetNow();
+   }
+
+   /**
+    * Applies the selected {@link #themePreset} to {@link #color2}, the global client color, and ClickGUI
+    * accent/background tint overrides immediately, then persists visuals config.
+    */
+   public void applyThemePresetNow() {
+      if (this.syncing) {
+         return;
+      }
 
       String selected = normalizePreset(this.themePreset.getSelectedValue());
       if (selected != null && !selected.equals(this.themePreset.getSelectedValue())) {
@@ -159,6 +170,12 @@ public class CustomClientColor extends Module implements TimerUpdateListener {
          this.color2.setFadeEnabled(false);
          this.color2.setAstolfoEnabled(false);
          this.color2.setPrimaryColor(presetColor);
+         ClickGui clickGui = ClientManagers.moduleManager != null ? ClientManagers.moduleManager.clickGui : null;
+         if (clickGui != null && clickGui.backgroundColor != null) {
+            // Clear stale ClickGUI BackgroundColor overrides so the new preset tints every glass surface.
+            clickGui.backgroundColor.setClientColorEnabled(false);
+            clickGui.backgroundColor.setPrimaryColor(new Color(14, 16, 26, 224));
+         }
          this.applyTintNow();
          VisualsConfigFile.saveNow();
       } finally {
@@ -253,7 +270,7 @@ public class CustomClientColor extends Module implements TimerUpdateListener {
          Augustus.getInstance().setClientColor(0xFF000000 | rgb);
       }
       ClickGui clickGui = ClientManagers.moduleManager != null ? ClientManagers.moduleManager.clickGui : null;
-      if (clickGui != null && clickGui.hoverTextColor != null && !clickGui.hoverTextColor.isClientColorEnabled()) {
+      if (clickGui != null && clickGui.hoverTextColor != null) {
          clickGui.hoverTextColor.setPrimaryColor(new Color(rgb));
       }
    }

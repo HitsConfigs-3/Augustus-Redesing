@@ -209,71 +209,67 @@ public class GuiChat extends GuiScreen {
       super.drawScreen(mouseX, mouseY, partialTicks);
    }
 
+   /** The two channels the client actually has: the global chat and the Augustus IRC. */
+   private static final String[] CHAT_TABS = { "ALL", "IRC" };
+   /** Horizontal padding inside each tab block (Minecraft pixels). */
+   private static final int CHAT_TAB_PAD_X = 6;
+
+   /**
+    * The two channel tabs, drawn as real tabs: each one is its own block, the active tab sits a shade
+    * lighter with a hairline top and stays flush with the input line, and the strip background only runs
+    * as far as the last tab instead of washing across the whole screen width.
+    */
    private void drawIrcChatModeBar(int mouseX, int mouseY, boolean exclusiveIrc) {
-      net.augustus.irc.IrcManager irc = net.augustus.irc.IrcManager.getInstance();
-      net.augustus.ui.modern.font.InterFontUtil face = net.augustus.font.FontManager.uiSmall();
-      int accent = net.augustus.ui.modern.render.UiTheme.accentColor();
-      float barY = (float)(this.height - 31);
-      float barH = 14.0F;
+      int stripY = this.height - 30;
+      int stripH = 16;
+      int[] widths = new int[CHAT_TABS.length];
+      int endX = 2;
+      for (int i = 0; i < CHAT_TABS.length; i++) {
+         widths[i] = this.fontRendererObj.getStringWidth(this.chatTabLabel(i)) + CHAT_TAB_PAD_X * 2;
+         endX += widths[i];
+      }
+      // Background bounded to the tabs - not the full width - so it ends right after the IRC tab.
+      drawRect(2, stripY, endX, stripY + stripH, 0x80000000);
 
-      String globalLabel = "Global";
-      float globalW = (face != null ? face.getStringWidth(globalLabel) : (float)this.fontRendererObj.getStringWidth(globalLabel)) + 14.0F;
-      float globalX = 2.0F;
-      drawChatModePill(globalX, barY, globalW, barH, globalLabel, !exclusiveIrc, mouseX, mouseY, accent, face, this.fontRendererObj);
-
-      String ircLabel = "Augustus IRC (" + irc.getOnlineUserCount() + ")";
-      float ircW = (face != null ? face.getStringWidth(ircLabel) : (float)this.fontRendererObj.getStringWidth(ircLabel)) + 16.0F;
-      float ircX = globalX + globalW + 4.0F;
-      drawChatModePill(ircX, barY, ircW, barH, ircLabel, exclusiveIrc, mouseX, mouseY, accent, face, this.fontRendererObj);
-
-      if (exclusiveIrc) {
-         java.util.List<net.augustus.irc.IrcUserRecord> users = irc.getOnlineUsersSorted();
-         StringBuilder namesOnly = new StringBuilder();
-         for (int i = 0; i < users.size(); i++) {
-            if (i > 0) {
-               namesOnly.append("  ·  ");
-            }
-            namesOnly.append(users.get(i).getDisplayOriginalNick());
+      int ty = stripY + (stripH - this.fontRendererObj.FONT_HEIGHT) / 2;
+      int tabX = 2;
+      for (int i = 0; i < CHAT_TABS.length; i++) {
+         int tw = widths[i];
+         String label = this.chatTabLabel(i);
+         boolean active = i == 0 ? !exclusiveIrc : exclusiveIrc;
+         boolean hovered = mouseX >= tabX && mouseX < tabX + tw
+            && mouseY >= stripY && mouseY < stripY + stripH;
+         if (active) {
+            // Raised tab body, flush with the input line below, with a hairline along its top edge.
+            drawRect(tabX, stripY, tabX + tw, stripY + stripH, 0x8020242E);
+            drawRect(tabX, stripY, tabX + tw, stripY + 1, 0x66FFFFFF);
+         } else if (hovered) {
+            drawRect(tabX, stripY, tabX + tw, stripY + stripH, 0x30FFFFFF);
          }
-         String listStr = namesOnly.toString();
-         float listX = ircX + ircW + 6.0F;
-         float maxListW = (float)(this.width - 4) - listX;
-         if (maxListW > 48.0F && !listStr.isEmpty()) {
-            String trimmed = face != null
-               ? net.augustus.font.FontManager.uiFit(face, listStr, maxListW - 14.0F)
-               : this.fontRendererObj.trimStringToWidth(listStr, (int)(maxListW - 14.0F));
-            float pillW = (face != null ? face.getStringWidth(trimmed) : (float)this.fontRendererObj.getStringWidth(trimmed)) + 14.0F;
-            net.augustus.ui.modern.render.GlassRenderer.drawRoundedBox(
-               listX, barY, Math.min(maxListW, pillW), barH, 4.0F, 0xB80E1019,
-               net.augustus.ui.modern.render.UiTheme.withAlpha(accent, 110), 0.75F
-            );
-            if (face != null) {
-               face.drawStringWithShadow(trimmed, (double)(listX + 7.0F), (double)(barY + (barH - face.getFontHeight()) * 0.5F), 0xFFE2E8F0);
-            } else {
-               this.fontRendererObj.drawStringWithShadow(trimmed, listX + 7.0F, barY + 3.0F, 0xFFE2E8F0);
-            }
+         int color = active ? 0xFFFFFF : (hovered ? 0xDDDDDD : 0xAAAAAA);
+         this.fontRendererObj.drawStringWithShadow(label, tabX + CHAT_TAB_PAD_X, ty, color);
+         if (i < CHAT_TABS.length - 1) {
+            int sepX = tabX + tw;
+            drawRect(sepX, stripY + 4, sepX + 1, stripY + stripH - 4, 0x55FFFFFF);
          }
+         tabX += tw;
       }
    }
 
-   private static void drawChatModePill(
-      float x, float y, float w, float h, String text, boolean active, int mouseX, int mouseY,
-      int accent, net.augustus.ui.modern.font.InterFontUtil face, FontRenderer fallbackFont
-   ) {
-      boolean hovered = (float)mouseX >= x && (float)mouseX <= x + w && (float)mouseY >= y && (float)mouseY <= y + h;
-      int fill = active
-         ? net.augustus.ui.modern.render.UiTheme.lerpArgb(0xD6121521, accent, 0.28F)
-         : (hovered ? 0xCC181B2A : 0xB80E1019);
-      int border = active
-         ? net.augustus.ui.modern.render.UiTheme.withAlpha(accent, 235)
-         : (hovered ? 0x66FFFFFF : 0x33FFFFFF);
-      net.augustus.ui.modern.render.GlassRenderer.drawRoundedBox(x, y, w, h, 4.0F, fill, border, 0.9F);
-      int textColor = active ? 0xFFFFFFFF : 0xFFB8C2D4;
-      if (face != null) {
-         face.drawCenteredStringInBox(text, (double)x, (double)y, (double)w, (double)h, textColor);
-      } else {
-         fallbackFont.drawStringWithShadow(text, x + (w - fallbackFont.getStringWidth(text)) * 0.5F, y + 3.0F, textColor);
+   private String chatTabLabel(int index) {
+      if (index == 0) {
+         return "ALL";
       }
+      return "IRC (" + net.augustus.irc.IrcManager.getInstance().getOnlineUserCount() + ")";
+   }
+
+   /** Left edge of tab block {@code index}; blocks are laid out label-by-label with inner padding. */
+   private float chatTabStart(int index) {
+      float x = 2.0F;
+      for (int i = 0; i < index; i++) {
+         x += this.fontRendererObj.getStringWidth(this.chatTabLabel(i)) + CHAT_TAB_PAD_X * 2;
+      }
+      return x;
    }
 
    private boolean handleIrcBarClick(int mouseX, int mouseY) {
@@ -281,22 +277,16 @@ public class GuiChat extends GuiScreen {
       if (!irc.getConfig().isIrcEnabled()) {
          return false;
       }
-      net.augustus.ui.modern.font.InterFontUtil face = net.augustus.font.FontManager.uiSmall();
-      float barY = (float)(this.height - 31);
-      float barH = 14.0F;
-      float globalW = (face != null ? face.getStringWidth("Global") : (float)this.fontRendererObj.getStringWidth("Global")) + 14.0F;
-      float globalX = 2.0F;
-      if ((float)mouseX >= globalX && (float)mouseX <= globalX + globalW && (float)mouseY >= barY && (float)mouseY <= barY + barH) {
-         irc.getConfig().setExclusiveChatMode(false);
-         return true;
-      }
-
-      String ircLabel = "Augustus IRC (" + irc.getOnlineUserCount() + ")";
-      float ircW = (face != null ? face.getStringWidth(ircLabel) : (float)this.fontRendererObj.getStringWidth(ircLabel)) + 16.0F;
-      float ircX = globalX + globalW + 4.0F;
-      if ((float)mouseX >= ircX && (float)mouseX <= ircX + ircW && (float)mouseY >= barY && (float)mouseY <= barY + barH) {
-         irc.getConfig().setExclusiveChatMode(true);
-         return true;
+      int stripY = this.height - 30;
+      int stripH = 16;
+      for (int i = 0; i < CHAT_TABS.length; i++) {
+         int tw = this.fontRendererObj.getStringWidth(this.chatTabLabel(i)) + CHAT_TAB_PAD_X * 2;
+         int startX = (int) this.chatTabStart(i);
+         if (mouseX >= startX && mouseX < startX + tw
+               && mouseY >= stripY && mouseY < stripY + stripH) {
+            irc.getConfig().setExclusiveChatMode(i == 1);
+            return true;
+         }
       }
       return false;
    }

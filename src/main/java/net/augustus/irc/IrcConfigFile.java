@@ -119,7 +119,9 @@ public class IrcConfigFile extends JsonConfigFile {
       this.linkedUuid = getString(json, "LinkedUuid", this.linkedUuid);
       this.linkedAccountType = getString(json, "LinkedAccountType", this.linkedAccountType);
       this.totalPlayTimeMillis = Math.max(0L, getLong(json, "TotalPlayTimeMillis", this.totalPlayTimeMillis));
-      this.exclusiveChatMode = getBool(json, "ExclusiveChatMode", this.exclusiveChatMode);
+      // Chat always starts in Global: the IRC exclusive mode is a per-session choice, so a value left on
+      // in the file must not make the next world default to writing in IRC.
+      this.exclusiveChatMode = false;
       this.showIrcInGlobalChat = getBool(json, "ShowIrcInGlobalChat", this.showIrcInGlobalChat);
       this.showLogoOnNametags = getBool(json, "ShowLogoOnNametags", this.showLogoOnNametags);
       this.showOriginalNickOnNametags = getBool(json, "ShowOriginalNickOnNametags", this.showOriginalNickOnNametags);

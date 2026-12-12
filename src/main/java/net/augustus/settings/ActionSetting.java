@@ -83,6 +83,12 @@ public class ActionSetting extends Setting {
    public void resetToDefault() {
    }
 
+   public void trigger() {
+      if (this.action != null) {
+         this.action.run();
+      }
+   }
+
    @Override
    public int getHeight() {
       return this.renderedHeight;

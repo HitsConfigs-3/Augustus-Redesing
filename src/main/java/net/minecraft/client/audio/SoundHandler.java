@@ -161,6 +161,9 @@ public class SoundHandler implements ITickable, IResourceManagerReloadListener {
       this.registerAugustusSound(new ResourceLocation("augustus", "sounds/toggleSound.ogg"), "toggleSound");
       this.registerAugustusSound(new ResourceLocation("augustus", "sounds/toggleSound2.ogg"), "toggleSound2");
       this.registerAugustusSound(new ResourceLocation("augustus", "sounds/welcome_to_augustus.ogg"), "welcome_to_augustus");
+      this.registerAugustusSound(new ResourceLocation("augustus", "sounds/welcome_to_augustus_redesing.ogg"), "welcome_to_augustus_redesing");
+      this.registerAugustusSound(new ResourceLocation("augustus", "sounds/sexy_y_jadeando.ogg"), "sexy_y_jadeando");
+      this.registerAugustusSound(new ResourceLocation("augustus", "sounds/sexy_y_relajado.ogg"), "sexy_y_relajado");
       this.registerAugustusSound(new ResourceLocation("augustus", "sounds/buttonClick.ogg"), "buttonClick");
       this.registerAugustusSound(new ResourceLocation("augustus", "sounds/enable.ogg"), "enable");
       this.registerAugustusSound(new ResourceLocation("augustus", "sounds/halloweenToggleSound.ogg"), "halloweenToggleSound");
@@ -170,6 +173,10 @@ public class SoundHandler implements ITickable, IResourceManagerReloadListener {
       this.registerAugustusSound(new ResourceLocation("augustus", "sounds/knockknock.ogg"), "knockknock");
       this.registerAugustusSound(new ResourceLocation("augustus", "sounds/levelup.ogg"), "levelup");
       this.registerAugustusSound(new ResourceLocation("augustus", "sounds/epsound.ogg"), "epsound");
+      this.registerAugustusSound(new ResourceLocation("augustus", "sounds/ui/open.ogg"), "ui/open");
+      this.registerAugustusSound(new ResourceLocation("augustus", "sounds/ui/close.ogg"), "ui/close");
+      this.registerAugustusSound(new ResourceLocation("augustus", "sounds/ui/hover.ogg"), "ui/hover");
+      this.registerAugustusSound(new ResourceLocation("augustus", "sounds/ui/click.ogg"), "ui/click");
    }
 
    public void setSoundLevel(SoundCategory soundCategory, float f) {

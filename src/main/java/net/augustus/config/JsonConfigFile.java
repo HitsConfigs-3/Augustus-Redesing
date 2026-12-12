@@ -16,9 +16,13 @@ import java.util.stream.Collectors;
 
 public abstract class JsonConfigFile implements NamedConfigComponent {
    public static final String BASE_CONFIG_DIR;
+   /** Minimum spacing between automatic recovery backups so a save burst never floods the disk. */
+   private static final long BACKUP_MIN_GAP_MS = 60000L;
    private boolean loaded;
    public final JsonFileStorageHandler storageHandler;
    private JsonElement cachedJson = null;
+   /** Serialized content of the last successful write, used to skip no-op saves. */
+   private String lastWrittenJson;
 
    public String getBackupDirectory() {
       return new StringBuilder().append(BASE_CONFIG_DIR).append(File.separator).append(this.getSubDirectory())
@@ -38,22 +42,38 @@ public abstract class JsonConfigFile implements NamedConfigComponent {
    public abstract String getSubDirectory();
 
    private static void deleteBackupFile(File file, Long val) {
-      ClientFileUtil.moveToTrashOrDelete(new File(file, val + ".json"));
+      File target = new File(file, val + ".json");
+      // Auto-generated recovery copies are pruned hard so the OS recycle bin is never used for them.
+      if (target.exists() && !target.delete()) {
+         ClientFileUtil.moveToTrashOrDelete(target);
+      }
    }
 
    private void writeBackup(JsonElement elem) {
-      if (this.isBackupEnabled()) {
-         File file = new File(this.getBackupDirectory());
-         File[] files = file.listFiles(file2 -> file2.getName().endsWith(".json"));
-         String str = String.valueOf(System.currentTimeMillis());
-         if (files != null) {
-            ArrayList list2 = Lists.newArrayList(files);
-            this.pruneOldBackups(this.parseBackupTimestamps(list2), file);
-         }
-
-         File file3 = new File(this.getBackupDirectory(), str + ".json");
-         this.storageHandler.write(file3, elem, this.getPrettyGson());
+      if (!this.isBackupEnabled()) {
+         return;
       }
+      File file = new File(this.getBackupDirectory());
+      File[] files = file.listFiles(file2 -> file2.getName().endsWith(".json"));
+      long now = System.currentTimeMillis();
+      long newest = 0L;
+      if (files != null) {
+         List stamps = this.parseBackupTimestamps(Lists.newArrayList(files));
+         for (Object o : stamps) {
+            long t = ((Long)o).longValue();
+            if (t > newest) {
+               newest = t;
+            }
+         }
+         this.pruneOldBackups(stamps, file);
+      }
+      // Rate-limit recovery snapshots: the main file is still written on every change, but a recovery
+      // backup is only taken once per minute so editing a slider does not create hundreds of files.
+      if (newest > 0L && now - newest < BACKUP_MIN_GAP_MS) {
+         return;
+      }
+      File file3 = new File(this.getBackupDirectory(), now + ".json");
+      this.storageHandler.write(file3, elem, this.getPrettyGson());
    }
 
    private List parseBackupTimestamps(List list) {
@@ -195,7 +215,14 @@ public abstract class JsonConfigFile implements NamedConfigComponent {
 
          JsonElement cachedJson2 = this.cachedJson;
          if (cachedJson2 != null) {
-            this.writeJsonFile(new File(this.getFilePath()), cachedJson2);
+            // Skip no-op saves: repeated identical writes churned the file and burned backup slots.
+            String json = this.getPrettyGson().toJson(cachedJson2);
+            File target = new File(this.getFilePath());
+            if (json.equals(this.lastWrittenJson) && target.exists()) {
+               return;
+            }
+            this.lastWrittenJson = json;
+            this.writeJsonFile(target, cachedJson2);
             this.writeBackup(cachedJson2);
          }
       }

@@ -100,6 +100,7 @@ public class ConfigShareImportScreen extends GuiScreen {
    @Override
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
       UiAnimation.beginFrame();
+      net.augustus.ui.icons.IconManager.beginFrame();
       KawaseBlurEngine.invalidateFrame();
 
       float x = this.dialogX();

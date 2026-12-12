@@ -327,6 +327,7 @@ public class ClickGuiScreen extends GuiScreen {
       // be called by WorldLoadWarmup right before its off-screen drawScreen(), so it lives at the top of this
       // method to keep the frame id and the delta advancing exactly once per frame.
       UiAnimation.beginFrame();
+      net.augustus.ui.icons.IconManager.beginFrame();
       // Frame-boundary watchdog for the offscreen scroll-fade region. While such a region is active the
       // compositor owns the framebuffer binding, so a region lost mid-frame (early return, exception outside a
       // finally, re-entrant call) sends every later draw call into an offscreen texture: the overlay then looks

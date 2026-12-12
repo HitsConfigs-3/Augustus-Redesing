@@ -36,6 +36,11 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.StringUtils;
 
 public class ClientSettings extends Module implements TickListener, PacketListener {
+   /** Labels for {@link #welcomeSoundStyle}; the label doubles as the persisted config value. */
+   public static final String WELCOME_STYLE_CLASSIC = "Classic";
+   public static final String WELCOME_STYLE_REDESING = "Redesing";
+   public static final String WELCOME_STYLE_JADEANDO = "Sexy Jadeando";
+   public static final String WELCOME_STYLE_RELAJADO = "Sexy Relajado";
    private final SettingGroup guiButtons;
    public final BooleanValue roundedButtons;
    public final DoubleValue roundFactor;
@@ -43,6 +48,8 @@ public class ClientSettings extends Module implements TickListener, PacketListen
    public final StringValue mode;
    public final BooleanValue moduleToggleSound;
    public final BooleanValue welcomeSound;
+   /** Which welcome cue plays on first open; resources live next to {@code welcome_to_augustus.ogg}. */
+   public final StringValue welcomeSoundStyle;
    private final SettingGroup commandStuff;
    public final StringValue commandPrefixes;
    private final SettingGroup configSettings;
@@ -77,6 +84,15 @@ public class ClientSettings extends Module implements TickListener, PacketListen
       this.mode = (StringValue)new StringValue(this, "Mode", "Sigma", new String[]{"Vanilla", "Sigma", "Piano"}, this.sounds).markVisualOnly();
       this.moduleToggleSound = (BooleanValue)new BooleanValue(this, "ModuleToggleSound", true, this.sounds).markVisualOnly();
       this.welcomeSound = (BooleanValue)new BooleanValue(this, "WelcomeSound", true, this.sounds).markVisualOnly();
+      this.welcomeSoundStyle = (StringValue)new StringValue(
+            this,
+            "WelcomeSoundStyle",
+            WELCOME_STYLE_CLASSIC,
+            new String[]{WELCOME_STYLE_CLASSIC, WELCOME_STYLE_REDESING, WELCOME_STYLE_JADEANDO, WELCOME_STYLE_RELAJADO},
+            this.sounds
+         )
+         .markVisualOnly();
+      this.welcomeSoundStyle.setDescription("Welcome sound played when the Augustus Redesing menu opens.");
       this.commandStuff = (SettingGroup)new SettingGroup(this, "CommandStuff", true).markVisualOnly();
       this.commandPrefixes = (StringValue)new StringValue(
             this, "CommandPrefixes", ".", new String[]{".", "-", "_", ":", ",", "+", "!", "#", "?", "\\", ">", "<"}, this.commandStuff
@@ -207,6 +223,21 @@ public class ClientSettings extends Module implements TickListener, PacketListen
          net.augustus.ui.modern.render.LucideIcon.SHIELD.draw(pillX + 7.0F, pillY + 14.5F, 8.5F, prxDot, false);
          font.drawStringWithShadow(proxyLabel, (double)(pillX + 19.0F), (double)(pillY + 14.0F), proxy != null ? 0xFFE2E8F0 : 0xCCB8C2D4);
       }
+   }
+
+   /** Resolves the welcome cue picked in Client Settings to its bundled resource. */
+   public ResourceLocation getWelcomeSoundLocation() {
+      String style = this.welcomeSoundStyle != null ? this.welcomeSoundStyle.getSelectedValue() : null;
+      if (WELCOME_STYLE_REDESING.equals(style)) {
+         return ClientSounds.WELCOME_AUGUSTUS_REDESING;
+      }
+      if (WELCOME_STYLE_JADEANDO.equals(style)) {
+         return ClientSounds.WELCOME_SEXY_JADEANDO;
+      }
+      if (WELCOME_STYLE_RELAJADO.equals(style)) {
+         return ClientSounds.WELCOME_SEXY_RELAJADO;
+      }
+      return ClientSounds.AUGUSTUS_TEXTURE3;
    }
 
    public static void playButtonClickSound() {

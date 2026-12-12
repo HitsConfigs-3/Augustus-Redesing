@@ -28,6 +28,7 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 /**
  * Centralised icon library: Tabler SVG in, tinted GL textures out.
@@ -53,6 +54,10 @@ import org.lwjgl.opengl.GL11;
  * {@code #FFFFFF} in the raw SVG text <i>before</i> parsing, and one white mask per
  * (icon, size) then serves every colour the UI needs. This was verified, not assumed - see
  * {@code tools/verify/SvgSalamanderCompatTest.java}.
+ *
+ * <p>Icons that carry their own duotone (the bespoke {@code aug-*} set) instead paint with explicit
+ * hex colours plus {@code fill-opacity}; {@link #boxDownAlpha} preserves that RGB and alpha, so their
+ * lighter and deeper tiers survive the downsample while a near-white tint leaves them untouched.
  *
  * <h2>Why the stroke is thickened in memory</h2>
  * Tabler's 24 unit grid and 2.0 unit stroke are a 1/12 ratio, which is a hairline once the UI draws
@@ -92,7 +97,7 @@ public final class IconManager implements MC {
     * this (a freshly opened screen resolving every icon at once) gets the rest on subsequent frames,
     * which keeps the first frame from stalling for tens of milliseconds.
     */
-   private static final int MAX_UPLOADS_PER_FRAME = 3;
+   private static final int MAX_UPLOADS_PER_FRAME = 8;
 
    /**
     * Floor for the mask edge, in texels. No call site can reach it: the smallest thing the UI draws is
@@ -266,8 +271,7 @@ public final class IconManager implements MC {
          argb = (0xFF << 24) | (argb & 0x00FFFFFF);
       }
 
-      // Rasterise at device resolution so the glyph is crisp at every GUI scale instead of being an
-      // upscaled logical-resolution bitmap.
+      // Rasterise at the 4.5x supersample, then reduce to the device footprint on the CPU (Area/Box).
       float largest = Math.max(width, height);
       int px = Math.round(largest * deviceScale() * SUPERSAMPLE);
       if (px < MIN_PX) {
@@ -276,10 +280,16 @@ public final class IconManager implements MC {
          px = MAX_PX;
       }
 
-      Entry entry = entryFor(tablerId, px);
+      Entry entry = entryFor(tablerId, px, Math.max(1, Math.round(largest * deviceScale())));
       if (entry == null) {
          return;
       }
+
+      // Pixel snapping: land the origin on the device-pixel grid so every screen pixel samples the mask at
+      // the same sub-texel phase. Only the origin moves; the size is untouched.
+      float sf = deviceScale();
+      x = Math.round(x * sf) / sf;
+      y = Math.round(y * sf) / sf;
 
       float w = width;
       float h = height;
@@ -353,8 +363,8 @@ public final class IconManager implements MC {
    // Texture resolution
    // -------------------------------------------------------------------------------------------
 
-   private static Entry entryFor(String tablerId, int pixelSize) {
-      String key = tablerId + "@" + pixelSize;
+   private static Entry entryFor(String tablerId, int pixelSize, int devicePx) {
+      String key = tablerId + "@" + pixelSize + "@d" + devicePx;
       Entry cached = CACHE.get(key);
       if (cached != null) {
          // Self-healing across a resource reload: Minecraft clears its texture map, so if our object
@@ -389,8 +399,12 @@ public final class IconManager implements MC {
          if (image == null) {
             return null;
          }
+         // Area/Box reduction to the device footprint: averages every texel in the target pixel's footprint
+         // instead of point-sampling the 4.5x mask through GL_LINEAR. Never upscales past the available mask
+         // (which can be capped at MAX_PX on very high GUI scales).
+         image = boxDownAlpha(image, Math.max(1, Math.min(devicePx, pixelSize)));
 
-         ResourceLocation location = new ResourceLocation("augustus", DYNAMIC_ROOT + tablerId + "_" + pixelSize);
+         ResourceLocation location = new ResourceLocation("augustus", DYNAMIC_ROOT + tablerId + "_" + pixelSize + "_d");
          DynamicTexture texture = new DynamicTexture(image);
          // DynamicTexture.loadTexture() is a no-op, so this cannot fail for it; the GL texture was
          // already allocated and uploaded by the constructor above.
@@ -398,7 +412,7 @@ public final class IconManager implements MC {
             mc.getTextureManager().loadTexture(location, texture);
          }
          useSmoothSampling(texture.getGlTextureId());
-         Entry entry = new Entry(texture.getGlTextureId(), pixelSize, location, texture);
+         Entry entry = new Entry(texture.getGlTextureId(), image.getWidth(), location, texture);
          CACHE.put(key, entry);
          INSERTION_ORDER.add(key);
          uploadsThisFrame++;
@@ -430,10 +444,81 @@ public final class IconManager implements MC {
     */
    private static void useSmoothSampling(int textureId) {
       GlStateManager.bindTexture(textureId);
-      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
       GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_CLAMP);
-      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_CLAMP);
+      // No mipmaps: at a fixed ~4.5x (or 1:1 once downsampled) the icon is never minified far enough to
+      // need them, and the trilinear chain only blurs the stroke and merges its counters.
+      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+   }
+
+   /**
+    * Area/Box reduction of the rasterised artwork to {@code dst} square. Each destination pixel averages
+    * the source coverage that falls inside its footprint, with partial edge pixels weighted by their
+    * overlap. No ringing, no sharpening: it is the exact box integral, which is what removes the
+    * sparse-sampling aliasing of GL_LINEAR minification.
+    *
+    * <p>Colour is carried through rather than flattened to white. Legacy icons stroke and fill with
+    * {@code #FFFFFF}, so for them this is identical to the old white-only mask (the tint still supplies
+    * the colour by modulation). The reason it is preserved at all is the duotone artwork: a shape painted
+    * with {@code fill="#8B5CF6" fill-opacity="0.4"} has to keep both its hue <em>and</em> its reduced
+    * alpha, which a white mask would throw away (every pixel would collapse to the tint). The RGB is
+    * averaged weighted by alpha, so transparent padding around a coloured stroke cannot drag its edge
+    * toward black.
+    */
+   private static BufferedImage boxDownAlpha(BufferedImage src, int dst) {
+      int sn = src.getWidth();
+      BufferedImage out = new BufferedImage(dst, dst, BufferedImage.TYPE_INT_ARGB);
+      double factor = (double) sn / (double) dst;
+      for (int y = 0; y < dst; y++) {
+         double y0 = y * factor;
+         double y1 = (y + 1) * factor;
+         for (int x = 0; x < dst; x++) {
+            double x0 = x * factor;
+            double x1 = (x + 1) * factor;
+            double sumA = 0.0D;
+            double sumR = 0.0D;
+            double sumG = 0.0D;
+            double sumB = 0.0D;
+            double wsum = 0.0D;
+            for (int sy = (int) Math.floor(y0); sy < (int) Math.ceil(y1); sy++) {
+               double wy = Math.min(y1, sy + 1) - Math.max(y0, sy);
+               if (wy <= 0.0D) {
+                  continue;
+               }
+               int cy = Math.max(0, Math.min(sn - 1, sy));
+               for (int sx = (int) Math.floor(x0); sx < (int) Math.ceil(x1); sx++) {
+                  double wx = Math.min(x1, sx + 1) - Math.max(x0, sx);
+                  if (wx <= 0.0D) {
+                     continue;
+                  }
+                  int cx = Math.max(0, Math.min(sn - 1, sx));
+                  int argb = src.getRGB(cx, cy);
+                  int a = (argb >>> 24) & 0xFF;
+                  double weight = wx * wy;
+                  sumA += a * weight;
+                  sumR += ((argb >>> 16) & 0xFF) * a * weight;
+                  sumG += ((argb >>> 8) & 0xFF) * a * weight;
+                  sumB += (argb & 0xFF) * a * weight;
+                  wsum += weight;
+               }
+            }
+            int a = wsum > 0.0D ? (int) Math.round(sumA / wsum) : 0;
+            if (a <= 0 || sumA <= 0.0D) {
+               out.setRGB(x, y, 0);
+            } else {
+               int r = clampByte((int) Math.round(sumR / sumA));
+               int g = clampByte((int) Math.round(sumG / sumA));
+               int b = clampByte((int) Math.round(sumB / sumA));
+               out.setRGB(x, y, (a << 24) | (r << 16) | (g << 8) | b);
+            }
+         }
+      }
+      return out;
+   }
+
+   private static int clampByte(int v) {
+      return v < 0 ? 0 : (v > 255 ? 255 : v);
    }
 
    private static String svgTextFor(String tablerId) {

@@ -459,7 +459,7 @@ public class GameSettings {
       this.language = "en_US";
       this.forceUnicodeFont = false;
       this.mc = mc2;
-      this.optionsFile = new File(file, "optionsEL.txt");
+      this.optionsFile = new File(file, "options.txt");
       if (mc2.isJava64bit() && Runtime.getRuntime().maxMemory() >= 1000000000L) {
          GameSettings.Options.RENDER_DISTANCE.setValueMax(32.0F);
          long l = 1000000L;
@@ -475,7 +475,7 @@ public class GameSettings {
       }
 
       this.renderDistanceChunks = mc2.isJava64bit() ? 12 : 8;
-      this.optionsFileOF = new File(file, "optionsofEL.txt");
+      this.optionsFileOF = new File(file, "optionsof.txt");
       this.limitFramerate = (int)GameSettings.Options.FRAMERATE_LIMIT.getValueMax();
       this.ofKeyBindZoom = new KeyBinding("of.key.zoom", 46, "key.categories.misc");
       this.keyBindings = (KeyBinding[])ArrayUtils.add(this.keyBindings, this.ofKeyBindZoom);

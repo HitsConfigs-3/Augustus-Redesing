@@ -93,7 +93,8 @@ public class Fucker extends RotationModule implements ClickListener, PacketDelay
       this.surrounding = (BooleanValue)new BooleanValue(this, "Surrounding", false).withVisibility(() -> this.isSurroundingSettingVisible());
       this.instant = (BooleanValue)new BooleanValue(this, "Instant", true).withVisibility(() -> this.isInstantSettingVisible());
       this.friendMyBlock = new BooleanValue(this, "FriendMyBlock", true);
-      this.customID = new DoubleValue(this, "CustomID", 26.0, 0.0, 400.0, 0).visibleWhen(() -> false);
+      this.customID = new DoubleValue(this, "CustomID", 26.0, 0.0, 400.0, 0)
+         .visibleWhen(() -> this.block.getSelectedValue().equals("Custom"));
       this.silentSlotSwitching = new BooleanValue(this, "SilentSlotSwitching", true);
       this.bedBlink = new BooleanValue(this, "BedBlink", false);
       DoubleValue bedBlinkTimeSetting = new DoubleValue(this, "BedBlinkTime", 10000.0, 0.0, 20000.0, 0);

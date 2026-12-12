@@ -150,8 +150,18 @@ public final class UiTheme {
    }
 
    public static int accentColor() {
-      if (ClientManagers.moduleManager != null && ClientManagers.moduleManager.clickGui != null) {
-         return ensureOpaqueOrMinAlpha(ClientManagers.moduleManager.clickGui.hoverTextColor.getColorInt((byte)0), 235);
+      if (ClientManagers.moduleManager != null) {
+         net.augustus.modules.render.CustomClientColor cc = ClientManagers.moduleManager.customClientColor;
+         ClickGui clickGui = ClientManagers.moduleManager.clickGui;
+         if (cc != null
+            && cc.color2 != null
+            && (cc.color2.isRainbowEnabled() || cc.color2.isFadeEnabled() || cc.color2.isAstolfoEnabled())
+            && (clickGui == null || clickGui.hoverTextColor == null || clickGui.hoverTextColor.isClientColorEnabled())) {
+            return ensureOpaqueOrMinAlpha(cc.color2.getColorInt((byte)0), 235);
+         }
+         if (clickGui != null) {
+            return ensureOpaqueOrMinAlpha(clickGui.hoverTextColor.getColorInt((byte)0), 235);
+         }
       }
       return DEFAULT_ACCENT;
    }
@@ -319,16 +329,22 @@ public final class UiTheme {
     * Client Colour as a hue/saturation tint.
     */
    public static int glassBaseRgb(float darkness) {
+      return applyClientGlassTint(glassNeutralRgb(darkness));
+   }
+
+   /**
+    * The same glass reference as {@link #glassBaseRgb(float)} <em>without</em> the Client Colour tint, for
+    * surfaces that must stay neutral (e.g. the bar settings sheet card, which must not read as violet).
+    */
+   public static int glassNeutralRgb(float darkness) {
       float d = UiAnimation.clamp01(darkness);
-      int neutral;
       if (d <= 0.42F) {
-         neutral = lerpArgb(0xFFE7ECF8, 0xFF161929, d / 0.42F);
+         return lerpArgb(0xFFE7ECF8, 0xFF161929, d / 0.42F);
       } else if (d <= 0.78F) {
-         neutral = lerpArgb(0xFF161929, 0xFF0E101A, (d - 0.42F) / 0.36F);
+         return lerpArgb(0xFF161929, 0xFF0E101A, (d - 0.42F) / 0.36F);
       } else {
-         neutral = lerpArgb(0xFF0E101A, 0xFF07080E, (d - 0.78F) / 0.22F);
+         return lerpArgb(0xFF0E101A, 0xFF07080E, (d - 0.78F) / 0.22F);
       }
-      return applyClientGlassTint(neutral);
    }
 
    /**
@@ -343,6 +359,12 @@ public final class UiTheme {
 
    public static int clientGlassTintRgb() {
       if (ClientManagers.moduleManager != null) {
+         net.augustus.modules.render.CustomClientColor cc = ClientManagers.moduleManager.customClientColor;
+         if (cc != null
+            && cc.color2 != null
+            && (cc.color2.isRainbowEnabled() || cc.color2.isFadeEnabled() || cc.color2.isAstolfoEnabled())) {
+            return cc.color2.getColorInt((byte)0) & 0x00FFFFFF;
+         }
          ClickGui clickGui = ClientManagers.moduleManager.clickGui;
          if (clickGui != null) {
             if (clickGui.backgroundColor != null) {
@@ -355,9 +377,8 @@ public final class UiTheme {
                return clickGui.hoverTextColor.getColorInt((byte)0) & 0x00FFFFFF;
             }
          }
-         if (ClientManagers.moduleManager.customClientColor != null
-            && ClientManagers.moduleManager.customClientColor.color2 != null) {
-            return ClientManagers.moduleManager.customClientColor.color2.getColorInt((byte)0) & 0x00FFFFFF;
+         if (cc != null && cc.color2 != null) {
+            return cc.color2.getColorInt((byte)0) & 0x00FFFFFF;
          }
       }
       return -1;

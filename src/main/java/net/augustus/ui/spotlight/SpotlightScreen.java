@@ -1318,6 +1318,7 @@ public class SpotlightScreen extends GuiScreen {
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
       // The one clock per frame this screen needs; it is not an AugustusGuiScreen, so nothing else advances it.
       UiAnimation.beginFrame();
+      net.augustus.ui.icons.IconManager.beginFrame();
       // The palette blurs the frame behind it, so the cached capture must never be a leftover from an earlier
       // draw in the same frame id. Same one-line contract as ConfigShareImportScreen, the modal glass screen
       // that already works in this client; GlassBackdrop.beginGlassFrame would also invalidate, one call

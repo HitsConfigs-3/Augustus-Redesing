@@ -54,6 +54,19 @@ public class ToggleUtil {
    }
 
    private static void handleBindInput(int n, boolean flag, boolean flag2) {
+      // RSHIFT is the launcher key: it opens the compact QuickMenu overlay (which doubles as the HUD
+      // editor) while in game instead of toggling the ClickGui module. RSHIFT again toggles it closed,
+      // and the overlay's CLICKGUI pill opens the traditional ClickGUI.
+      if (n == Keyboard.KEY_RSHIFT && flag && !flag2
+         && Minecraft.getMinecraft().currentScreen == null
+         && Minecraft.getMinecraft().thePlayer != null) {
+         // Queue it: open the overlay after the keyboard loop, so the very same RSHIFT event is not
+         // re-delivered to the freshly opened screen (which would immediately open the ClickGUI).
+         Queue queue = PENDING_TOGGLES;
+         queue.add((Runnable)() -> net.augustus.ui.quickmenu.QuickMenuScreen.open());
+         return;
+      }
+
       double holdThresholdMs = getHoldThresholdMs();
       long currentTimeMs = System.currentTimeMillis();
 

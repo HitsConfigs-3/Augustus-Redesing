@@ -628,7 +628,7 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
     * frame per screen.</p>
     */
    private void ensureFrameClock() {
-      if (!(this instanceof GuiIngameMenu) && !(this instanceof GuiMainMenu) && !(this instanceof AugustusGuiScreen)) {
+      if (!(this instanceof GuiIngameMenu) && !(this instanceof GuiShareToLan) && !(this instanceof GuiMainMenu) && !(this instanceof AugustusGuiScreen)) {
          UiAnimation.beginFrame();
       }
    }
@@ -722,7 +722,7 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
             this.simulateMouseRelease(1);
          }
 
-         while (Mouse.next()) {
+         while (Mouse.isCreated() && Mouse.next()) {
             int eventButton2 = Mouse.getEventButton();
             boolean eventButtonState = Mouse.getEventButtonState();
             if (eventButton2 != 0 && eventButton2 != 1) {
@@ -762,7 +762,7 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
       }
 
       if (Keyboard.isCreated()) {
-         while (Keyboard.next()) {
+         while (Keyboard.isCreated() && Keyboard.next()) {
             this.handleKeyboardInput();
          }
       }

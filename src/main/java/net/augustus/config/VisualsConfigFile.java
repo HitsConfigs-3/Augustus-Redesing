@@ -80,6 +80,45 @@ public class VisualsConfigFile extends AbstractFeatureConfigFile {
    }
 
    /**
+    * While the RSHIFT bar settings sheet is open it edits the bar settings as a live preview, so their
+    * change listeners must NOT write to disk until the user presses Aplicar. The bar settings keep using
+    * this entry point as their listener; the rest of the appearance settings keep saving immediately.
+    */
+   private static volatile boolean deferBarSaves;
+
+   public static void setDeferBarSaves(boolean value) {
+      deferBarSaves = value;
+   }
+
+   public static boolean isDeferBarSaves() {
+      return deferBarSaves;
+   }
+
+   /** Change-listener wrapper for the bar settings: debounced so a slider drag writes at most a few times. */
+   private static volatile long barSaveAtMs;
+
+   public static void saveNowFromBar() {
+      if (deferBarSaves) {
+         return;
+      }
+      // The bar sheet applies live and the sliders fire this listener every frame; write the small visuals
+      // file at most ~4x/second instead of on every dragged pixel. flushBarSaves() guarantees the final
+      // value lands when the sheet closes.
+      long now = System.currentTimeMillis();
+      if (now - barSaveAtMs < 250L) {
+         return;
+      }
+      barSaveAtMs = now;
+      saveNow();
+   }
+
+   /** Forces the pending bar-sheet edits to disk (called when the sheet/screen closes). */
+   public static void flushBarSaves() {
+      barSaveAtMs = 0L;
+      saveNow();
+   }
+
+   /**
     * Returns true if {@code prop} belongs to an APPEARANCE module ({@link ClickGui},
     * {@link Blur}, or {@link CustomClientColor}) that must remain isolated from general module configs.
     */

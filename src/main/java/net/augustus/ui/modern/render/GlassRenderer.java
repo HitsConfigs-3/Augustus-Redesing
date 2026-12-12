@@ -268,6 +268,38 @@ public final class GlassRenderer {
       drawRoundedBox(x, y, width, height, radius, radius, radius, radius, fillArgb, 0, 0.0F);
    }
 
+   /**
+    * A sheared quad (parallelogram) used by the slanted settings tabs. {@code skew} shifts the top
+    * edge right relative to the bottom edge. Plain POSITION_COLOR, so it needs no shader.
+    */
+   public static void drawSkewedQuad(float x, float y, float width, float height, float skew, int argb) {
+      int alpha = argb >>> 24 & 255;
+      if (width <= 0.0F || height <= 0.0F || alpha <= 0) {
+         return;
+      }
+      float a = (float)alpha / 255.0F;
+      float r = (float)(argb >> 16 & 255) / 255.0F;
+      float g = (float)(argb >> 8 & 255) / 255.0F;
+      float b = (float)(argb & 255) / 255.0F;
+
+      GlStateManager.enableBlend();
+      GlStateManager.disableTexture2D();
+      GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+      GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+
+      Tessellator tessellator = Tessellator.getInstance();
+      WorldRenderer wr = tessellator.getWorldRenderer();
+      wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+      wr.pos((double)x, (double)(y + height), 0.0).color(r, g, b, a).endVertex();
+      wr.pos((double)(x + width), (double)(y + height), 0.0).color(r, g, b, a).endVertex();
+      wr.pos((double)(x + width + skew), (double)y, 0.0).color(r, g, b, a).endVertex();
+      wr.pos((double)(x + skew), (double)y, 0.0).color(r, g, b, a).endVertex();
+      tessellator.draw();
+
+      GlStateManager.enableTexture2D();
+      GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+   }
+
    public static void drawRoundedRect(
       float x,
       float y,

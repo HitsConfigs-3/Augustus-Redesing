@@ -405,11 +405,32 @@ public class HUD extends Module implements RenderListener {
       RenderUtil.resetGlColorState();
    }
 
-   private boolean isImageLogoMode() {
+   private boolean isImageLogoModeInternal() {
       return this.mode.getSelectedValue().equals("Augustus")
          || this.mode.getSelectedValue().equals("Amogus")
          || this.mode.getSelectedValue().equals("Logo")
          || this.mode.getSelectedValue().equals("Fanart");
+   }
+
+   /** Exposed so the HUD editor can size the selection box from the real mode. */
+   public boolean isImageLogoMode() {
+      return this.isImageLogoModeInternal();
+   }
+
+   /** The pixel-scale setting the editor's resize handle drives for the current mode. */
+   public net.augustus.settings.DoubleValue getScaleSetting() {
+      return this.scale;
+   }
+
+   /** Resolves the client wordmark for a casing mode ("Default" / "UpperCase" / "LowerCase"). */
+   public String clientName(String casing) {
+      if ("UpperCase".equals(casing)) {
+         return this.upperCaseClientName;
+      }
+      if ("LowerCase".equals(casing)) {
+         return this.lowerCaseClientName;
+      }
+      return Augustus.getInstance().getName();
    }
 
    private void updateArrayListOffset(double d, double d2) {

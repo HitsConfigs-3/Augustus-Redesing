@@ -127,13 +127,37 @@ public class Augustus {
       ClientManagers.init();
       this.clickGui = new ClickGuiScreen();
       net.augustus.ui.StartupSplashRenderer.advance(0.90F);
-      this.settingDescriptionManager.initialize();
-      this.settingNameManager.initialize();
-      this.clientTabManager.initTabs();
-      this.configManager.loadAll();
+      // Config/description writes can fail on some setups (files locked by another
+      // instance, read-only profile, antivirus). A failed write must never abort the
+      // whole startup, or the client stays half-initialized on the splash and closes.
+      // Each step is isolated so the rest of startup still runs.
+      try {
+         this.settingDescriptionManager.initialize();
+      } catch (Throwable t) {
+         t.printStackTrace();
+      }
+      try {
+         this.settingNameManager.initialize();
+      } catch (Throwable t) {
+         t.printStackTrace();
+      }
+      try {
+         this.clientTabManager.initTabs();
+      } catch (Throwable t) {
+         t.printStackTrace();
+      }
+      try {
+         this.configManager.loadAll();
+      } catch (Throwable t) {
+         t.printStackTrace();
+      }
       // Every config source has now picked its shader, so this is the one that will actually be drawn:
       // compile exactly that one, off the first menu frame.
-      this.backgroundShaderManager.compileSelected();
+      try {
+         this.backgroundShaderManager.compileSelected();
+      } catch (Throwable t) {
+         t.printStackTrace();
+      }
       if (this.moduleManager.noDiscordRPC == null || !this.moduleManager.noDiscordRPC.isToggled()) {
          this.discordRpcManager.start();
       }

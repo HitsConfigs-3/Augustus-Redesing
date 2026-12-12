@@ -100,11 +100,12 @@ public class StringValue extends Setting {
    }
 
    public void setSelectedValue(String selectedValue) {
-      if (!selectedValue.equals(this.getSelectedValue())) {
+      String previous = this.getSelectedValue();
+      boolean changed = selectedValue != null ? !selectedValue.equals(previous) : previous != null;
+      this.s.setValue(selectedValue);
+      if (changed) {
          this.notifyValueChanged();
       }
-
-      this.s.setValue(selectedValue);
    }
 
    @Override

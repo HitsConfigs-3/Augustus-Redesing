@@ -74,6 +74,7 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
    public final SettingGroup clickGuiSection;
    public final SettingGroup paletteSection;
    public final SettingGroup sidebarSection;
+   public final SettingGroup barSection;
    public final BlurShadowSettings clickGui;
    public final BooleanValue blurWindows;
    public final BooleanValue blurPanels;
@@ -169,6 +170,16 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
     * rims rather than their thickness, because a palette of hair-thin but bright borders still reads as outlined.</p>
     */
    private final DoubleValue paletteOutline;
+   public final DoubleValue barBlurIntensity;
+   public final DoubleValue barGlassDarkness;
+   public final DoubleValue barGlassOpacity;
+   public final DoubleValue barCornerRadius;
+   public final DoubleValue barOutlineOpacity;
+   public final BooleanValue barTintedGlass;
+   public final BooleanValue barOutline;
+   /** Blurs the world behind the RSHIFT menu (HUDs stay above the blur). */
+   public final BooleanValue menuBackdropBlur;
+   public final DoubleValue menuBackdropBlurIntensity;
    public final SettingGroup visibilityGroup;
    public final StringValue descriptions;
    public final StringValue settingNames;
@@ -226,6 +237,7 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
       this.clickGuiSection = new SettingGroup(this, "Clickgui", true, this.visualsGroup);
       this.paletteSection = new SettingGroup(this, "Command Palette", true, this.visualsGroup);
       this.sidebarSection = new SettingGroup(this, "Sidebar", true, this.visualsGroup);
+      this.barSection = new SettingGroup(this, "RSHIFT Bar", true, this.visualsGroup);
       this.clickGui = new BlurShadowSettings(this, "ClickGui", this.clickGuiSection).withCustomShadowColor(Color.black);
       this.blurWindows = (BooleanValue)new BooleanValue(this, "BlurWindows", true, this.clickGuiSection)
          .withVisibility(this.clickGui::isBlurSettingEnabled)
@@ -353,6 +365,47 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
          .withDisplayName("Palette Outline")
          .withChangeListener(VisualsConfigFile::saveNow);
       this.paletteOutline.setDescription("Strength of every outline the palette draws: its silhouette, the search field, the pills, the chips, the buttons, the marker on the marked row and the rules between rows (0 removes them all).");
+
+      // The sheet previews the bar live, so these listeners save through saveNowFromBar, which is deferred
+      // while the sheet is open; Aplicar flushes them.
+      this.barBlurIntensity = (DoubleValue)new DoubleValue(this, "BarBlurIntensity", 12.0, 0.0, 30.0, 1, this.barSection)
+         .withDisplayName("Bar Blur Intensity")
+         .withChangeListener(VisualsConfigFile::saveNowFromBar);
+      this.barBlurIntensity.setDescription("Blur radius used only by the RSHIFT floating launcher bar and its settings button.");
+      this.barGlassDarkness = (DoubleValue)new DoubleValue(this, "BarGlassDarkness", 100.0, 0.0, 100.0, 0, this.barSection)
+         .withDisplayName("Bar Glass Darkness")
+         .withChangeListener(VisualsConfigFile::saveNowFromBar);
+      this.barGlassDarkness.setDescription("Glass darkness tint used only by the RSHIFT floating launcher bar.");
+      this.barGlassOpacity = (DoubleValue)new DoubleValue(this, "BarGlassOpacity", 50.0, 0.0, 100.0, 0, this.barSection)
+         .withDisplayName("Bar Glass Opacity")
+         .withChangeListener(VisualsConfigFile::saveNowFromBar);
+      this.barGlassOpacity.setDescription("Glass tint opacity used only by the RSHIFT floating launcher bar (lower is clearer glass).");
+      this.barCornerRadius = (DoubleValue)new DoubleValue(this, "BarCornerRadius", 100.0, 0.0, 100.0, 0, this.barSection)
+         .withDisplayName("Bar Corner Radius")
+         .withChangeListener(VisualsConfigFile::saveNowFromBar);
+      this.barCornerRadius.setDescription("Corner roundness percentage used only by the RSHIFT floating launcher bar (100 = full capsule pill).");
+      this.barOutlineOpacity = (DoubleValue)new DoubleValue(this, "BarOutlineOpacity", 50.0, 0.0, 100.0, 0, this.barSection)
+         .withDisplayName("Bar Outline Opacity")
+         .withChangeListener(VisualsConfigFile::saveNowFromBar);
+      this.barOutlineOpacity.setDescription("Outline and glass edge rim opacity used only by the RSHIFT floating launcher bar (0 removes the outline).");
+      this.barTintedGlass = (BooleanValue)new BooleanValue(this, "BarTintedGlass", false, this.barSection)
+         .withDisplayName("Bar Tinted Glass")
+         .withChangeListener(VisualsConfigFile::saveNowFromBar);
+      this.barTintedGlass.setDescription("Tints the RSHIFT launcher bar's glass with the client colour. Turn it off to leave the glass neutral.");
+      this.barOutline = (BooleanValue)new BooleanValue(this, "BarOutline", true, this.barSection)
+         .withDisplayName("Bar Outline")
+         .withChangeListener(VisualsConfigFile::saveNowFromBar);
+      this.barOutline.setDescription("Draws the RSHIFT launcher bar's outline in the theme colour. Its intensity is the Bar Outline Opacity slider.");
+
+      this.menuBackdropBlur = (BooleanValue)new BooleanValue(this, "MenuBackdropBlur", true, this.barSection)
+         .withDisplayName("Blur Background")
+         .withChangeListener(VisualsConfigFile::saveNowFromBar);
+      this.menuBackdropBlur.setDescription("Blurs the world behind the RSHIFT menu. HUDs and the menu itself stay crisp above the blur.");
+      DoubleValue bgBlurIntensity = (DoubleValue)new DoubleValue(this, "MenuBackdropBlurIntensity", 10.0, 0.0, 30.0, 1, this.barSection)
+         .withDisplayName("Background Blur Intensity")
+         .withChangeListener(VisualsConfigFile::saveNowFromBar);
+      this.menuBackdropBlurIntensity = bgBlurIntensity.visibleWhen(() -> this.menuBackdropBlur.getValue());
+      this.menuBackdropBlurIntensity.setDescription("Strength of the world blur behind the RSHIFT menu.");
 
       this.visibilityGroup = new SettingGroup(this, "Visibility", true);
       this.moduleDescriptions = (BooleanValue)new BooleanValue(this, "ModuleDescriptions", false, this.visibilityGroup)

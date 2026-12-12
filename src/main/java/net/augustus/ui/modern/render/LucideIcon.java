@@ -26,6 +26,7 @@ public enum LucideIcon implements MC {
    LAYOUT_GRID("layout-grid"),
    LIST("list"),
    COMPACT_LIST("menu-2"),
+   LAYOUT_COLUMNS("layout-dashboard"),
    ZAP("bolt"),
    FOLDER("folder"),
    KEYBOARD("keyboard"),
@@ -38,6 +39,10 @@ public enum LucideIcon implements MC {
    ARROW_RIGHT("arrow-right"),
    CHEVRON_DOWN("chevron-down"),
    CHEVRON_RIGHT("chevron-right"),
+   CHEVRON_LEFT("chevron-left"),
+   CHEVRON_UP("chevron-up"),
+   ARROW_UP("arrow-up"),
+   ARROW_DOWN("arrow-down"),
    CHECK("check"),
    PLUS("plus"),
    MINUS("minus"),
@@ -86,7 +91,9 @@ public enum LucideIcon implements MC {
    LINK("link"),
    SHOPPING_CART("shopping-cart"),
    DEVICE_DESKTOP("device-desktop"),
-   FILE_TEXT("file-text");
+   FILE_TEXT("file-text"),
+   BELL("bell"),
+   ARROWS_SORT("arrows-sort");
 
    private static final Map<Categorys, LucideIcon> CATEGORY_MAP = new EnumMap<Categorys, LucideIcon>(Categorys.class);
 

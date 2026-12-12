@@ -38,6 +38,27 @@ public class GuiIngameHook extends GuiIngame implements MC {
    public void renderGameOverlay(float f) {
       ScaledResolution sr = new ScaledResolution(MC.mc);
       MC.mc.entityRenderer.setupOverlayRendering(sr);
+      // Optional world blur behind the RSHIFT menu.
+      //
+      // It MUST run here, before beginHudCapture(): that call sets BlurShadowManager.hudCompositionActive,
+      // which makes mc.getFramebuffer() return the (cleared, black) HUD-composition buffer. Sampling then
+      // would blur black and composite that over the world. Applied before the split, the capture reads the
+      // real world buffer, and the HUD (drawn afterwards into its own buffer, then composited on top) and
+      // the menu both stay crisp above the blurred world.
+      if (MC.mc.currentScreen instanceof net.augustus.ui.quickmenu.QuickMenuScreen
+            && ClientManagers.moduleManager != null
+            && ClientManagers.moduleManager.clickGui != null
+            && ClientManagers.moduleManager.clickGui.menuBackdropBlur != null
+            && ClientManagers.moduleManager.clickGui.menuBackdropBlur.getValue()) {
+         float blurStrength = (float) ClientManagers.moduleManager.clickGui.menuBackdropBlurIntensity.getValue();
+         if (blurStrength > 0.05F && net.augustus.utils.render.KawaseBlurEngine.isAvailable()) {
+            // Defensive: make sure we are sampling the world buffer, not a leftover HUD-composition buffer.
+            BlurShadowManager.endHudComposition();
+            net.augustus.utils.render.KawaseBlurEngine.invalidateFrame();
+            net.augustus.utils.render.KawaseBlurEngine.drawBlur(0.0F, 0.0F,
+               (float) sr.getScaledWidth(), (float) sr.getScaledHeight(), blurStrength);
+         }
+      }
       GlStateManager.enableBlend();
       if (Config.isVignetteEnabled()) {
          this.renderVignette(MC.mc.thePlayer.getBrightness(f), sr);

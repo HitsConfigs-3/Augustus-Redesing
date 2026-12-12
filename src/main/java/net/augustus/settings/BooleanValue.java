@@ -159,13 +159,13 @@ public class BooleanValue extends Setting {
    }
 
    public void setValue(boolean value) {
-      if (this.getValue() != value) {
-         this.notifyValueChanged();
-      }
-
+      boolean changed = this.getValue() != value;
       BooleanProperty booleanProperty = this.b;
       Boolean bool = value;
       booleanProperty.setValue(bool);
+      if (changed) {
+         this.notifyValueChanged();
+      }
    }
 
    @Override

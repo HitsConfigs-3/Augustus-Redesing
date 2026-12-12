@@ -27,7 +27,7 @@ public class AbstractMainMenuScreen extends AugustusGuiScreen {
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
       if (Augustus.getInstance().firstStart) {
          if (ClientManagers.moduleManager.clientSettings.welcomeSound.getValue()) {
-            ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE3);
+            ClientSounds.playSound(ClientManagers.moduleManager.clientSettings.getWelcomeSoundLocation());
          }
 
          Augustus.getInstance().getTimeHelper().reset();

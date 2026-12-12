@@ -130,6 +130,17 @@ public abstract class EntityPlayer extends EntityLivingBase {
 
    @Override
    public String getDisplayNameString() {
+      // The CustomName module rewrites the local player's nametag; every other player keeps the vanilla
+      // scoreboard name so this stays a purely cosmetic, client-side change.
+      if (this == net.minecraft.client.Minecraft.getMinecraft().thePlayer
+            && ClientManagers.moduleManager != null
+            && ClientManagers.moduleManager.customName != null
+            && ClientManagers.moduleManager.customName.isToggled()) {
+         String styled = ClientManagers.moduleManager.customName.getStyledName();
+         if (styled != null && !styled.isEmpty()) {
+            return styled + EnumChatFormatting.RESET;
+         }
+      }
       return ScorePlayerTeam.formatPlayerName(this.getTeam(), this.getName()) + EnumChatFormatting.RESET;
    }
 

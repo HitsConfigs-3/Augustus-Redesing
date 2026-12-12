@@ -135,6 +135,12 @@ public abstract class ClientMenuTab extends AugustusGuiScreen {
          Math.max(width, height) * 0.42F,
          UiTheme.scaleAlpha(UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.45F), a)
       );
+
+      // Inner top highlight: one crisp line so the pane reads as lit from above.
+      GlassRenderer.drawSeparator(
+         x + r * 0.55F, y + 1.15F, x + width - r * 0.55F, y + 1.15F, 1.0F,
+         UiTheme.scaleAlpha(0xFFFFFFFF, 0.085F * a * (0.75F + 0.25F * h))
+      );
    }
 
    public final void menuCard(float x, float y, float width, float height, float hover, float alpha) {
@@ -191,6 +197,13 @@ public abstract class ClientMenuTab extends AugustusGuiScreen {
          Math.max(width, height) * PILL_LIGHT_RADIUS,
          UiTheme.scaleAlpha(UiTheme.lerpArgb(accent, 0xFFFFFFFF, PILL_LIGHT_LIFT), a)
       );
+
+      if (r > 1.0F) {
+         GlassRenderer.drawSeparator(
+            x + r * 0.55F, y + 1.0F, x + width - r * 0.55F, y + 1.0F, 1.0F,
+            UiTheme.scaleAlpha(0xFFFFFFFF, 0.07F * a)
+         );
+      }
    }
 
    protected void menuFrost(float x, float y, float width, float height, float radius, float alpha) {
@@ -432,6 +445,12 @@ public abstract class ClientMenuTab extends AugustusGuiScreen {
       if (face == null || text == null) {
          return;
       }
+      // Small accent tick before the label - one shared detail that marks every section header.
+      float tickH = Math.max(5.0F, face.getFontHeight() - 1.0F);
+      GlassRenderer.drawRoundedRect(
+         x - 6.0F, y + (face.getFontHeight() - tickH) * 0.5F, 2.0F, tickH, 1.0F,
+         UiTheme.scaleAlpha(UiTheme.accentColor(), 0.85F * alpha)
+      );
       face.drawStringSpaced(text, x, y, 0.65F, UiTheme.scaleAlpha(TEXT_SUB, 0.85F * alpha));
    }
 

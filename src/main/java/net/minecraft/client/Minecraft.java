@@ -2262,32 +2262,57 @@ b = 0;
    }
 
    public void toggleFullscreen() {
-
       try {
+         if (!this.fullscreen && Display.isCreated()) {
+            int curW = Display.getWidth();
+            int curH = Display.getHeight();
+            if (curW > 0 && curH > 0) {
+               this.tempDisplayWidth = curW;
+               this.tempDisplayHeight = curH;
+            }
+         }
+
          this.fullscreen = !this.fullscreen;
          this.gameSettings.fullScreen = this.fullscreen;
-         if (this.fullscreen) {
-            this.updateDisplayMode();
-            this.displayWidth = Display.getDisplayMode().getWidth();
-            this.displayHeight = Display.getDisplayMode().getHeight();
-            if (this.displayWidth <= 0) {
-               this.displayWidth = 1;
-            }
-
-            if (this.displayHeight <= 0) {
-               this.displayHeight = 1;
+         if (Util.getOSType() == Util.EnumOS.WINDOWS) {
+            if (this.fullscreen) {
+               DisplayMode desktopMode = Display.getDesktopDisplayMode();
+               applyWindowsBorderlessState(true, desktopMode);
+               this.displayWidth = Math.max(1, desktopMode.getWidth());
+               this.displayHeight = Math.max(1, desktopMode.getHeight());
+            } else {
+               int winW = Math.max(1, this.tempDisplayWidth);
+               int winH = Math.max(1, this.tempDisplayHeight);
+               applyWindowsBorderlessState(false, new DisplayMode(winW, winH));
+               this.displayWidth = winW;
+               this.displayHeight = winH;
             }
          } else {
-            Display.setDisplayMode(new DisplayMode(this.tempDisplayWidth, this.tempDisplayHeight));
-            this.displayWidth = this.tempDisplayWidth;
-            this.displayHeight = this.tempDisplayHeight;
-            if (this.displayWidth <= 0) {
-               this.displayWidth = 1;
+            if (this.fullscreen) {
+               this.updateDisplayMode();
+               this.displayWidth = Display.getDisplayMode().getWidth();
+               this.displayHeight = Display.getDisplayMode().getHeight();
+               if (this.displayWidth <= 0) {
+                  this.displayWidth = 1;
+               }
+
+               if (this.displayHeight <= 0) {
+                  this.displayHeight = 1;
+               }
+            } else {
+               Display.setDisplayMode(new DisplayMode(this.tempDisplayWidth, this.tempDisplayHeight));
+               this.displayWidth = this.tempDisplayWidth;
+               this.displayHeight = this.tempDisplayHeight;
+               if (this.displayWidth <= 0) {
+                  this.displayWidth = 1;
+               }
+
+               if (this.displayHeight <= 0) {
+                  this.displayHeight = 1;
+               }
             }
 
-            if (this.displayHeight <= 0) {
-               this.displayHeight = 1;
-            }
+            Display.setFullscreen(this.fullscreen);
          }
 
          WindowResizeListener.postWindowResize(this.displayWidth, this.displayHeight);
@@ -2297,11 +2322,35 @@ b = 0;
             this.updateFramebufferSize();
          }
 
-         Display.setFullscreen(this.fullscreen);
          Display.setVSyncEnabled(this.gameSettings.enableVsync);
          this.updateDisplay();
       } catch (Exception e) {
          LOGGER.error("Couldn't toggle fullscreen", e);
+      }
+   }
+
+   private static void applyWindowsBorderlessState(boolean enableFullscreen, DisplayMode targetMode) throws LWJGLException {
+      DisplayMode desktop = Display.getDesktopDisplayMode();
+      DisplayMode mode = targetMode != null ? targetMode : desktop;
+      System.setProperty("org.lwjgl.opengl.Window.undecorated", enableFullscreen ? "true" : "false");
+      Display.setFullscreen(false);
+      if (enableFullscreen) {
+         Display.setResizable(false);
+         Display.setLocation(0, 0);
+         if (Display.isCreated() && Display.getDisplayMode().equals(mode)) {
+            Display.setDisplayMode(new DisplayMode(mode.getWidth(), Math.max(1, mode.getHeight() - 1)));
+         }
+         Display.setDisplayMode(mode);
+         Display.setLocation(0, 0);
+      } else {
+         int wx = desktop != null ? Math.max(0, (desktop.getWidth() - mode.getWidth()) / 2) : 0;
+         int wy = desktop != null ? Math.max(0, (desktop.getHeight() - mode.getHeight()) / 2) : 0;
+         Display.setLocation(wx, wy);
+         if (Display.isCreated() && Display.getDisplayMode().equals(mode)) {
+            Display.setDisplayMode(new DisplayMode(mode.getWidth(), Math.max(1, mode.getHeight() - 1)));
+         }
+         Display.setDisplayMode(mode);
+         Display.setResizable(true);
       }
    }
 
@@ -3202,7 +3251,7 @@ b4 = 60;
    }
 
    private void createDisplay() throws LWJGLException {
-      Display.setResizable(true);
+      Display.setResizable(!(this.fullscreen && Util.getOSType() == Util.EnumOS.WINDOWS));
       
       Display.setTitle(Augustus.getInstance().getWindowTitle());
 
@@ -3491,17 +3540,25 @@ userInfo = gameConfiguration.userInfo;
    }
 
    private void setInitialDisplayMode() throws LWJGLException {
-      boolean fullscreen2 = this.fullscreen;
-if (this.fullscreen) {
-fullscreen2 = true;
+      if (this.fullscreen) {
+         if (Util.getOSType() == Util.EnumOS.WINDOWS) {
+            DisplayMode desktopMode = Display.getDesktopDisplayMode();
+            applyWindowsBorderlessState(true, desktopMode);
+            this.displayWidth = Math.max(1, desktopMode.getWidth());
+            this.displayHeight = Math.max(1, desktopMode.getHeight());
+            return;
+         }
 
-         Display.setFullscreen(fullscreen2);
+         Display.setFullscreen(true);
          DisplayMode displayMode = Display.getDisplayMode();
          this.displayWidth = Math.max(1, displayMode.getWidth());
          this.displayHeight = Math.max(1, displayMode.getHeight());
          return;
-}
+      }
 
+      if (Util.getOSType() == Util.EnumOS.WINDOWS) {
+         System.setProperty("org.lwjgl.opengl.Window.undecorated", "false");
+      }
       Display.setDisplayMode(new DisplayMode(this.displayWidth, this.displayHeight));
    }
 

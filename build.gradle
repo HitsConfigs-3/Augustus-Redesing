@@ -326,6 +326,13 @@ tasks.register('runClient', JavaExec) {
          '--assetIndex', '1.8',
          '--userProperties', '{}'
 
+    // -Paugustus.geom=<file> makes QuickMenuScreen dump the launcher's resolved rectangles to that file. The
+    // tuning loop needs the bar's real geometry rather than numbers recovered from a screenshot, where the
+    // capsule's bloom is indistinguishable from its edge; this is the only way to hand it to the caller.
+    if (project.hasProperty('augustus.geom')) {
+        jvmArgs "-Daugustus.geom=${project.property('augustus.geom')}"
+    }
+
     if (project.hasProperty('username')) {
         args '--username', project.property('username').toString()
     }
@@ -370,6 +377,19 @@ tasks.named('jar') {
 // Writes the resolved compile classpath to a file so contributors can run fast standalone javac
 // checks (OpenAugustus/tools/check.ps1) against the already-built classes instead of invoking
 // Gradle. Several people can then compile-check at once without contending for the build directory.
+tasks.register('dumpRuntimeClasspath') {
+    group = 'verification'
+    description = 'Writes the runtime classpath to build/runtime-classpath.txt so the client can be launched without Gradle.'
+    def outFile = layout.buildDirectory.file('runtime-classpath.txt')
+    outputs.file(outFile)
+    doLast {
+        def target = outFile.get().asFile
+        target.parentFile.mkdirs()
+        target.text = sourceSets.main.runtimeClasspath.asPath
+        logger.lifecycle("Wrote runtime classpath (${sourceSets.main.runtimeClasspath.files.size()} entries) to ${target}")
+    }
+}
+
 tasks.register('dumpCompileClasspath') {
     group = 'verification'
     description = 'Writes the main compile classpath to build/compile-classpath.txt for standalone javac checks.'

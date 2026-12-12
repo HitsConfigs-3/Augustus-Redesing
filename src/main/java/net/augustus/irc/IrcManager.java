@@ -55,6 +55,8 @@ public final class IrcManager implements MC {
    private long lastTickClockMs = 0L;
    private long lastSaveClockMs = 0L;
    private int lastKnownLevel = 1;
+   /** Identity of the world we are in, so entering a new one resets the chat to Global. */
+   private String lastWorldKey = null;
 
    private IrcManager() {
    }
@@ -120,6 +122,20 @@ public final class IrcManager implements MC {
 
       this.accumulateUsageTime();
       this.refreshLocalUserSnapshot();
+
+      // Every time we enter a world, the chat defaults back to Global (never sticky IRC mode).
+      String worldKey = null;
+      if (mc != null && mc.theWorld != null) {
+         String server = mc.getCurrentServerData() != null && mc.getCurrentServerData().serverIP != null
+            ? mc.getCurrentServerData().serverIP : "singleplayer";
+         worldKey = server + "#" + mc.theWorld.provider.getDimensionId();
+      }
+      if (!java.util.Objects.equals(worldKey, this.lastWorldKey)) {
+         this.lastWorldKey = worldKey;
+         if (worldKey != null) {
+            this.config.setExclusiveChatMode(false);
+         }
+      }
 
       long now = System.currentTimeMillis();
       if (now - this.lastSaveClockMs >= 60_000L) {

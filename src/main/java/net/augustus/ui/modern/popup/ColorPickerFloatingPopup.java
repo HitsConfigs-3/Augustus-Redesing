@@ -41,6 +41,8 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
 
    private final PopupHost host;
    private final ColorSetting setting;
+   /** Extra uniform scale applied to the whole popup so hosts with a tighter layout can shrink it. */
+   private final float uiScale;
    private final ModernToggleSwitch rainbowSwitch = new ModernToggleSwitch();
    private final ModernToggleSwitch fadeSwitch = new ModernToggleSwitch();
    private final ModernToggleSwitch astolfoSwitch = new ModernToggleSwitch();
@@ -86,8 +88,13 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
    private float tabPrimX, tabPrimY, tabPrimW, tabFadeX, tabFadeY, tabFadeW, tabH;
 
    public ColorPickerFloatingPopup(PopupHost host, ColorSetting setting) {
+      this(host, setting, 1.0F);
+   }
+
+   public ColorPickerFloatingPopup(PopupHost host, ColorSetting setting, float uiScale) {
       this.host = host;
       this.setting = setting;
+      this.uiScale = uiScale <= 0.05F ? 1.0F : Math.min(1.4F, uiScale);
    }
 
    public void updateAnchor(float anchorX, float anchorY, int containerW, int containerH) {
@@ -100,11 +107,13 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
       this.width = 278.0F;
       this.height = 294.0F + (hasFade ? 28.0F : 0.0F) + (hasModes ? 54.0F : 0.0F) + (showsRgbSliders(this.setting) ? 75.0F : 0.0F);
 
-      this.x = Math.max(16.0F, Math.min(anchorX, containerW - this.width - 14.0F));
-      if (anchorY + this.height + 6.0F <= containerH - 12.0F) {
+      float sw = this.width * this.uiScale;
+      float sh = this.height * this.uiScale;
+      this.x = Math.max(16.0F, Math.min(anchorX, containerW - sw - 14.0F));
+      if (anchorY + sh + 6.0F <= containerH - 12.0F) {
          this.y = anchorY + 6.0F;
       } else {
-         this.y = Math.max(14.0F, Math.min(containerH - this.height - 14.0F, anchorY - this.height - 24.0F));
+         this.y = Math.max(14.0F, Math.min(containerH - sh - 14.0F, anchorY - sh - 24.0F));
       }
    }
 
@@ -112,9 +121,18 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
    public void draw(int mouseX, int mouseY) {
       this.openAnim = UiAnimation.smooth(this.openAnim, 1.0F, 22.0F);
       float eased = UiAnimation.easeOutCubic(this.openAnim);
+      // Controls are drawn inside the uiScale matrix, so hit-testing uses local (unscaled) mouse coords.
+      int lmx = Math.round(this.localX(mouseX));
+      int lmy = Math.round(this.localY(mouseY));
       float scale = 0.94F + 0.06F * eased;
       float pivotX = this.x + this.width * 0.5F;
       float pivotY = this.y;
+      GL11.glPushMatrix();
+      if (this.uiScale != 1.0F) {
+         GL11.glTranslatef(this.x, this.y, 0.0F);
+         GL11.glScalef(this.uiScale, this.uiScale, 1.0F);
+         GL11.glTranslatef(-this.x, -this.y, 0.0F);
+      }
       GL11.glPushMatrix();
       GL11.glTranslatef(pivotX, pivotY, 0.0F);
       GL11.glScalef(scale, scale, 1.0F);
@@ -145,8 +163,8 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
       String hex = String.format("#%02X%02X%02X", activeColor.getRed(), activeColor.getGreen(), activeColor.getBlue());
       fontSemi.drawVerticallyCenteredString(hex, (double)(this.x + pad + 30.0F), (double)curY, 24.0, UiTheme.TEXT_PRIMARY);
 
-      this.copyButton.render(this.x + this.width - pad - 52.0F, curY, 24.0F, 24.0F, null, LucideIcon.COPY, ModernButton.Variant.GLASS, mouseX, mouseY);
-      this.pasteButton.render(this.x + this.width - pad - 24.0F, curY, 24.0F, 24.0F, null, LucideIcon.CLIPBOARD, ModernButton.Variant.GLASS, mouseX, mouseY);
+      this.copyButton.render(this.x + this.width - pad - 52.0F, curY, 24.0F, 24.0F, null, LucideIcon.COPY, ModernButton.Variant.GLASS, lmx, lmy);
+      this.pasteButton.render(this.x + this.width - pad - 24.0F, curY, 24.0F, 24.0F, null, LucideIcon.CLIPBOARD, ModernButton.Variant.GLASS, lmx, lmy);
       curY += 30.0F;
 
       // Primary / Fade color target selector tabs when Fade is enabled
@@ -164,7 +182,7 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
          this.tabFadeY = trayY + trayPad;
          float btnH = this.tabH - trayPad * 2.0F;
 
-         GlassRenderer.drawRecessedWell(trayX, trayY, innerW, this.tabH, 7.0F, 0.0F, 0.0F, (float)mouseX, (float)mouseY, accent, eased, UiTheme.LEVEL_WELL);
+         GlassRenderer.drawRecessedWell(trayX, trayY, innerW, this.tabH, 7.0F, 0.0F, 0.0F, (float)lmx, (float)lmy, accent, eased, UiTheme.LEVEL_WELL);
          float slideT = UiAnimation.smoothState("cp_tab_slide_" + System.identityHashCode(this), this.editingFadeTarget ? 1.0F : 0.0F, 18.0F);
          float pillX = UiAnimation.lerp(this.tabPrimX, this.tabFadeX, slideT);
          // The sliding Primary / Fade End pill is a raised control inside the tray well, so it takes the
@@ -174,8 +192,8 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
          GlassRenderer.drawSoftShadow(pillX, this.tabPrimY, this.tabPrimW, btnH, 5.0F, 5.0F, 1.0F, UiTheme.withAlpha(accent, Math.round(52.0F * eased)));
          GlassRenderer.drawRoundedGradientBox(pillX, this.tabPrimY, this.tabPrimW, btnH, 5.0F, pillTop, pillBot, UiTheme.scaleAlpha(0xD8EAE5FF, eased), 1.0F, 0.16F * eased);
 
-         boolean primHover = RenderUtil.isHovered(this.tabPrimX, this.tabPrimY, this.tabPrimW, btnH, mouseX, mouseY);
-         boolean fadeHover = RenderUtil.isHovered(this.tabFadeX, this.tabFadeY, this.tabFadeW, btnH, mouseX, mouseY);
+         boolean primHover = RenderUtil.isHovered(this.tabPrimX, this.tabPrimY, this.tabPrimW, btnH, lmx, lmy);
+         boolean fadeHover = RenderUtil.isHovered(this.tabFadeX, this.tabFadeY, this.tabFadeW, btnH, lmx, lmy);
          int primCol = UiTheme.scaleAlpha(!this.editingFadeTarget || primHover ? UiTheme.TEXT_PRIMARY : UiTheme.secondaryTextColor(), eased);
          int fadeCol = UiTheme.scaleAlpha(this.editingFadeTarget || fadeHover ? UiTheme.TEXT_PRIMARY : UiTheme.secondaryTextColor(), eased);
          fontSemi.drawCenteredStringInBox("Primary", (double)this.tabPrimX, (double)this.tabPrimY, (double)this.tabPrimW, (double)btnH, primCol);
@@ -227,44 +245,45 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
       // live colour each time, so the three tracks can be dragged in any order without fighting each other.
       if (showsRgbSliders(this.setting)) {
          Color live = rgbTargetColor();
-         drawCompactSliderRow(fontMed, "R", this.x + pad, curY, innerW, mouseX, mouseY, this.redSlider, (double)live.getRed(), 0.0, 255.0, this.draggingRed, this.sliderClickX, this.sliderClickY, v -> this.applyRgbChannel(0, v));
+         drawCompactSliderRow(fontMed, "R", this.x + pad, curY, innerW, lmx, lmy, this.redSlider, (double)live.getRed(), 0.0, 255.0, this.draggingRed, this.sliderClickX, this.sliderClickY, v -> this.applyRgbChannel(0, v));
          curY += 25.0F;
-         drawCompactSliderRow(fontMed, "G", this.x + pad, curY, innerW, mouseX, mouseY, this.greenSlider, (double)live.getGreen(), 0.0, 255.0, this.draggingGreen, this.sliderClickX, this.sliderClickY, v -> this.applyRgbChannel(1, v));
+         drawCompactSliderRow(fontMed, "G", this.x + pad, curY, innerW, lmx, lmy, this.greenSlider, (double)live.getGreen(), 0.0, 255.0, this.draggingGreen, this.sliderClickX, this.sliderClickY, v -> this.applyRgbChannel(1, v));
          curY += 25.0F;
-         drawCompactSliderRow(fontMed, "B", this.x + pad, curY, innerW, mouseX, mouseY, this.blueSlider, (double)live.getBlue(), 0.0, 255.0, this.draggingBlue, this.sliderClickX, this.sliderClickY, v -> this.applyRgbChannel(2, v));
+         drawCompactSliderRow(fontMed, "B", this.x + pad, curY, innerW, lmx, lmy, this.blueSlider, (double)live.getBlue(), 0.0, 255.0, this.draggingBlue, this.sliderClickX, this.sliderClickY, v -> this.applyRgbChannel(2, v));
          curY += 25.0F;
       }
 
       // Mode Toggles grid (2x2)
       boolean hideClientToggle = this.setting.getParentModule() instanceof CustomClientColor;
       float halfW = (innerW - 10.0F) * 0.5F;
-      this.rainbowSwitch.drawLabeledRow(this.x + pad, curY, halfW, "Rainbow", this.setting.isRainbowEnabled(), mouseX, mouseY);
-      this.fadeSwitch.drawLabeledRow(this.x + pad + halfW + 10.0F, curY, halfW, "Fade", this.setting.isFadeEnabled(), mouseX, mouseY);
+      this.rainbowSwitch.drawLabeledRow(this.x + pad, curY, halfW, "Rainbow", this.setting.isRainbowEnabled(), lmx, lmy);
+      this.fadeSwitch.drawLabeledRow(this.x + pad + halfW + 10.0F, curY, halfW, "Fade", this.setting.isFadeEnabled(), lmx, lmy);
       curY += 26.0F;
 
-      this.astolfoSwitch.drawLabeledRow(this.x + pad, curY, halfW, "Astolfo", this.setting.isAstolfoEnabled(), mouseX, mouseY);
+      this.astolfoSwitch.drawLabeledRow(this.x + pad, curY, halfW, "Astolfo", this.setting.isAstolfoEnabled(), lmx, lmy);
       if (!hideClientToggle) {
-         this.clientColorSwitch.drawLabeledRow(this.x + pad + halfW + 10.0F, curY, halfW, "Client", this.setting.isClientColorEnabled(), mouseX, mouseY);
+         this.clientColorSwitch.drawLabeledRow(this.x + pad + halfW + 10.0F, curY, halfW, "Client", this.setting.isClientColorEnabled(), lmx, lmy);
       }
       curY += 28.0F;
 
       // Mode-specific sliders
       if (this.setting.isRainbowEnabled()) {
-         drawCompactSliderRow(fontMed, "Speed", this.x + pad, curY, innerW, mouseX, mouseY, this.speedSlider, this.setting.getRainbowSpeed(), 1.0, 200.0, this.draggingSpeed, this.sliderClickX, this.sliderClickY, v -> this.setting.setRainbowSpeed(v));
+         drawCompactSliderRow(fontMed, "Speed", this.x + pad, curY, innerW, lmx, lmy, this.speedSlider, this.setting.getRainbowSpeed(), 1.0, 200.0, this.draggingSpeed, this.sliderClickX, this.sliderClickY, v -> this.setting.setRainbowSpeed(v));
          curY += 25.0F;
-         drawCompactSliderRow(fontMed, "Distance", this.x + pad, curY, innerW, mouseX, mouseY, this.distSlider, this.setting.getRainbowDistance(), 0.0, 200.0, this.draggingDist, this.sliderClickX, this.sliderClickY, v -> this.setting.setRainbowDistance(v));
+         drawCompactSliderRow(fontMed, "Distance", this.x + pad, curY, innerW, lmx, lmy, this.distSlider, this.setting.getRainbowDistance(), 0.0, 200.0, this.draggingDist, this.sliderClickX, this.sliderClickY, v -> this.setting.setRainbowDistance(v));
       } else if (this.setting.isFadeEnabled()) {
-         drawCompactSliderRow(fontMed, "Speed", this.x + pad, curY, innerW, mouseX, mouseY, this.speedSlider, this.setting.getFadeSpeed(), 1.0, 200.0, this.draggingSpeed, this.sliderClickX, this.sliderClickY, v -> this.setting.setFadeSpeed(v));
+         drawCompactSliderRow(fontMed, "Speed", this.x + pad, curY, innerW, lmx, lmy, this.speedSlider, this.setting.getFadeSpeed(), 1.0, 200.0, this.draggingSpeed, this.sliderClickX, this.sliderClickY, v -> this.setting.setFadeSpeed(v));
          curY += 25.0F;
-         drawCompactSliderRow(fontMed, "Distance", this.x + pad, curY, innerW, mouseX, mouseY, this.distSlider, this.setting.getFadeDistance(), 0.0, 200.0, this.draggingDist, this.sliderClickX, this.sliderClickY, v -> this.setting.setFadeDistance(v));
+         drawCompactSliderRow(fontMed, "Distance", this.x + pad, curY, innerW, lmx, lmy, this.distSlider, this.setting.getFadeDistance(), 0.0, 200.0, this.draggingDist, this.sliderClickX, this.sliderClickY, v -> this.setting.setFadeDistance(v));
       } else if (this.setting.isAstolfoEnabled()) {
-         drawCompactSliderRow(fontMed, "Speed", this.x + pad, curY, innerW, mouseX, mouseY, this.speedSlider, this.setting.getAstolfoSpeed(), 1.0, 200.0, this.draggingSpeed, this.sliderClickX, this.sliderClickY, v -> this.setting.setAstolfoSpeed(v));
+         drawCompactSliderRow(fontMed, "Speed", this.x + pad, curY, innerW, lmx, lmy, this.speedSlider, this.setting.getAstolfoSpeed(), 1.0, 200.0, this.draggingSpeed, this.sliderClickX, this.sliderClickY, v -> this.setting.setAstolfoSpeed(v));
          curY += 25.0F;
-         drawCompactSliderRow(fontMed, "Distance", this.x + pad, curY, innerW, mouseX, mouseY, this.distSlider, this.setting.getAstolfoDistance(), 0.0, 200.0, this.draggingDist, this.sliderClickX, this.sliderClickY, v -> this.setting.setAstolfoDistance(v));
+         drawCompactSliderRow(fontMed, "Distance", this.x + pad, curY, innerW, lmx, lmy, this.distSlider, this.setting.getAstolfoDistance(), 0.0, 200.0, this.draggingDist, this.sliderClickX, this.sliderClickY, v -> this.setting.setAstolfoDistance(v));
       } else if (this.setting.isClientColorEnabled() && !hideClientToggle) {
-         drawCompactSliderRow(fontMed, "Alpha", this.x + pad, curY, innerW, mouseX, mouseY, this.clientAlphaSlider, (double)this.setting.getClientColorAlphaValue(), 1.0, 255.0, this.draggingClientAlpha, this.sliderClickX, this.sliderClickY, v -> this.setting.setClientColorAlpha((int)Math.round(v)));
+         drawCompactSliderRow(fontMed, "Alpha", this.x + pad, curY, innerW, lmx, lmy, this.clientAlphaSlider, (double)this.setting.getClientColorAlphaValue(), 1.0, 255.0, this.draggingClientAlpha, this.sliderClickX, this.sliderClickY, v -> this.setting.setClientColorAlpha((int)Math.round(v)));
       }
 
+      GL11.glPopMatrix();
       GL11.glPopMatrix();
    }
 
@@ -322,7 +341,17 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
 
    @Override
    public boolean contains(int mouseX, int mouseY) {
-      return RenderUtil.isHovered(this.x, this.y, this.width, this.height, mouseX, mouseY);
+      return RenderUtil.isHovered(this.x, this.y, this.width * this.uiScale, this.height * this.uiScale, mouseX, mouseY);
+   }
+
+   /** Maps a screen X into the popup's own (unscaled) coordinate space. */
+   private float localX(int mouseX) {
+      return this.x + ((float)mouseX - this.x) / this.uiScale;
+   }
+
+   /** Maps a screen Y into the popup's own (unscaled) coordinate space. */
+   private float localY(int mouseY) {
+      return this.y + ((float)mouseY - this.y) / this.uiScale;
    }
 
    @Override
@@ -330,8 +359,10 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
       if (mouseButton != 0) {
          return false;
       }
+      int lx = Math.round(this.localX(mouseX));
+      int ly = Math.round(this.localY(mouseY));
 
-      if (this.copyButton.isHovered(mouseX, mouseY)) {
+      if (this.copyButton.isHovered(lx, ly)) {
          Color c = this.editingFadeTarget ? this.setting.getFadeColor() : this.setting.getPrimaryColor();
          String hex = String.format("#%02X%02X%02X%02X", c.getRed(), c.getGreen(), c.getBlue(), c.getAlpha());
          try {
@@ -341,7 +372,7 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
          return true;
       }
 
-      if (this.pasteButton.isHovered(mouseX, mouseY)) {
+      if (this.pasteButton.isHovered(lx, ly)) {
          try {
             Object raw = Toolkit.getDefaultToolkit().getSystemClipboard().getData(DataFlavor.stringFlavor);
             if (raw instanceof String) {
@@ -367,69 +398,78 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
 
       boolean showFadeTabs = this.setting.isFadeEnabled() && !this.setting.isRainbowEnabled() && !this.setting.isClientColorEnabled();
       if (showFadeTabs) {
-         if (RenderUtil.isHovered(this.tabPrimX, this.tabPrimY, this.tabPrimW, this.tabH, mouseX, mouseY)) {
+         if (RenderUtil.isHovered(this.tabPrimX, this.tabPrimY, this.tabPrimW, this.tabH, lx, ly)) {
             this.editingFadeTarget = false;
             return true;
          }
-         if (RenderUtil.isHovered(this.tabFadeX, this.tabFadeY, this.tabFadeW, this.tabH, mouseX, mouseY)) {
+         if (RenderUtil.isHovered(this.tabFadeX, this.tabFadeY, this.tabFadeW, this.tabH, lx, ly)) {
             this.editingFadeTarget = true;
             return true;
          }
       }
 
-      if (RenderUtil.isHovered(this.svX, this.svY, this.svW, this.svH, mouseX, mouseY)) {
+      if (RenderUtil.isHovered(this.svX, this.svY, this.svW, this.svH, lx, ly)) {
          this.drag = DragTarget.SV;
-         this.applyDrag(mouseX, mouseY);
+         this.applyDrag((float)lx, (float)ly);
          return true;
       }
-      if (RenderUtil.isHovered(this.hueX - 3.0F, this.hueY - 3.0F, this.hueW + 6.0F, this.hueH + 6.0F, mouseX, mouseY)) {
+      if (RenderUtil.isHovered(this.hueX - 3.0F, this.hueY - 3.0F, this.hueW + 6.0F, this.hueH + 6.0F, lx, ly)) {
          this.drag = DragTarget.HUE;
-         this.applyDrag(mouseX, mouseY);
+         this.applyDrag((float)lx, (float)ly);
          return true;
       }
-      if (RenderUtil.isHovered(this.alphaX - 3.0F, this.alphaY - 3.0F, this.alphaW + 6.0F, this.alphaH + 6.0F, mouseX, mouseY)) {
+      if (RenderUtil.isHovered(this.alphaX - 3.0F, this.alphaY - 3.0F, this.alphaW + 6.0F, this.alphaH + 6.0F, lx, ly)) {
          this.drag = DragTarget.ALPHA;
-         this.applyDrag(mouseX, mouseY);
+         this.applyDrag((float)lx, (float)ly);
          return true;
       }
 
-      if (this.rainbowSwitch.isHovered(mouseX, mouseY)) {
+      if (this.rainbowSwitch.isHovered(lx, ly)) {
          boolean next = !this.setting.isRainbowEnabled();
          this.setting.setRainbowEnabled(next);
          if (next) {
             this.setting.setFadeEnabled(false);
             this.setting.setAstolfoEnabled(false);
             this.setting.setClientColorEnabled(false);
+            if (this.setting.getRainbowSpeed() < 1.0) {
+               this.setting.setRainbowSpeed(40.0);
+            }
          }
          this.setting.notifyValueChanged();
          this.setting.notifyUserChanged();
          return true;
       }
-      if (this.fadeSwitch.isHovered(mouseX, mouseY)) {
+      if (this.fadeSwitch.isHovered(lx, ly)) {
          boolean next = !this.setting.isFadeEnabled();
          this.setting.setFadeEnabled(next);
          if (next) {
             this.setting.setRainbowEnabled(false);
             this.setting.setAstolfoEnabled(false);
             this.setting.setClientColorEnabled(false);
+            if (this.setting.getFadeSpeed() < 1.0) {
+               this.setting.setFadeSpeed(40.0);
+            }
          }
          this.setting.notifyValueChanged();
          this.setting.notifyUserChanged();
          return true;
       }
-      if (this.astolfoSwitch.isHovered(mouseX, mouseY)) {
+      if (this.astolfoSwitch.isHovered(lx, ly)) {
          boolean next = !this.setting.isAstolfoEnabled();
          this.setting.setAstolfoEnabled(next);
          if (next) {
             this.setting.setRainbowEnabled(false);
             this.setting.setFadeEnabled(false);
             this.setting.setClientColorEnabled(false);
+            if (this.setting.getAstolfoSpeed() < 1.0) {
+               this.setting.setAstolfoSpeed(40.0);
+            }
          }
          this.setting.notifyValueChanged();
          this.setting.notifyUserChanged();
          return true;
       }
-      if (!(this.setting.getParentModule() instanceof CustomClientColor) && this.clientColorSwitch.isHovered(mouseX, mouseY)) {
+      if (!(this.setting.getParentModule() instanceof CustomClientColor) && this.clientColorSwitch.isHovered(lx, ly)) {
          boolean next = !this.setting.isClientColorEnabled();
          this.setting.setClientColorEnabled(next);
          if (next) {
@@ -442,25 +482,25 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
          return true;
       }
 
-      this.sliderClickX = mouseX;
-      this.sliderClickY = mouseY;
-      if (this.speedSlider.isTrackHovered(mouseX, mouseY)) {
+      this.sliderClickX = lx;
+      this.sliderClickY = ly;
+      if (this.speedSlider.isTrackHovered(lx, ly)) {
          this.draggingSpeed = true;
       }
-      if (this.distSlider.isTrackHovered(mouseX, mouseY)) {
+      if (this.distSlider.isTrackHovered(lx, ly)) {
          this.draggingDist = true;
       }
-      if (this.clientAlphaSlider.isTrackHovered(mouseX, mouseY)) {
+      if (this.clientAlphaSlider.isTrackHovered(lx, ly)) {
          this.draggingClientAlpha = true;
       }
       if (showsRgbSliders(this.setting)) {
-         if (this.redSlider.isTrackHovered(mouseX, mouseY)) {
+         if (this.redSlider.isTrackHovered(lx, ly)) {
             this.draggingRed = true;
          }
-         if (this.greenSlider.isTrackHovered(mouseX, mouseY)) {
+         if (this.greenSlider.isTrackHovered(lx, ly)) {
             this.draggingGreen = true;
          }
-         if (this.blueSlider.isTrackHovered(mouseX, mouseY)) {
+         if (this.blueSlider.isTrackHovered(lx, ly)) {
             this.draggingBlue = true;
          }
       }
@@ -471,7 +511,7 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
    @Override
    public void mouseClickMove(int mouseX, int mouseY, int mouseButton, long timeSinceLastClick) {
       if (mouseButton == 0 && this.drag != DragTarget.NONE) {
-         this.applyDrag(mouseX, mouseY);
+         this.applyDrag(this.localX(mouseX), this.localY(mouseY));
       }
    }
 
@@ -520,7 +560,7 @@ public final class ColorPickerFloatingPopup implements FloatingPopup {
       this.setting.notifyUserChanged();
    }
 
-   private void applyDrag(int mouseX, int mouseY) {
+   private void applyDrag(float mouseX, float mouseY) {
       float[] hsb = this.getActiveHsb();
       int alphaVal = this.getActiveAlpha();
 

@@ -8,6 +8,8 @@ import net.augustus.font.TextWrapper;
 import net.augustus.ui.modern.render.GlassRenderer;
 import net.augustus.ui.modern.render.UiAnimation;
 import net.augustus.ui.modern.render.UiTheme;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.ScaledResolution;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
 
@@ -44,9 +46,25 @@ public final class ModernTooltip {
    }
 
    public static void draw(CustomFontUtil preferredFont, String text, int anchorX, int anchorY, int maxWrapWidth) {
+      draw(preferredFont, text, anchorX, anchorY, maxWrapWidth, 1.0F);
+   }
+
+   /** Same tooltip, optionally drawn smaller ({@code sizeScale} &lt; 1) than the ClickGUI's default. */
+   public static void draw(CustomFontUtil preferredFont, String text, int anchorX, int anchorY, int maxWrapWidth,
+         float sizeScale) {
+      draw(preferredFont, text, anchorX, anchorY, maxWrapWidth, sizeScale, false);
+   }
+
+   /**
+    * Full form: {@code sizeScale} shrinks the whole tooltip, and {@code neutral} paints a neutral dark glass
+    * instead of the Client Colour tint (used by the bar sheet when Tinted glass is off).
+    */
+   public static void draw(CustomFontUtil preferredFont, String text, int anchorX, int anchorY, int maxWrapWidth,
+         float sizeScale, boolean neutral) {
       if (text == null || text.isEmpty()) {
          return;
       }
+      float s = Math.max(0.4F, Math.min(1.3F, sizeScale));
 
       long now = System.currentTimeMillis();
       if (!text.equals(lastTooltipText) || now - lastDrawTimeMs > 120L) {
@@ -75,34 +93,71 @@ public final class ModernTooltip {
       float boxW = maxLineW + PAD_X * 2.0F;
       float boxH = lines.size() * lineH + Math.max(0, lines.size() - 1) * LINE_GAP + PAD_Y * 2.0F;
 
-      int screenW = Math.max(320, Display.getWidth());
-      int screenH = Math.max(240, Display.getHeight());
-      float x = anchorX + 14.0F;
-      float y = anchorY + 12.0F - (1.0F - eased) * 3.0F;
-
-      if (x + boxW > screenW - 8.0F) {
-         x = Math.max(8.0F, anchorX - boxW - 10.0F);
+      // GUI-space bounds (NOT Display pixels) - otherwise the flip never triggers and the tooltip runs off
+      // the right edge of the scaled GUI.
+      int screenW;
+      int screenH;
+      Minecraft mc = Minecraft.getMinecraft();
+      if (mc != null) {
+         ScaledResolution sr = new ScaledResolution(mc);
+         screenW = Math.max(320, sr.getScaledWidth());
+         screenH = Math.max(240, sr.getScaledHeight());
+      } else {
+         screenW = Math.max(320, Display.getWidth());
+         screenH = Math.max(240, Display.getHeight());
       }
-      if (y + boxH > screenH - 8.0F) {
-         y = Math.max(8.0F, screenH - boxH - 8.0F);
-      }
+      float drawScale = s * (0.95F + 0.05F * eased);
+      float viewW = boxW * drawScale;
+      float viewH = boxH * drawScale;
+      float gapX = 5.0F;
+      float gapY = 7.0F;
 
-      float scale = 0.95F + 0.05F * eased;
-      float pivotX = x + boxW * 0.5F;
-      float pivotY = y;
+      // Anchor the tooltip so its nearest edge sits `gap` from the cursor and it scales FROM that edge, so
+      // the drawn box stays right next to the pointer instead of drifting away as it shrinks.
+      boolean flip = anchorX + gapX + viewW > screenW - 8.0F;
+      float pivotX;
+      float boxX;
+      if (flip) {
+         pivotX = anchorX - gapX;        // the box's right edge, nearest the cursor
+         boxX = pivotX - boxW;
+         if (pivotX - viewW < 8.0F) {
+            pivotX = 8.0F + viewW;
+            boxX = pivotX - boxW;
+         }
+      } else {
+         pivotX = anchorX + gapX;        // the box's left edge, nearest the cursor
+         boxX = pivotX;
+      }
+      float pivotY = anchorY + gapY;
+      if (pivotY + viewH > screenH - 8.0F) {
+         pivotY = Math.max(8.0F, screenH - 8.0F - viewH);
+      }
+      float boxY = pivotY;
+
       GL11.glPushMatrix();
       GL11.glTranslatef(pivotX, pivotY, 0.0F);
-      GL11.glScalef(scale, scale, 1.0F);
+      GL11.glScalef(drawScale, drawScale, 1.0F);
       GL11.glTranslatef(-pivotX, -pivotY, 0.0F);
 
-      GlassRenderer.drawFloatingGlassPopup(x, y, boxW, boxH, UiTheme.POPUP_RADIUS, UiTheme.BORDER_THICKNESS, faded(UiTheme.GLASS_BORDER_STRONG), eased);
+      if (neutral) {
+         int base = UiTheme.glassNeutralRgb(Math.min(1.0F, UiTheme.glassDarkness() + 0.08F));
+         int fillTop = UiTheme.withAlpha(UiTheme.lerpArgb(base, 0xFFFFFFFF, 0.05F), Math.round(228.0F * eased));
+         int fillBot = UiTheme.withAlpha(UiTheme.lerpArgb(base, 0xFF05050B, 0.28F), Math.round(240.0F * eased));
+         GlassRenderer.drawSoftShadow(boxX, boxY, boxW, boxH, UiTheme.POPUP_RADIUS, 10.0F, 3.0F,
+            UiTheme.glassShadowArgb(0.45F * eased));
+         GlassRenderer.drawRoundedGradientBox(boxX, boxY, boxW, boxH, UiTheme.POPUP_RADIUS,
+            fillTop, fillBot, UiTheme.withAlpha(UiTheme.GLASS_BORDER_STRONG, Math.round(96.0F * eased)), 1.0F, 0.0F);
+      } else {
+         GlassRenderer.drawFloatingGlassPopup(boxX, boxY, boxW, boxH, UiTheme.POPUP_RADIUS, UiTheme.BORDER_THICKNESS,
+            faded(UiTheme.GLASS_BORDER_STRONG), eased);
+      }
 
       // `eased` is this tooltip's own entrance envelope; the overlay envelope is multiplied onto the
       // finished colour here, once, so the two factors never compound.
       int textArgb = faded(UiTheme.scaleAlpha(UiTheme.TEXT_PRIMARY, eased));
-      float textY = y + PAD_Y;
+      float textY = boxY + PAD_Y;
       for (String line : lines) {
-         font.drawString(line, (double)(x + PAD_X), (double)textY, textArgb);
+         font.drawString(line, (double)(boxX + PAD_X), (double)textY, textArgb);
          textY += lineH + LINE_GAP;
       }
 

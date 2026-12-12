@@ -35,6 +35,8 @@ public class TabbedMenuScreen extends AugustusGuiScreen {
 
    private static final float TOP_BAR_H = 30.0F;
    private static final float TITLE_ICON = 13.5F;
+   /** Reserved height above the rail items for the small "MENU" caption. */
+   private static final float SIDEBAR_CAPTION_H = 22.0F;
    private static final float MAX_PAGE_WIDTH = 1080.0F;
    private static final MaskedTexture BRAND_MARK = MaskedTexture.of("/assets/augustus/textures/menu/logo_mark.png");
 
@@ -261,7 +263,7 @@ public class TabbedMenuScreen extends AugustusGuiScreen {
 
       int n = 0;
       for (ClientMenuTab clientMenuTab : (Iterable<ClientMenuTab>)(this.getTabs())) {
-         float btnY = layoutRailTop + cardPad + (float)n * btnStep;
+         float btnY = layoutRailTop + cardPad + SIDEBAR_CAPTION_H + (float)n * btnStep;
          SidebarTabButton tabBtn = new SidebarTabButton(
             this.buttonList.size() + 10,
             Math.round(btnX),
@@ -364,15 +366,24 @@ public class TabbedMenuScreen extends AugustusGuiScreen {
       int count = this.getTabs().size();
       float cardPad = 7.0F;
       float itemH = sidebarItemHeight();
-      float cardH = cardPad * 2.0F + (float)count * itemH + (float)Math.max(0, count - 1) * sidebarItemGap();
+      float cardH = cardPad * 2.0F + SIDEBAR_CAPTION_H + (float)count * itemH
+            + (float)Math.max(0, count - 1) * sidebarItemGap();
       tab.menuGlassPanel(layoutRailX, layoutRailTop, layoutRailW, cardH, 0.0F, 1.0F);
+
+      // Small spaced caption so the rail reads as a labelled navigation list.
+      InterFontUtil cap = ClientMenuTab.menuCaptionFont();
+      if (cap != null) {
+         float capX = layoutRailX + cardPad + 3.0F;
+         float capY = layoutRailTop + cardPad + (SIDEBAR_CAPTION_H - cap.getFontHeight()) * 0.5F;
+         cap.drawStringSpaced("MENU", capX, capY, 0.9F, UiTheme.scaleAlpha(ClientMenuTab.TEXT_SUB, 0.72F));
+      }
    }
 
    private void drawActiveSidebarPlate() {
       float cardPad = 7.0F;
       float itemH = sidebarItemHeight();
       float step = itemH + sidebarItemGap();
-      float targetY = layoutRailTop + cardPad + (float)this.selectedTabIndex * step;
+      float targetY = layoutRailTop + cardPad + SIDEBAR_CAPTION_H + (float)this.selectedTabIndex * step;
       if (this.activePlateY < 0.0F) {
          this.activePlateY = targetY;
       } else {
@@ -410,6 +421,9 @@ public class TabbedMenuScreen extends AugustusGuiScreen {
          UiTheme.BORDER_THICKNESS,
          UiTheme.withAlpha(UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.35F), 155)
       );
+
+      // Bright accent rail on the leading edge marks the active page.
+      ClientMenuTab.menuAccentRail(px + 3.5F, py, itemH, 225.0F);
    }
 
    private void drawHeader(ClientMenuTab tab) {
@@ -417,6 +431,12 @@ public class TabbedMenuScreen extends AugustusGuiScreen {
          return;
       }
       int accent = UiTheme.accentColor();
+
+      // Hairline rule tying the title bar to the content column, so the header reads as an app bar.
+      float ruleY = layoutHeaderTop + TOP_BAR_H + layoutGap * 0.34F;
+      GlassRenderer.drawSeparator(
+         layoutRailX, ruleY, layoutContentX + layoutContentW, ruleY, 1.0F, UiTheme.withAlpha(0xFFFFFFFF, 20)
+      );
 
       // 1) Top-left Augustus 'A' mark inside rounded glass badge
       float badgeSize = 28.0F;
