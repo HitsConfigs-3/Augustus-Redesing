@@ -95,76 +95,50 @@ public class GlassMenuButton extends GuiButton {
          && ClientManagers.moduleManager.clientSettings != null
          && !ClientManagers.moduleManager.clientSettings.roundedButtons.getValue()
             ? 0.0F
-            : Math.max(0.0F, Math.min(Math.min(w, h) * 0.5F, 5.5F));
+            : 4.0F;
 
+      boolean options = mc.currentScreen instanceof TabbedMenuScreen
+            || mc.currentScreen instanceof net.minecraft.client.gui.GuiMultiplayer
+            || mc.currentScreen instanceof net.minecraft.client.gui.GuiSelectWorld;
       int accent = UiTheme.accentColor();
-      int effAccent = this.variant == Variant.DANGER ? UiTheme.DANGER_ACCENT : accent;
-
-      if (this.enabled && this.hoverAnim > 0.04F) {
-         int haloAlpha = Math.round((this.variant == Variant.PRIMARY ? 46.0F : 30.0F) * this.hoverAnim);
-         GlassRenderer.drawSoftShadow(x, y, w, h, r, 6.0F, 0.5F, UiTheme.withAlpha(effAccent, haloAlpha));
+      int fill;
+      int border;
+      int text;
+      if (options && !this.enabled) {
+         fill = 0x48120F1E;
+         border = 0x30FFFFFF;
+         text = 0xFFBFC2CD;
+      } else if (options && this.variant == Variant.PRIMARY) {
+         fill = UiTheme.withAlpha(0xFFF5F5FA, Math.round(226.0F + 29.0F * this.hoverAnim));
+         border = 0;
+         text = 0xFF191822;
+      } else if (!this.enabled) {
+         fill = UiTheme.withAlpha(0xFFFFFFFF, 6);
+         border = UiTheme.withAlpha(0xFFFFFFFF, 18);
+         text = UiTheme.TEXT_DISABLED;
+      } else if (this.variant == Variant.PRIMARY) {
+         fill = UiTheme.withAlpha(accent, Math.round(24.0F + 22.0F * this.hoverAnim));
+         border = UiTheme.withAlpha(UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.30F), Math.round(165.0F + 60.0F * this.hoverAnim));
+         text = 0xFFF8FAFC;
+      } else if (this.variant == Variant.DANGER) {
+         fill = UiTheme.withAlpha(UiTheme.DANGER_ACCENT, Math.round(12.0F + 16.0F * this.hoverAnim));
+         border = UiTheme.withAlpha(UiTheme.DANGER_ACCENT, Math.round(140.0F + 70.0F * this.hoverAnim));
+         text = 0xFFFCA5A5;
+      } else {
+         fill = UiTheme.withAlpha(0xFF2A1B40, Math.round(120.0F + 50.0F * this.hoverAnim));
+         border = UiTheme.withAlpha(0xFFFFFFFF, Math.round(55.0F + 30.0F * this.hoverAnim));
+         text = UiTheme.TEXT_PRIMARY;
       }
-
-      drawBackdropFrost(x, y, w, h, r);
-
-      float press = 1.0F - MenuScreenSkin.PRESS_DARKEN * this.pressAnim;
-      int pillTop = MenuScreenSkin.fillTop();
-      int pillBot = MenuScreenSkin.fillBottom();
-      int baseTop = pillTop;
-      int baseBot = pillBot;
-      if (this.variant == Variant.PRIMARY) {
-         baseTop = UiTheme.lerpArgb(pillTop, accent, 0.22F + 0.14F * this.hoverAnim);
-         baseBot = UiTheme.lerpArgb(pillBot, UiTheme.accentDeep(), 0.26F + 0.12F * this.hoverAnim);
-      } else if (this.variant == Variant.DANGER && this.hoverAnim > 0.02F) {
-         baseTop = UiTheme.lerpArgb(pillTop, UiTheme.DANGER_ACCENT, 0.18F * this.hoverAnim);
-         baseBot = UiTheme.lerpArgb(pillBot, 0xFF280B12, 0.22F * this.hoverAnim);
+      if (this.pressAnim > 0.01F) {
+         fill = UiTheme.scaleAlpha(fill, 1.0F - 0.12F * this.pressAnim);
       }
-
-      int topFill = this.enabled ? UiTheme.scaleAlpha(baseTop, MenuScreenSkin.VEIL * press) : UiTheme.glassDisabledFillArgb();
-      int botFill = this.enabled ? UiTheme.scaleAlpha(baseBot, MenuScreenSkin.VEIL * press) : topFill;
-      int edgeRgb = this.variant == Variant.PRIMARY
-         ? UiTheme.lerpArgb(accent, 0xFFF8FAFC, 0.25F * this.hoverAnim)
-         : UiTheme.lerpArgb(effAccent, pillTop, this.variant == Variant.DANGER ? 0.52F : MenuScreenSkin.EDGE_MIX);
-      int edgeAlpha = this.variant == Variant.PRIMARY
-         ? Math.round(185.0F + 70.0F * this.hoverAnim)
-         : Math.round((float)MenuScreenSkin.EDGE_ALPHA + (float)(MenuScreenSkin.EDGE_HOVER_ALPHA - MenuScreenSkin.EDGE_ALPHA) * this.hoverAnim);
-      int borderArgb = this.enabled
-         ? UiTheme.withAlpha(edgeRgb, edgeAlpha)
-         : UiTheme.scaleAlpha(UiTheme.GLASS_BORDER, 0.55F);
-
-      float lightX = Math.max(x + w * 0.12F, Math.min(x + w * 0.88F, (float)mouseX));
-      float lightY = Math.max(y + h * 0.20F, Math.min(y + h * 0.80F, (float)mouseY));
-      float lightAlpha = this.enabled ? (0.24F * this.hoverAnim) * (1.0F - 0.30F * this.pressAnim) : 0.0F;
-      int lightColor = UiTheme.lerpArgb(effAccent, 0xFFF3EEFF, 0.45F);
-
-      GlassRenderer.drawMenuGlassBox(
-         x,
-         y,
-         w,
-         h,
-         r,
-         topFill,
-         botFill,
-         borderArgb,
-         UiTheme.BORDER_THICKNESS,
-         lightX,
-         lightY,
-         lightAlpha,
-         Math.max(w, h) * 0.46F,
-         lightColor
-      );
+      GlassRenderer.drawRoundedBox(x, y, w, h, r, fill, border, 1.0F);
 
       this.mouseDragged(mc, mouseX, mouseY);
 
-      float pressOffsetY = this.enabled ? this.pressAnim * 0.45F : 0.0F;
-      int fg = this.enabled ? MenuScreenSkin.LABEL_COLOR : UiTheme.disabledTextColor();
-      int iconColor = !this.enabled
-         ? UiTheme.disabledTextColor()
-         : (this.variant == Variant.DANGER
-            ? UiTheme.lerpArgb(0xFFFCA5A5, 0xFFEF4444, this.hoverAnim * 0.6F)
-            : (this.variant == Variant.PRIMARY
-               ? 0xFFF8F5FF
-               : UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.32F)));
+      float pressOffsetY = this.enabled ? this.pressAnim * 0.35F : 0.0F;
+      int fg = text;
+      int iconColor = text;
 
       float iconSize = Math.min(11.5F, h * 0.48F);
 
@@ -213,7 +187,7 @@ public class GlassMenuButton extends GuiButton {
             true
          );
       } else {
-         font.drawStringFormatted(label, (double)startX, (double)textY, fg, true);
+         font.drawStringFormatted(label, (double)startX, (double)textY, fg, !options);
       }
 
       if (hasRight) {

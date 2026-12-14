@@ -34,7 +34,6 @@ import net.minecraft.util.ResourceLocation;
 public class AccountEntry implements MC {
    private long lastLoginTime;
    private final HashMap bannedServerIcons;
-   private boolean loggedIn;
    private final TimeHelper timeHelper = new TimeHelper();
    private final HashMap unbannedServerIcons;
    private long playTimeMillis;
@@ -74,7 +73,7 @@ public class AccountEntry implements MC {
 
    public void setWorking(boolean flag) {
       this.working = flag;
-      if (!flag && (this.loginType == AccountLoginType.MICROSOFT_ACCESS_TOKEN
+      if (!flag && !this.isActive() && (this.loginType == AccountLoginType.MICROSOFT_ACCESS_TOKEN
             || (Boolean)AccountManagerScreen.instance.removeInvalidAccounts.getValue())) {
          AccountManagerScreen.accounts.remove(this);
       }
@@ -97,7 +96,6 @@ public class AccountEntry implements MC {
       this.unbannedServers = new HashMap();
       this.bannedServerIcons = new HashMap();
       this.unbannedServerIcons = new HashMap();
-      this.loggedIn = false;
    }
 
    public HashMap getBannedServerIcons() {
@@ -119,7 +117,7 @@ public class AccountEntry implements MC {
       stringCodec = JsonCodecRegistryHolder.GSON_SERIALIZER_PROVIDER.getBooleanCodec();
       stringCodec.write("Working", this.working, json);
       stringCodec = JsonCodecRegistryHolder.GSON_SERIALIZER_PROVIDER.getBooleanCodec();
-      stringCodec.write("LoggedIn", this.loggedIn, json);
+      stringCodec.write("LoggedIn", this.isActive(), json);
       stringCodec = JsonCodecRegistryHolder.GSON_SERIALIZER_PROVIDER.getJsonObjectCodec();
       stringCodec.write("AccountData", this.accountData, json);
       stringCodec = JsonCodecRegistryHolder.GSON_SERIALIZER_PROVIDER.getJsonArrayCodec();
@@ -129,30 +127,29 @@ public class AccountEntry implements MC {
       return json;
    }
 
+   public boolean isActive() {
+      return mc.getSession() != null && mc.getSession().getAccountEntry() == this;
+   }
+
+   String displayType() {
+      return (net.augustus.irc.IrcManager.isMicrosoftType(this.loginType) ? "Premium  •  " : "")
+            + this.loginType.getDisplayName();
+   }
+
    public void drawEntry(int x, int y, int width, int height, int mouseX, int mouseY, boolean selected,
          ClientMenuTab owner) {
       this.renderX = x;
       this.renderY = y;
       this.renderWidth = width;
       this.renderHeight = height;
-      this.loggedIn = mc.getSession() != null && mc.getSession().getUsername().equals(this.username)
-            && mc.getSession().getAccountEntry() != null && mc.getSession().getAccountEntry().equals(this);
 
       String hoverKey = "acc." + System.identityHashCode(this);
       boolean isHovered = RenderUtil.isHovered((float)x, (float)y, (float)width, (float)height, mouseX, mouseY);
       this.hovered = isHovered;
       float hover = owner.menuHover(hoverKey, isHovered);
 
-      owner.menuRow((float)x, (float)y, (float)width, (float)height, hover, 1.0F);
-      float radius = Math.min(6.0F, Math.min((float)width, (float)height) * 0.5F);
       int accent = UiTheme.accentColor();
-      if (selected) {
-         GlassRenderer.drawRoundedRect((float)x, (float)y, (float)width, (float)height, radius,
-               UiTheme.withAlpha(accent, 34));
-         GlassRenderer.drawRoundedOutline((float)x, (float)y, (float)width, (float)height, radius, 1.4F,
-               UiTheme.withAlpha(accent, 245));
-         ClientMenuTab.menuAccentRail((float)x + 3.5F, (float)y, (float)height, 0.95F);
-      }
+      ClientMenuTab.menuSelection(x, y, width, height, selected, hover);
 
       InterFontUtil titleFace = ClientMenuTab.menuBodyFont();
       InterFontUtil subFace = ClientMenuTab.menuSmallFont();
@@ -163,7 +160,7 @@ public class AccountEntry implements MC {
 
       // Avatar tile on left
       float head = 24.0F;
-      float headX = (float)x + (selected ? 11.0F : 9.0F);
+      float headX = (float)x + 10.0F;
       float headY = (float)y + ((float)height - head) * 0.5F;
       GlassRenderer.drawRoundedBox(headX - 1.0F, headY - 1.0F, head + 2.0F, head + 2.0F, 4.5F,
             UiTheme.withAlpha(UiTheme.menuPillFillBottomArgb(), 0x66), 0x22FFFFFF, 0.75F);
@@ -189,10 +186,10 @@ public class AccountEntry implements MC {
 
       float textX = headX + head + 9.0F;
       float availW = Math.max(40.0F, iconsStart - textX - 6.0F);
-      boolean isCurrentSession = mc.getSession() != null && mc.getSession().getUsername().equals(this.username);
+      boolean isCurrentSession = this.isActive();
       boolean isIrcLinked = net.augustus.irc.IrcManager.getInstance().isLinkedAccount(this);
 
-      int nameColor = isCurrentSession ? 0xFF4ADE80 : (this.isMarked() ? 0xFFFBBF24 : ClientMenuTab.TEXT_BASE);
+      int nameColor = this.isMarked() ? 0xFFFDE68A : ClientMenuTab.TEXT_BASE;
       float line1Y = (float)y + 6.5F;
       float line2Y = (float)y + 20.5F;
 
@@ -209,14 +206,13 @@ public class AccountEntry implements MC {
          ClientMenuTab.menuBadge("IRC", badgeX, line1Y - 1.0F, UiTheme.withAlpha(accent, 72), UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.40F));
       }
 
-      String stateLabel = this.working ? "§aFunctional" : "§cInvalid";
-      String subText = "§7" + this.loginType.getDisplayName() + "  •  " + stateLabel;
+      String subText = this.displayType() + (this.working ? "" : "  •  Sign in again");
       String fittedSub = ClientMenuTab.menuFit(subFace, subText, availW);
-      subFace.drawStringFormatted(fittedSub, (double)textX, (double)line2Y, ClientMenuTab.TEXT_SUB, true);
+      subFace.drawString(fittedSub, textX, line2Y, this.working ? 0xFFCBD5E1 : 0xFFFCA5A5);
    }
 
    private void drawEntryBitmap(FontRenderer fontRendererObj, int n, int n2) {
-      String str = mc.getSession() != null && mc.getSession().getUsername().equals(this.username)
+      String str = this.isActive()
             ? "§a" + this.username
             : (this.isMarked() ? "§6" + this.username : "§f" + this.username);
       fontRendererObj.drawString(str, (float)n + 8.0F, (float)n2 + 6.0F, Color.white.getRGB());
@@ -259,17 +255,12 @@ public class AccountEntry implements MC {
       this.marked = (Boolean)booleanCodec.read("Marked", this.marked, json);
       JsonPropertyCodec booleanCodec2 = JsonCodecRegistryHolder.GSON_SERIALIZER_PROVIDER.getBooleanCodec();
       this.working = (Boolean)booleanCodec2.read("Working", this.working, json);
-      JsonPropertyCodec booleanCodec3 = JsonCodecRegistryHolder.GSON_SERIALIZER_PROVIDER.getBooleanCodec();
-      this.loggedIn = (Boolean)booleanCodec3.read("LoggedIn", this.loggedIn, json);
       JsonPropertyCodec jsonObjectCodec = JsonCodecRegistryHolder.GSON_SERIALIZER_PROVIDER.getJsonObjectCodec();
       this.accountData = (JsonObject)jsonObjectCodec.read("AccountData", this.accountData, json);
       longCodec = JsonCodecRegistryHolder.GSON_SERIALIZER_PROVIDER.getJsonArrayCodec();
       this.bannedServers = this.deserializeServerMap((JsonArray)longCodec.read("Banned", (Object)null, json));
       longCodec = JsonCodecRegistryHolder.GSON_SERIALIZER_PROVIDER.getJsonArrayCodec();
       this.unbannedServers = this.deserializeServerMap((JsonArray)longCodec.read("Unbanned", (Object)null, json));
-      if (this.loggedIn) {
-         this.authenticateAsync();
-      }
    }
 
    public boolean isUnbannedOnServer(String str) {
@@ -398,7 +389,6 @@ public class AccountEntry implements MC {
       this.unbannedServers = new HashMap();
       this.bannedServerIcons = new HashMap();
       this.unbannedServerIcons = new HashMap();
-      this.loggedIn = false;
       this.username = str;
       this.accountData = json;
       this.loginType = accountLoginType;
@@ -409,7 +399,8 @@ public class AccountEntry implements MC {
       return this.marked;
    }
 
-   private void authenticateAsync() {
+   public void authenticateAsync() {
+      if (this.isActive() || AccountManagerScreen.instance.loginPending()) return;
       switch (this.loginType) {
          case MICROSOFT_CREDENTIALS:
             AccountManagerScreen.instance.setActiveLoginTask(CompletableFuture.runAsync(() -> this.loginWithCredentials()));

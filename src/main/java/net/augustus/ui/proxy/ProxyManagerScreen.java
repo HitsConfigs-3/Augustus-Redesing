@@ -47,6 +47,8 @@ public class ProxyManagerScreen extends ClientMenuTab {
    private GuiTextField usernameField;
    private GuiPasswordField passwordField;
    private ProxyEntry selectedProxy;
+   private GlassMenuButton removeButton;
+   private GlassMenuButton disconnectButton;
    private ProxyEntry previousProxy;
    public static final ConcurrentHashMap proxyListEntries = new ConcurrentHashMap();
    private GuiTextField addressField;
@@ -95,55 +97,59 @@ public class ProxyManagerScreen extends ClientMenuTab {
       float row = TabbedMenuScreen.rowH();
       float top = TabbedMenuScreen.bodyTop();
 
-      this.cardPad = clamp(Math.round(row * 0.48F), 10.0F, 13.0F);
-      this.rowGap = clamp(Math.round(row * 0.25F), 5.0F, 7.0F);
-      this.colGap = clamp(Math.round(gap * 0.65F), 6.0F, 8.0F);
-      this.labelH = menuCaptionHeight();
+      this.cardPad = 0.0F;
+      this.rowGap = 8.0F;
+      this.colGap = 7.0F;
+      this.labelH = 10.0F;
 
-      this.leftX = pageX;
-      this.leftW = clamp(Math.round(pageW * 0.455F), 150.0F, 375.0F);
-      if (this.leftW > pageW - 148.0F) {
-         this.leftW = Math.max(140.0F, pageW - 148.0F);
-      }
-      this.rightX = this.leftX + this.leftW + gap;
-      this.rightW = Math.max(130.0F, TabbedMenuScreen.contentX() + pageW - this.rightX);
-
-      // Unified Left Form Card
-      this.formY = top;
-      this.addressLabelY = this.formY + this.cardPad;
-      this.addressFieldY = this.addressLabelY + this.labelH + 4.0F;
-      this.userLabelY = this.addressFieldY + row + this.rowGap + 2.0F;
-      this.userFieldY = this.userLabelY + this.labelH + 4.0F;
-      this.switchRowY = this.userFieldY + row + this.rowGap + 2.0F;
-      this.connectButtonY = this.switchRowY + row + this.rowGap;
-      this.toolsRow1Y = this.connectButtonY + row + this.rowGap;
-      this.toolsRow2Y = this.toolsRow1Y + row + this.rowGap;
-      this.dividerY = this.toolsRow2Y + row + this.rowGap + 2.0F;
-      this.dangerRowY = this.dividerY + this.rowGap + 2.0F;
-      this.formH = this.dangerRowY + row + this.cardPad - this.formY;
-
-      // Right List Container
-      this.listX = this.rightX;
-      this.listW = this.rightW;
+      float listW = Math.round((pageW - gap) * 0.45F);
+      this.listX = pageX;
+      this.listW = listW;
       this.listTop = top;
-      this.listHeadingY = top + this.cardPad;
-      this.rowsTop = this.listHeadingY + this.labelH + 8.0F;
-      this.rowsBottom = TabbedMenuScreen.bodyBottom();
+      this.listHeadingY = top;
+      this.rowsTop = top + 28.0F;
+      this.rowsBottom = TabbedMenuScreen.bodyBottom() - row - 8.0F;
+
+      this.leftX = pageX + listW + gap;
+      this.leftW = Math.max(190.0F, pageX + pageW - this.leftX);
+      this.rightX = this.leftX;
+      this.rightW = this.leftW;
+
+      this.formY = top;
+      this.addressLabelY = this.formY + 28.0F;
+      this.addressFieldY = this.addressLabelY + 15.0F;
+      this.userLabelY = this.addressFieldY + row + 16.0F;
+      this.userFieldY = this.userLabelY + 15.0F;
+      this.switchRowY = this.userFieldY + row + 14.0F;
+      this.connectButtonY = this.switchRowY + row + 8.0F;
+      this.dividerY = this.connectButtonY + row + 14.0F;
+      this.toolsRow1Y = this.dividerY + 14.0F;
+      this.toolsRow2Y = this.rowsBottom + 8.0F;
+      this.dangerRowY = this.toolsRow2Y;
+      this.formH = this.dangerRowY + row + 4.0F - this.formY;
+
+      // (the proxy list is a full-height container resolved above, on the left column)
    }
 
    @Override
    public void drawChromeBehind() {
       this.layoutCards();
-      this.menuGlassPanel(this.leftX, this.formY, this.leftW, this.formH, 0.0F, 1.0F);
+      this.removeButton.enabled = this.selectedProxy != null;
+      this.disconnectButton.enabled = Augustus.getInstance().getProxy() != null;
+      float columnGap = TabbedMenuScreen.gap();
+      menuColumnDivider(this.listX + this.listW + columnGap * 0.5F, this.listTop, this.rowsBottom);
 
       float innerX = this.leftX + this.cardPad;
       float innerW = this.leftW - this.cardPad * 2.0F;
       float columnW = (innerW - this.colGap) * 0.5F;
 
-      menuSectionLabel("PROXY ADDRESS", innerX, this.addressLabelY, 1.0F);
-      menuSectionLabel("USERNAME", innerX, this.userLabelY, 1.0F);
+      menuSettingsSection("CONNECTION", innerX, this.formY);
+      menuTextRight(Augustus.getInstance().getProxy() == null ? "Direct" : "Proxy connected",
+            innerX + innerW, this.formY + 2.0F, TEXT_SUB);
+      menuText("Proxy address", innerX, this.addressLabelY, TEXT_BASE);
+      menuText("Username", innerX, this.userLabelY, TEXT_BASE);
       if (this.hasPasswordRow()) {
-         menuSectionLabel("PASSWORD", innerX + columnW + this.colGap, this.userLabelY, 1.0F);
+         menuText("Password", innerX + columnW + this.colGap, this.userLabelY, TEXT_BASE);
       }
 
       GlassRenderer.drawSeparator(
@@ -152,20 +158,11 @@ public class ProxyManagerScreen extends ClientMenuTab {
          innerX + innerW,
          this.dividerY,
          UiTheme.SEPARATOR_THICKNESS,
-         UiTheme.GLASS_DIVIDER
+         UiTheme.withAlpha(0xFFFFFFFF, 22)
       );
 
-      // Right full-height glass container
-      this.menuGlassPanel(this.listX, this.listTop, this.listW, Math.max(0.0F, this.rowsBottom - this.listTop), 0.0F, 1.0F);
-
-      menuSectionLabel("PROXIES", this.listX + this.cardPad, this.listHeadingY, 1.0F);
-      String count = String.valueOf(proxies.size());
-      InterFontUtil capFace = menuCaptionFont();
-      if (capFace != null) {
-         float cw = capFace.getStringWidth(count);
-         capFace.drawStringWithShadow(count, (double)(this.listX + this.listW - this.cardPad - cw),
-               (double)this.listHeadingY, UiTheme.scaleAlpha(TEXT_SUB, 0.80F));
-      }
+      menuSettingsSection("SAVED PROXIES", this.listX, this.listHeadingY);
+      menuTextRight(String.valueOf(proxies.size()), this.listX + this.listW, this.listHeadingY + 2.0F, TEXT_SUB);
 
       if (proxies.isEmpty()) {
          this.menuEmptyState(
@@ -175,7 +172,7 @@ public class ProxyManagerScreen extends ClientMenuTab {
             Math.max(0.0F, this.rowsBottom - this.rowsTop - 8.0F),
             LucideIcon.GLOBE,
             "No proxies yet",
-            "Import a .txt list, or type host:port above and press Connect.",
+            "Import a list or enter a proxy address to connect.",
             false
          );
       }
@@ -217,38 +214,39 @@ public class ProxyManagerScreen extends ClientMenuTab {
             protoLabel, button -> this.onToggleProtocolTypeClick(button))
             .withTrailingIcon(LucideIcon.CHEVRON_DOWN);
 
-      String checkLabel = "MC Check: " + (this.mcServerCheckEnabled ? "§aTrue" : "§cFalse");
+      String checkLabel = "Minecraft check: " + (this.mcServerCheckEnabled ? "On" : "Off");
       this.addGlassButton(Math.round(innerX + columnW + this.colGap), Math.round(this.switchRowY),
             Math.round(columnW), Math.round(row), checkLabel, button7 -> {
                this.mcServerCheckEnabled = !this.mcServerCheckEnabled;
-               button7.displayString = "MC Check: " + (this.mcServerCheckEnabled ? "§aTrue" : "§cFalse");
+               button7.displayString = "Minecraft check: " + (this.mcServerCheckEnabled ? "On" : "Off");
                if (button7 instanceof GlassMenuButton) {
                   ((GlassMenuButton)button7).setToggleState(this.mcServerCheckEnabled);
                }
             })
-            .withTrailingIcon(LucideIcon.CHEVRON_DOWN);
+            .withToggleState(this.mcServerCheckEnabled);
 
       this.addGlassButton(Math.round(innerX), Math.round(this.connectButtonY), Math.round(columnW),
             Math.round(row), "Connect", button2 -> this.connectToProxy(this.addressField.getText(), false))
             .withIcon(LucideIcon.LINK)
             .withVariant(GlassMenuButton.Variant.PRIMARY);
-      this.addGlassButton(Math.round(innerX + columnW + this.colGap), Math.round(this.connectButtonY),
-            Math.round(columnW), Math.round(row), "Clear", button3 -> this.onClearFieldsClick(button3))
+      this.addGlassButton(Math.round(innerX), Math.round(this.toolsRow1Y),
+            Math.round(columnW), Math.round(row), "Clear fields", button3 -> this.onClearFieldsClick(button3))
             .withIcon(LucideIcon.TRASH_2);
 
-      this.addGlassButton(Math.round(innerX), Math.round(this.toolsRow1Y), Math.round(columnW), Math.round(row),
+      this.disconnectButton = this.addGlassButton(Math.round(innerX + columnW + this.colGap), Math.round(this.connectButtonY), Math.round(columnW), Math.round(row),
             "Disconnect", button4 -> this.onDisconnectClick(button4))
             .withIcon(LucideIcon.CLOSE);
       this.addGlassButton(Math.round(innerX + columnW + this.colGap), Math.round(this.toolsRow1Y),
             Math.round(columnW), Math.round(row), "Clipboard Login", button5 -> this.connectFromClipboard())
             .withIcon(LucideIcon.CLIPBOARD);
 
-      this.addGlassButton(Math.round(innerX), Math.round(this.toolsRow2Y), Math.round(innerW), Math.round(row),
-            "Import Proxies", button6 -> this.onImportProxiesClick(button6))
+      float listButtonW = (this.listW - this.colGap) * 0.5F;
+      this.addGlassButton(Math.round(this.listX), Math.round(this.toolsRow2Y), Math.round(listButtonW), Math.round(row),
+            "Import list", button6 -> this.onImportProxiesClick(button6))
             .withIcon(LucideIcon.UPLOAD);
 
-      this.addGlassButton(Math.round(innerX), Math.round(this.dangerRowY), Math.round(innerW), Math.round(row),
-            "Delete selected Proxy", button8 -> this.onDeleteSelectedProxyClick(button8))
+      this.removeButton = this.addGlassButton(Math.round(this.listX + listButtonW + this.colGap), Math.round(this.dangerRowY), Math.round(listButtonW), Math.round(row),
+            "Remove selected", button8 -> this.onDeleteSelectedProxyClick(button8))
             .withIcon(LucideIcon.TRASH_2)
             .withVariant(GlassMenuButton.Variant.DANGER);
 
@@ -264,11 +262,25 @@ public class ProxyManagerScreen extends ClientMenuTab {
    @Override
    public void drawContent(int n, int n2, float f) {
       this.layoutCards();
+      float innerX = this.leftX + this.cardPad;
+      float columnW = (this.leftW - this.cardPad * 2.0F - this.colGap) * 0.5F;
+      if (this.addressField != null) {
+         this.addressField.xPosition = Math.round(innerX);
+         this.addressField.yPosition = Math.round(this.addressFieldY);
+      }
+      if (this.usernameField != null) {
+         this.usernameField.xPosition = Math.round(innerX);
+         this.usernameField.yPosition = Math.round(this.userFieldY);
+      }
+      if (this.passwordField != null) {
+         this.passwordField.xPosition = Math.round(innerX + columnW + this.colGap);
+         this.passwordField.yPosition = Math.round(this.userFieldY);
+      }
       float row = TabbedMenuScreen.rowH();
-      int hintColor = UiTheme.scaleAlpha(TEXT_SUB, 0.62F);
+      int hintColor = FIELD_HINT;
 
       if (this.addressField != null && this.addressField.getText().isEmpty() && !this.addressField.isFocused()) {
-         this.drawFieldPlaceholder("IP-Adress:Port", this.addressField.xPosition, this.addressField.yPosition,
+         this.drawFieldPlaceholder("Host:port", this.addressField.xPosition, this.addressField.yPosition,
                Math.round(row), hintColor, menuBodyFont(), 8.0F);
       }
 
@@ -329,8 +341,8 @@ public class ProxyManagerScreen extends ClientMenuTab {
          Math.round(this.listX + this.listW - 2.0F),
          Math.round(this.rowsBottom - 8.0F)
       );
+      float y = this.rowsTop + (float)clampedScrollOffset;
       for (int pass = 0; pass < 2; pass++) {
-         float y = this.rowsTop + (float)clampedScrollOffset;
          for (ProxyEntry proxyEntry : (Iterable<ProxyEntry>)(proxies)) {
             ProxyListEntry proxyListEntry = (ProxyListEntry)proxyListEntries.get(proxyEntry);
             if (proxyListEntry == null || proxyListEntry.isFavorite() != (pass == 0)) {
@@ -338,6 +350,7 @@ public class ProxyManagerScreen extends ClientMenuTab {
             }
             proxyListEntry.drawEntry(mouseX, mouseY, Math.round(rowX), Math.round(y), Math.round(rowW),
                   Math.round(rowH), proxyEntry == this.selectedProxy, this);
+            menuRowRule(rowX, y + rowH, rowW);
             y += pitch;
          }
       }
@@ -372,12 +385,9 @@ public class ProxyManagerScreen extends ClientMenuTab {
    public void keyTyped(char typedChar, int keyCode) throws IOException {
       super.keyTyped(typedChar, keyCode);
       boolean passFocused = this.passwordField != null && this.passwordField.isFocused();
-      if (this.selectedProxy != null && (keyCode == 211
-            || keyCode == 14 && !this.addressField.isFocused() && !this.usernameField.isFocused() && !passFocused)) {
-         proxies.remove(this.selectedProxy);
-         proxyListEntries.remove(this.selectedProxy);
-         scrollBar.setItemCount(proxies.size());
-         this.selectedProxy = null;
+      if (this.selectedProxy != null && keyCode == 211
+            && !this.addressField.isFocused() && !this.usernameField.isFocused() && !passFocused) {
+         this.onDeleteSelectedProxyClick(this.removeButton);
       }
    }
 
@@ -550,6 +560,7 @@ public class ProxyManagerScreen extends ClientMenuTab {
       }
       this.layoutCards();
 
+      if (mouseY < this.rowsTop || mouseY >= this.rowsBottom - 8.0F) return;
       for (ProxyEntry proxyEntry : (Iterable<ProxyEntry>)(proxies)) {
          ProxyListEntry proxyListEntry = (ProxyListEntry)proxyListEntries.get(proxyEntry);
          if (proxyListEntry == null) {

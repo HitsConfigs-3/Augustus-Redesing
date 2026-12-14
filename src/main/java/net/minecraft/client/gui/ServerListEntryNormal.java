@@ -18,6 +18,7 @@ import net.augustus.font.FontManager;
 import net.augustus.ui.VanillaScreenText;
 import net.augustus.ui.modern.font.InterFontUtil;
 import net.augustus.ui.modern.render.MenuScreenSkin;
+import net.augustus.ui.menu.ClientMenuTab;
 import net.augustus.ui.modern.render.UiAnimation;
 import net.augustus.ui.modern.render.UiTheme;
 import net.augustus.ui.multiplayer.ServerListHost;
@@ -164,7 +165,12 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
       float rowW = (float)n4;
       float rowH = (float)n5;
       String hoverKey = "augustus.multiplayer.server." + n;
-      MenuScreenSkin.drawOptionSurface(
+      if (this.owner instanceof GuiMultiplayer) {
+         boolean selected = ((GuiMultiplayer)this.owner).getSelectedSlotIndex() == n;
+         ClientMenuTab.menuSelection(rowX, rowY, rowW, rowH, selected,
+               UiTheme.smoothState(hoverKey, flag ? 1.0F : 0.0F));
+         ClientMenuTab.menuRowRule(rowX, rowY + rowH, rowW);
+      } else MenuScreenSkin.drawOptionSurface(
          rowX,
          rowY,
          rowW,
@@ -182,10 +188,6 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
       // (AccountEntry). WHY it is asked of the screen rather than read from `flag`: the boolean this entry
       // receives is the HOVER state ("is the pointer over me"), not the selection - the selection index
       // lives on ServerSelectionList, and GuiMultiplayer.getSelectedSlotIndex() is the read-only bridge.
-      boolean selected = this.owner instanceof GuiMultiplayer && ((GuiMultiplayer)this.owner).getSelectedSlotIndex() == n;
-      if (selected) {
-         MenuScreenSkin.drawSelectionRing(rowX, rowY, rowW, rowH, MenuScreenSkin.optionRadius(rowW, rowH));
-      }
 
       boolean flag2 = this.serverData.version > 47;
       boolean flag3 = this.serverData.version < 47;
@@ -204,7 +206,12 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
       if (this.mc.fontRendererObj.getStringWidth(serverName) > nameMaxW) {
          serverName = this.mc.fontRendererObj.trimStringToWidth(serverName, nameMaxW - this.mc.fontRendererObj.getStringWidth("...")) + "...";
       }
-      this.mc.fontRendererObj.drawString(serverName, textLeft, n3 + 3, 16777215);
+      if (this.owner instanceof GuiMultiplayer) {
+         ClientMenuTab.menuText(ClientMenuTab.menuFit(serverName, nameMaxW),
+               textLeft, n3 + 3, 0xFFF8FAFC);
+      } else {
+         this.mc.fontRendererObj.drawString(serverName, textLeft, n3 + 3, 16777215);
+      }
 
       int motdMaxW = Math.max(60, n4 - 44);
       List list = this.mc.fontRendererObj.listFormattedStringToWidth(this.serverData.serverMOTD == null ? "" : this.serverData.serverMOTD, motdMaxW);

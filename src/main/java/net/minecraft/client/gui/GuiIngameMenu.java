@@ -757,11 +757,11 @@ public class GuiIngameMenu extends GuiScreen implements ServerListHost {
          case 1:
             return LucideIcon.LOGOUT;
          case 4:
-            return LucideIcon.PLAYER_PLAY;
+            return LucideIcon.ARROW_LEFT;
          case 5:
-            return LucideIcon.SPARKLES;
+            return LucideIcon.TROPHY;
          case 6:
-            return LucideIcon.ACTIVITY;
+            return LucideIcon.CHART_BAR;
          case 7:
             return LucideIcon.BROADCAST;
          case 1000:

@@ -3,19 +3,16 @@ package net.minecraft.client.gui;
 import java.util.Date;
 import net.augustus.font.FontManager;
 import net.augustus.ui.VanillaScreenText;
+import net.augustus.ui.menu.ClientMenuTab;
 import net.augustus.ui.modern.font.InterFontUtil;
 import net.augustus.ui.modern.render.GlassRenderer;
 import net.augustus.ui.modern.render.LucideIcon;
-import net.augustus.ui.modern.render.MenuScreenSkin;
-import net.augustus.ui.modern.render.UiAnimation;
 import net.augustus.ui.modern.render.UiTheme;
-import net.minecraft.util.EnumChatFormatting;
 import java.io.IOException;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.Collections;
 import java.util.List;
-import net.augustus.modules.misc.ClientSettings;
 import net.minecraft.client.AnvilConverterException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.I18n;
@@ -29,6 +26,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 public class GuiSelectWorld extends GuiScreen implements GuiYesNoCallback {
+   private PlaySelectionLayout layout;
    private static final Logger LOGGER2 = LogManager.getLogger();
    private final DateFormat dateFormat = new SimpleDateFormat();
    public String screenTitle = "Select world";
@@ -76,37 +74,41 @@ public class GuiSelectWorld extends GuiScreen implements GuiYesNoCallback {
 
    @Override
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+      this.layout.draw(this, this.screenTitle, "Saved worlds", this.saveList.size());
       this.availableWorlds.drawScreen(mouseX, mouseY, partialTicks);
-      VanillaScreenText.drawHeader(this.width, this.screenTitle, LucideIcon.GLOBE, 16);
+      if (this.selectedIndex >= 0 && this.selectedIndex < this.saveList.size()) {
+         SaveFormatComparator save = (SaveFormatComparator)this.saveList.get(this.selectedIndex);
+         this.layout.selection(this.getSaveName(this.selectedIndex), this.modeLine(save),
+               this.dateFormat.format(new Date(save.getLastTimePlayed())), ClientMenuTab.TEXT_SUB);
+      } else if (this.saveList.isEmpty()) {
+         this.layout.selection("No saved worlds", "Create a world to start playing.", "", ClientMenuTab.TEXT_SUB);
+      } else {
+         this.layout.selection("No world selected", "Choose a world from the list.", "", ClientMenuTab.TEXT_SUB);
+      }
       super.drawScreen(mouseX, mouseY, partialTicks);
-      ClientSettings.renderMainMenuAccountInfo();
    }
 
    public void addWorldSelectionButtons() {
-      int barW = Math.min(430, Math.max(296, this.width - 72));
-      int leftX = (this.width - barW) / 2;
-      int gap = 6;
-      int topBtnW = (barW - gap) / 2;
-      int botBtnW = (barW - gap * 3) / 4;
-      int rem = barW - botBtnW * 4 - gap * 3;
-      int topY = this.height - 54;
-      int botY = this.height - 30;
-      int btnH = 20;
+      this.selectButton = this.addAction(1, "selectWorld.select", LucideIcon.PLAYER_PLAY, 0, -1);
+      this.renameButton = this.addAction(6, "selectWorld.rename", LucideIcon.FILE_TEXT, 1, 0);
+      this.deleteButton = this.addAction(2, "selectWorld.delete", LucideIcon.TRASH_2, 1, 1);
+      this.recreateButton = this.addAction(7, "selectWorld.recreate", LucideIcon.REFRESH_CW, 2, 0);
+      this.addAction(3, "selectWorld.create", LucideIcon.PLUS, 2, 1);
+      this.buttonList.add(this.layout.back(I18n.format("gui.cancel", new Object[0])));
+      this.selectButton.enabled = this.renameButton.enabled = this.deleteButton.enabled = this.recreateButton.enabled = false;
+   }
 
-      this.buttonList.add(
-         (this.selectButton = new GuiButton(1, leftX, topY, topBtnW, btnH, I18n.format("selectWorld.select", new Object[0])))
-            .withIcon(LucideIcon.PLAYER_PLAY)
-            .withPrimaryAccent(true)
-      );
-      this.buttonList.add(new GuiButton(3, leftX + topBtnW + gap, topY, barW - topBtnW - gap, btnH, I18n.format("selectWorld.create", new Object[0])).withIcon(LucideIcon.PLUS));
-      this.buttonList.add((this.renameButton = new GuiButton(6, leftX, botY, botBtnW, btnH, I18n.format("selectWorld.rename", new Object[0]))).withIcon(LucideIcon.FILE_TEXT));
-      this.buttonList.add((this.deleteButton = new GuiButton(2, leftX + botBtnW + gap, botY, botBtnW, btnH, I18n.format("selectWorld.delete", new Object[0]))).withIcon(LucideIcon.TRASH_2));
-      this.buttonList.add((this.recreateButton = new GuiButton(7, leftX + (botBtnW + gap) * 2, botY, botBtnW, btnH, I18n.format("selectWorld.recreate", new Object[0]))).withIcon(LucideIcon.REFRESH_CW));
-      this.buttonList.add(new GuiButton(0, leftX + (botBtnW + gap) * 3, botY, botBtnW + rem, btnH, I18n.format("gui.cancel", new Object[0])).withIcon(LucideIcon.ARROW_LEFT));
-      this.selectButton.enabled = false;
-      this.deleteButton.enabled = false;
-      this.renameButton.enabled = false;
-      this.recreateButton.enabled = false;
+   private GuiButton addAction(int id, String key, LucideIcon icon, int row, int column) {
+      GuiButton button = this.layout.action(id, I18n.format(key, new Object[0]), icon, row, column);
+      this.buttonList.add(button);
+      return button;
+   }
+
+   private String modeLine(SaveFormatComparator save) {
+      if (save.requiresConversion()) return this.conversionText;
+      String mode = save.isHardcoreModeEnabled() ? I18n.format("gameMode.hardcore", new Object[0])
+            : this.gameModeNames[save.getEnumGameType().getID()];
+      return save.getCheatsEnabled() ? mode + ", " + I18n.format("selectWorld.cheats", new Object[0]) : mode;
    }
 
    @Override
@@ -143,6 +145,7 @@ public class GuiSelectWorld extends GuiScreen implements GuiYesNoCallback {
 
    @Override
    public void initGui() {
+      this.layout = new PlaySelectionLayout(this.width, this.height, 0);
       this.screenTitle = I18n.format("selectWorld.title", new Object[0]);
 
       try {
@@ -160,6 +163,7 @@ public class GuiSelectWorld extends GuiScreen implements GuiYesNoCallback {
       this.gameModeNames[WorldSettings.GameType.ADVENTURE.getID()] = I18n.format("gameMode.adventure", new Object[0]);
       this.gameModeNames[WorldSettings.GameType.SPECTATOR.getID()] = I18n.format("gameMode.spectator", new Object[0]);
       this.availableWorlds = new GuiSelectWorld.List(this, this.mc);
+      this.layout.position(this.availableWorlds);
       this.availableWorlds.registerScrollButtons(4, 5);
       this.addWorldSelectionButtons();
    }
@@ -268,7 +272,7 @@ public class GuiSelectWorld extends GuiScreen implements GuiYesNoCallback {
 
       @Override
       public int getListWidth() {
-         return Math.min(430, Math.max(240, this.selectWorldScreen.width - 72));
+         return this.width - 14;
       }
 
       @Override
@@ -283,52 +287,29 @@ public class GuiSelectWorld extends GuiScreen implements GuiYesNoCallback {
 
       @Override
       public void drawBackground() {
-         this.selectWorldScreen.drawDefaultBackground();
+      }
+
+      @Override
+      protected boolean drawListContainer() {
+         return false;
       }
 
       @Override
       public void drawSlot(int n, int n2, int n3, int n4, int n5, int n6) {
-         SaveFormatComparator saveFormatComparator = (SaveFormatComparator)GuiSelectWorld.accessSaveList(this.selectWorldScreen).get(n);
-         String displayName = saveFormatComparator.getDisplayName();
-         if (StringUtils.isEmpty(displayName)) {
-            displayName = GuiSelectWorld.getWorldText(this.selectWorldScreen) + " " + (n + 1);
-         }
-
-         String fileName = saveFormatComparator.getFileName() + " (" + GuiSelectWorld.accessDateFormat(this.selectWorldScreen).format(new Date(saveFormatComparator.getLastTimePlayed())) + ")";
-         String modeLine;
-         if (saveFormatComparator.requiresConversion()) {
-            modeLine = GuiSelectWorld.getConversionText(this.selectWorldScreen);
-         } else {
-            modeLine = GuiSelectWorld.accessGameModeNames(this.selectWorldScreen)[saveFormatComparator.getEnumGameType().getID()];
-            if (saveFormatComparator.isHardcoreModeEnabled()) {
-               modeLine = EnumChatFormatting.DARK_RED + I18n.format("gameMode.hardcore", new Object[0]) + EnumChatFormatting.RESET;
-            }
-
-            if (saveFormatComparator.getCheatsEnabled()) {
-               modeLine = modeLine + ", " + I18n.format("selectWorld.cheats", new Object[0]);
-            }
-         }
-
-         float rowX = (float)(n2 - 2);
-         float rowY = (float)n3;
-         float rowW = (float)this.getListWidth();
-         float rowH = (float)n4;
+         SaveFormatComparator save = (SaveFormatComparator)this.selectWorldScreen.saveList.get(n);
+         String displayName = this.selectWorldScreen.getSaveName(n);
+         String fileName = this.selectWorldScreen.dateFormat.format(new Date(save.getLastTimePlayed()));
+         String modeLine = this.selectWorldScreen.modeLine(save);
+         float rowX = n2 - 2;
+         float rowY = n3;
+         float rowW = this.getListWidth();
+         float rowH = n4;
          boolean selected = this.isSelected(n);
-         boolean hovered = (float)n5 >= rowX && (float)n5 <= rowX + rowW && (float)n6 >= rowY && (float)n6 <= rowY + rowH;
-         String hoverKey = "augustus.selectworld.row." + n;
-         MenuScreenSkin.drawOptionSurface(
-            rowX,
-            rowY,
-            rowW,
-            rowH,
-            MenuScreenSkin.optionRadius(rowW, rowH),
-            UiTheme.smoothState(hoverKey, hovered ? 1.0F : 0.0F),
-            UiTheme.smoothPress(hoverKey + ".press", 0.0F, hovered && UiAnimation.isPrimaryMouseDown()),
-            true,
-            (float)n5,
-            (float)n6,
-            UiTheme.accentColor()
-         );
+         boolean hovered = n6 >= this.top && n6 < this.bottom && n5 >= rowX && n5 < rowX + rowW
+               && n6 >= rowY && n6 < rowY + rowH;
+         ClientMenuTab.menuSelection(rowX, rowY, rowW, rowH, selected,
+               UiTheme.smoothState("world.row." + n, hovered ? 1.0F : 0.0F));
+         ClientMenuTab.menuRowRule(rowX, rowY + rowH, rowW);
 
          // Leading world emblem tile
          float badgeSize = 26.0F;
@@ -354,9 +335,6 @@ public class GuiSelectWorld extends GuiScreen implements GuiYesNoCallback {
          VanillaScreenText.drawSmallString(fitMeta, textX, rowY + 15.5F, 0xFFB4BED0);
          VanillaScreenText.drawSmallString(fitMode, textX, rowY + 25.0F, 0xCC94A3B8);
 
-         if (selected) {
-            MenuScreenSkin.drawSelectionRing(rowX, rowY, rowW, rowH, MenuScreenSkin.optionRadius(rowW, rowH));
-         }
       }
 
       @Override

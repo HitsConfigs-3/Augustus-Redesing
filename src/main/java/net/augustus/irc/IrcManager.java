@@ -12,7 +12,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.augustus.Augustus;
-import net.augustus.ui.account.AccountAuthenticator;
 import net.augustus.ui.account.AccountEntry;
 import net.augustus.ui.account.AccountLoginType;
 import net.augustus.ui.account.AccountManagerScreen;
@@ -279,7 +278,7 @@ public final class IrcManager implements MC {
          this.config.setLinkedOriginalNick(nick);
          this.config.setLinkedUuid(uuid);
          this.config.setLinkedAccountType(typeName);
-         this.linkStatusMessage = "Vinculada: " + nick;
+         this.linkStatusMessage = "Linked: " + nick;
          this.linkingInProgress = false;
          MinotarAvatarCache.getAvatar(nick, 64);
          if (nickChanged && Augustus.getInstance() != null && Augustus.getInstance().getConfigManager() != null) {
@@ -295,9 +294,11 @@ public final class IrcManager implements MC {
          this.linkStatusMessage = "Selecciona una cuenta Microsoft Premium";
          return;
       }
-      this.config.setLinkedOriginalNick(entry.getUsername());
-      this.config.setLinkedAccountType(entry.getLoginType().name());
-      this.config.setAutoUseOriginalNick(true);
+      if (entry.isActive()) {
+         this.onSessionApplied(mc.getSession());
+         return;
+      }
+      if (AccountManagerScreen.instance.loginPending()) return;
       this.linkStatusMessage = "Autenticando " + entry.getUsername() + "...";
       this.linkingInProgress = true;
       MinotarAvatarCache.getAvatar(entry.getUsername(), 64);
@@ -305,21 +306,24 @@ public final class IrcManager implements MC {
    }
 
    public void startInteractiveMicrosoftLink() {
-      if (this.linkingInProgress) {
+      if (this.linkingInProgress || AccountManagerScreen.instance.loginPending()) {
          return;
       }
       this.linkingInProgress = true;
       this.linkStatusMessage = "Abriendo navegador para vincular cuenta Microsoft...";
-      CompletableFuture.runAsync(() -> {
-         try {
-            AccountAuthenticator.loginExternalBrowser();
-         } finally {
-            this.linkingInProgress = false;
-         }
-      });
+      AccountManagerScreen.instance.startExternalBrowserLogin();
+      AccountManagerScreen.instance.getActiveLoginTask().whenComplete((result, error) -> this.linkingInProgress = false);
+   }
+
+   public void disableAutoNick() {
+      this.config.setAutoUseOriginalNick(false);
+      if (Augustus.getInstance().getModuleManager() != null && Augustus.getInstance().getModuleManager().irc != null) {
+         Augustus.getInstance().getModuleManager().irc.syncFromConfig();
+      }
    }
 
    public void clearLinkedPremium() {
+      this.disableAutoNick();
       this.config.setLinkedOriginalNick("");
       this.config.setLinkedUuid("");
       this.config.setLinkedAccountType("");
@@ -336,16 +340,15 @@ public final class IrcManager implements MC {
          return;
       }
 
-      if (!this.config.isAutoUseOriginalNick()) {
+      if (!this.config.isAutoUseOriginalNick() || AccountManagerScreen.instance.loginPending()
+            || (launchSession != null && launchSession.getAccountEntry() != null)) {
          return;
       }
 
-      AccountEntry candidate = this.findLinkedOrFirstMicrosoftAccount();
+      AccountEntry candidate = this.findLinkedMicrosoftAccount();
       if (candidate != null) {
          this.linkStatusMessage = "Sincronizando " + candidate.getUsername() + "...";
          this.authenticateSavedMicrosoftEntryAsync(candidate);
-      } else if (!this.config.getLinkedOriginalNick().isEmpty() && mc != null) {
-         this.applyFallbackLinkedSessionIfPlaceholder();
       }
    }
 
@@ -360,13 +363,7 @@ public final class IrcManager implements MC {
 
       Session current = mc.getSession();
       String linkedNick = this.config.getLinkedOriginalNick();
-      if (linkedNick.isEmpty()) {
-         AccountEntry candidate = this.findLinkedOrFirstMicrosoftAccount();
-         if (candidate != null) {
-            linkedNick = candidate.getUsername();
-         }
-      }
-      if (linkedNick.isEmpty()) {
+      if (linkedNick.isEmpty() || (current != null && current.getAccountEntry() != null)) {
          return;
       }
 
@@ -374,90 +371,35 @@ public final class IrcManager implements MC {
          return;
       }
 
-      if (this.cachedLinkedPremiumSession != null && isPremiumSession(this.cachedLinkedPremiumSession)) {
-         mc.setSession(this.cachedLinkedPremiumSession);
-         this.refreshLocalUserSnapshot();
-         this.networkClient.sendPresenceNow(this.localUser);
-         return;
-      }
-
-      this.applyFallbackLinkedSessionIfPlaceholder();
-   }
-
-   private void applyFallbackLinkedSessionIfPlaceholder() {
-      if (mc == null || this.config.getLinkedOriginalNick().isEmpty()) {
-         return;
-      }
-      Session cur = mc.getSession();
-      // Only overwrite placeholder ("Player..." / token "0" / empty) or non-matching session when auto-use is enabled
-      String linkedNick = this.config.getLinkedOriginalNick();
-      if (cur == null || !linkedNick.equals(cur.getUsername())) {
-         String uuid = this.config.getLinkedUuid().isEmpty() ? linkedNick : this.config.getLinkedUuid();
-         String token = cur != null && cur.getToken() != null ? cur.getToken() : "0";
-         mc.setSession(new Session(linkedNick, uuid, token, "mojang", null, cur != null ? cur.getAccountEntry() : null));
-         this.refreshLocalUserSnapshot();
+      // Never combine an IRC nickname with another profile's credentials.
+      Session cached = this.cachedLinkedPremiumSession;
+      if (isPremiumSession(cached) && linkedNick.equalsIgnoreCase(cached.getUsername())
+            && (cached.getAccountEntry() == null || AccountManagerScreen.accounts.contains(cached.getAccountEntry()))) {
+         mc.setSession(cached);
       }
    }
 
-   private AccountEntry findLinkedOrFirstMicrosoftAccount() {
-      if (AccountManagerScreen.accounts == null) {
-         return null;
-      }
-      String linkedNick = this.config.getLinkedOriginalNick();
-      AccountEntry firstMs = null;
+   private AccountEntry findLinkedMicrosoftAccount() {
       for (Object obj : AccountManagerScreen.accounts) {
-         if (!(obj instanceof AccountEntry)) {
-            continue;
-         }
          AccountEntry entry = (AccountEntry)obj;
-         if (!isMicrosoftType(entry.getLoginType())) {
-            continue;
-         }
-         if (!linkedNick.isEmpty() && linkedNick.equalsIgnoreCase(entry.getUsername())) {
-            return entry;
-         }
-         if (firstMs == null && entry.isWorking()) {
-            firstMs = entry;
-         }
+         if (entry.isWorking() && this.isLinkedAccount(entry)) return entry;
       }
-      return firstMs;
+      return null;
    }
 
    private void authenticateSavedMicrosoftEntryAsync(AccountEntry entry) {
-      if (entry == null) {
-         return;
-      }
-      CompletableFuture.runAsync(() -> {
-         try {
-            switch (entry.getLoginType()) {
-               case MICROSOFT_EXTERNAL_BROWSER:
-                  AccountAuthenticator.refreshExternalBrowserAccount(entry);
-                  break;
-               case MICROSOFT_CREDENTIALS:
-                  AccountAuthenticator.refreshCredentialsAccount(entry);
-                  break;
-               case MICROSOFT_DEVICE_CODE:
-                  AccountAuthenticator.refreshDeviceCodeAccount(entry);
-                  break;
-               case MICROSOFT_ACCESS_TOKEN:
-                  AccountAuthenticator.loginWithSavedAccessToken(entry);
-                  break;
-               default:
-                  break;
-            }
-         } catch (Throwable t) {
-            this.linkStatusMessage = "Sin conexión para refrescar Microsoft";
-         } finally {
-            this.linkingInProgress = false;
-         }
-      });
+      entry.authenticateAsync();
+      CompletableFuture login = AccountManagerScreen.instance.getActiveLoginTask();
+      if (login != null) login.whenComplete((result, error) -> this.linkingInProgress = false);
    }
 
    public boolean isLinkedAccount(AccountEntry entry) {
       if (entry == null || this.config.getLinkedOriginalNick().isEmpty() || !isMicrosoftType(entry.getLoginType())) {
          return false;
       }
-      return entry.getUsername().equalsIgnoreCase(this.config.getLinkedOriginalNick());
+      String type = this.config.getLinkedAccountType();
+      return entry.getUsername().equalsIgnoreCase(this.config.getLinkedOriginalNick())
+            && (type.isEmpty() || entry.getLoginType().name().equals(type));
    }
 
    // ---------------------------------------------------------------------------------------------
@@ -746,7 +688,7 @@ public final class IrcManager implements MC {
 
       IrcUserRecord target = this.resolveRemoteUserByAnyNick(targetQuery);
       if (target == null) {
-         String notice = "Usuario '" + targetQuery.trim() + "' no está conectado al IRC de Augustus.";
+         String notice = "User '" + targetQuery.trim() + "' is not connected to Augustus IRC.";
          this.appendSystemHistory(notice);
          if (mc != null && mc.thePlayer != null) {
             ChatUtil.sendPrefixedChat("IRC", "§c" + notice);
@@ -933,9 +875,9 @@ public final class IrcManager implements MC {
          return this.linkStatusMessage;
       }
       if (!this.config.getLinkedOriginalNick().isEmpty()) {
-         return "Vinculada: " + this.config.getLinkedOriginalNick();
+         return "Linked: " + this.config.getLinkedOriginalNick();
       }
-      return "Sin cuenta Premium vinculada";
+      return "No Premium account linked";
    }
 
    public boolean isLinkingInProgress() {

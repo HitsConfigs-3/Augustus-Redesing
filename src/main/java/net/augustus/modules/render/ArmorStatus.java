@@ -27,7 +27,8 @@ import org.lwjgl.opengl.GL11;
 public class ArmorStatus extends Module implements RenderListener {
    public final DoubleValue posX;
    public final DoubleValue posY;
-   private final DoubleValue scale;
+   public final DoubleValue scale;
+   public net.augustus.ui.quickmenu.HudPlacement hudPlacement;
    private final StringValue durabilityMode;
    private final ColorSetting durabilityColor;
    private final BooleanValue backGround;
@@ -73,6 +74,8 @@ public class ArmorStatus extends Module implements RenderListener {
       int n = this.computeMaxLabelWidth(strings);
       int n2 = this.countVisibleArmorPieces() * 20;
       double value = this.scale.getValue();
+      this.hudPlacement = new net.augustus.ui.quickmenu.HudPlacement(value / sr.getScaleFactor(),
+            0, 0, 22 + n, Math.max(n2, 20), 22 + n, n2);
       GL11.glTranslated(
          ((double)mc.displayWidth - (double)(22 + n) * value) * (this.posX.getValue() / 100.0),
          ((double)mc.displayHeight - (double)n2 * value) * (this.posY.getValue() / 100.0),

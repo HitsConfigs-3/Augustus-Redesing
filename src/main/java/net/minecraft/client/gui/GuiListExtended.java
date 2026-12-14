@@ -8,7 +8,7 @@ public abstract class GuiListExtended extends GuiSlot {
    }
 
    public boolean mouseClicked(int mouseX2, int mouseY2, int mouseButton) {
-      if (this.isMouseYWithinSlotBounds(mouseY2)) {
+      if (mouseY2 >= this.top && mouseY2 <= this.bottom) {
          int n = this.getSlotIndexFromScreenCoords(mouseX2, mouseY2);
          if (n >= 0) {
             int n2 = this.left + this.width / 2 - this.getListWidth() / 2 + 2;

@@ -1,3 +1,17 @@
+3.0.0 (11.12.2026):
+-improved Play Multiplayer and Select World with the Augustus Options design, clearer lists and dedicated selection details
+-improved the seven Augustus Options views, including account switching and background previews
+-fixed premium accounts being restored by IRC after switching profiles or removing the account
+-added the Augustus Redesing user interface across the whole client
+-added the new frosted-glass Settings screen with a live blurred background
+-added redesigned Account Manager, Proxy Manager, Config Migrator, Background, Changelog and Credits pages
+-added the Augustus IRC chat client with channel list, direct messages and tabbed settings
+-added the refreshed Tabler icon set used across every menu
+-added page transitions and hover animations across the client menus
+-improved the in-game pause menu layout and its icons
+-improved overall menu navigation, spacing and readability
+-fixed assorted visual glitches in the modern menus
+
 b4.23.3 (04.06.2026):
 -added KBDisplacement module
 -added GenerateNewRandomizationOnlyAfterAccountchange to ClientSpoofer

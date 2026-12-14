@@ -46,16 +46,8 @@ public class ProxyListEntry implements MC {
       this.hovered = isHovered;
       float hover = owner.menuHover("proxy." + System.identityHashCode(this), isHovered);
 
-      owner.menuRow((float)x, (float)y, (float)width, (float)height, hover, 1.0F);
-      float radius = Math.min(6.0F, Math.min((float)width, (float)height) * 0.5F);
       int accent = UiTheme.accentColor();
-      if (flag) {
-         GlassRenderer.drawRoundedRect((float)x, (float)y, (float)width, (float)height, radius,
-               UiTheme.withAlpha(accent, 34));
-         GlassRenderer.drawRoundedOutline((float)x, (float)y, (float)width, (float)height, radius, 1.4F,
-               UiTheme.withAlpha(accent, 245));
-         ClientMenuTab.menuAccentRail((float)x + 3.5F, (float)y, (float)height, 0.95F);
-      }
+      ClientMenuTab.menuSelection(x, y, width, height, flag, hover);
 
       ProxyEntry activeProxy = Augustus.getInstance().getProxy();
       boolean isActive = activeProxy != null && activeProxy.matches(this.proxyEntry);
@@ -70,7 +62,7 @@ public class ProxyListEntry implements MC {
 
       // Leading icon badge
       float iconBox = 20.0F;
-      float iconX = (float)x + (flag ? 11.0F : 9.0F);
+      float iconX = (float)x + 10.0F;
       float iconY = (float)y + ((float)height - iconBox) * 0.5F;
       int badgeBg = isActive ? 0x2E4ADE80 : (this.isFavorite() ? 0x2EFBBF24 : UiTheme.withAlpha(accent, 36));
       int iconTint = isActive ? 0xFF4ADE80 : (this.isFavorite() ? 0xFFFBBF24 : UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.35F));

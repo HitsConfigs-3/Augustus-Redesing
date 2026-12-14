@@ -20,8 +20,9 @@ import net.minecraft.util.MathHelper;
 
 public class Coordinates extends Module implements RenderListener {
    public final DoubleValue posX;
+   public net.augustus.ui.quickmenu.HudPlacement hudPlacement;
    public final DoubleValue posY;
-   private final DoubleValue scale;
+   public final DoubleValue scale;
    private final ColorSetting labelColor;
    private final ColorSetting valueColor;
    private final BooleanValue backGround;
@@ -89,7 +90,10 @@ public class Coordinates extends Module implements RenderListener {
          int n9 = MathHelper.ceiling_double_int(d);
          int n10 = MathHelper.ceiling_double_int(d2);
          String str = "X: " + n + "  Y: " + n2 + "  Z: " + n3;
-         f2 = (float)mc.fontRendererObj.getStringWidth(str);
+          f2 = (float)mc.fontRendererObj.getStringWidth(str);
+          int fontHeight = mc.fontRendererObj.FONT_HEIGHT;
+          this.hudPlacement = new net.augustus.ui.quickmenu.HudPlacement(this.scale.getValue() / sr.getScaleFactor(),
+                -1, -1, f2 + 2, fontHeight + 2, f2, fontHeight);
          n6 = (int)((double)((float)n9 - f2) * (this.posX.getValue() / 100.0));
          n7 = (int)((double)(n10 - mc.fontRendererObj.FONT_HEIGHT) * (this.posY.getValue() / 100.0));
          n8 = this.backgroundColor.getColorInt((byte)0);

@@ -1,3 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M6 11a6 6 0 0 1 12 0v2.2l-2 1.7V18H8v-3.1l-2-1.7z" stroke-width="2.2"/><circle cx="9.4" cy="10.6" r="1.35" fill="#FFFFFF" stroke="none"/><circle cx="14.6" cy="10.6" r="1.35" fill="#FFFFFF" stroke="none"/><path d="M12 13l-0.9 1.7h1.8z" stroke-width="1.4"/><path d="M10 18v1.6 M12 18v1.6 M14 18v1.6" stroke-width="1.4"/><path d="M19.4 3.5L19.944 4.656000000000001L21.099999999999998 5.2L19.944 5.744L19.4 6.9L18.855999999999998 5.744L17.7 5.2L18.855999999999998 4.656000000000001Z" fill="#FFFFFF" stroke="none"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <path d="M5 7 L8 3 L16 3 L19 7 L19 14 L16 17 L16 21 L8 21 L8 17 L5 14 Z" fill="#fff" fill-opacity=".25"/>
+  <path d="M5 7 L8 3 L16 3 L19 7 L19 14 L16 17 L16 21 L8 21 L8 17 L5 14 Z M10 18 L10 21 M14 18 L14 21" fill="none" stroke="#fff" stroke-width="1.32" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M7 9 L11 10 L10 13 L7 13 Z M17 9 L13 10 L14 13 L17 13 Z M12 14 L13.5 16 L10.5 16 Z M2 5 L3 3 L4 5 L3 7 Z M21 19 L22 16 L23 19 L22 22 Z" fill="#fff" fill-opacity=".81"/>
 </svg>

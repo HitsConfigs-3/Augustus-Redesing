@@ -121,9 +121,16 @@ public class AccountAuthenticator implements MC {
    }
 
    private static void applySession(String str, String str2, String str3, StepPlayerCertificates.PlayerCertificates playerCertificates, AccountEntry accountEntry) {
-      mc.setSession(new Session(str, str2, str3, "msn", playerCertificates, accountEntry));
+      if (accountEntry != null && !AccountManagerScreen.accounts.contains(accountEntry)) return;
+      Session session = new Session(str, str2, str3, "mojang", playerCertificates, accountEntry);
+      if (!net.augustus.irc.IrcManager.isPremiumSession(session)) {
+         net.augustus.irc.IrcManager.getInstance().disableAutoNick();
+      }
+      mc.setSession(session);
       recordLoggedInUsername(str);
-      AccountManagerScreen.instance.setStatus("Logged in successfully!", Color.GREEN);
+      AccountManagerScreen.instance.onSessionChanged(accountEntry);
+      Augustus.getInstance().getConfigManager().saveAllAsync();
+      AccountManagerScreen.instance.setStatus("Signed in as " + str, Color.GREEN);
       playSuccessSound();
    }
 
@@ -149,6 +156,8 @@ public class AccountAuthenticator implements MC {
       while (it.hasNext()) {
          AccountEntry accountEntry = (AccountEntry)it.next();
          if (accountEntry.getUsername().equals(str) && accountLoginType == accountEntry.getLoginType()) {
+            accountEntry.updateAccountData(json, str);
+            accountEntry.setWorking(true);
             return accountEntry;
          }
       }
@@ -213,7 +222,7 @@ public class AccountAuthenticator implements MC {
          accountEntry.setWorking(false);
       }
 
-      AccountManagerScreen.instance.setStatus("Login Failed", Color.RED);
+      AccountManagerScreen.instance.setStatus("Sign-in failed. Check your account and try again.", Color.RED);
       playFailureSound();
    }
 

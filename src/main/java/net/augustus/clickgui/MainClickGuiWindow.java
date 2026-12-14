@@ -862,6 +862,9 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       if (keyCode == 1 && (this.keybindListeningModule != null || this.searchFocused || (this.selectedModule != null && this.selectedModule.isBindingKey()))) {
          return true;
       }
+      if (keyCode == Keyboard.KEY_ESCAPE && this.isVisible() && this.viewingModuleSettings) {
+         return true;
+      }
       if ((keyCode == 28 || keyCode == 156) && this.searchFocused) {
          return true;
       }
@@ -1249,6 +1252,13 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // fixed outer window and strictly tighter than the content viewport.
       this.clipToShell();
 
+      if (this.activeSidebarTab != SidebarTab.CONFIGS || this.viewingModuleSettings) {
+         // Protect the reading area from bright terrain without changing the glass shell.
+         int paneX = this.layoutOffsetX() - 10;
+         GlassRenderer.drawRoundedGradientBox(paneX, GRID_TOP_Y - 8, width - paneX - 12,
+               Math.max(0, height - GRID_TOP_Y - 4), 12.0F, fadedArgb(0xA810111C), fadedArgb(0xBE0D0E17),
+               0, 0.0F, 0.0F);
+      }
       this.drawSidebar(uiMouseX, uiMouseY, width, height, accentColor, textColor, dividerColor);
       this.drawHeader(uiMouseX, uiMouseY, width, accentColor, textColor, outlineColor, windowBlur);
 
@@ -3082,7 +3092,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          searchH,
          this.searchQuery,
          this.searchFocused,
-         "Search modules...",
+          searchW >= 200 ? "Search modules..." : "Search...",
          LucideIcon.SEARCH,
          true,
          mouseX,
@@ -3091,6 +3101,16 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          FontManager.interMedium,
          HEADER_WELL_RADIUS
       );
+      if (!this.searchFocused && this.searchQuery.isEmpty()) {
+         String shortcut = "Ctrl+F";
+         float badgeW = FontManager.interSmall.getStringWidth(shortcut) + 12.0F;
+         float badgeX = rightEdge - badgeW - 8.0F;
+         float badgeY = searchY + (searchH - 18.0F) * 0.5F;
+         GlassRenderer.drawRoundedBox(badgeX, badgeY, badgeW, 18.0F, 4.0F,
+               fadedArgb(0x401B2030), fadedArgb(0x45C2C7D8), 1.0F);
+         FontManager.interSmall.drawCenteredStringInBox(shortcut, badgeX, badgeY, badgeW, 18.0F,
+               fadedArgb(0xFFD4D8E5));
+      }
       return searchX;
    }
 
@@ -3435,8 +3455,9 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       int outlineColor,
       boolean windowBlur
    ) {
-      int idleOrActiveBorder = UiTheme.lerpArgb(UiTheme.glassBorderColor(), UiTheme.withAlpha(UiTheme.accentSoftGlow(), 195), enableT);
-      int cardBorder = fadedArgb(listeningBind ? 0xFFF59E0B : UiTheme.lerpArgb(idleOrActiveBorder, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 240), hoverT));
+       int idleOrActiveBorder = UiTheme.lerpArgb(0x36B5BBCF, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 195), enableT);
+       int hoverBorder = UiTheme.lerpArgb(0x78CBD0E2, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 230), enableT);
+       int cardBorder = fadedArgb(listeningBind ? 0xFFF59E0B : UiTheme.lerpArgb(idleOrActiveBorder, hoverBorder, hoverT));
       float borderW = hovered || listeningBind ? UiTheme.THICK_BORDER_THICKNESS : UiTheme.BORDER_THICKNESS;
       float blurR = ClientManagers.moduleManager.clickGui.getBlurRadius();
       if (!windowBlur && ClientManagers.moduleManager.clickGui.isOptionBlurActive() && blurR > 0.05F) {
@@ -3448,6 +3469,30 @@ public class MainClickGuiWindow extends ClickGuiWindow {
 
    private ModernToggleSwitch getModuleRowSwitch(Module module) {
       return this.moduleListSwitches.computeIfAbsent(module, m -> new ModernToggleSwitch());
+   }
+
+   private boolean showModuleCategoryBadge() {
+      return this.allCategoriesSelected;
+   }
+
+   private static float rowSwitchWidth(boolean compact) {
+      return compact ? 32.0F : 42.4F;
+   }
+
+   private static float rowSwitchHeight(boolean compact) {
+      return compact ? 16.0F : 23.8F;
+   }
+
+   private static float rowSwitchX(int x, int width, boolean compact) {
+      return x + width - (compact ? 11.0F : 14.0F) - rowSwitchWidth(compact);
+   }
+
+   private static float gridSwitchX(int x, int width) {
+      return x + width - 14.0F - rowSwitchWidth(false);
+   }
+
+   private static float gridSwitchY(int y, int height) {
+      return y + height - 10.0F - rowSwitchHeight(false);
    }
 
    private boolean shouldShowRowKeybind(Module module, boolean listeningBind) {
@@ -3538,10 +3583,9 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // Every number here is measured off the target's own module rows: the toggle track is a 42.4 x 23.8
       // pill sitting 14.0 in from the row's trailing edge, the gear is a 16.8 glyph whose centre is 91.3
       // in from that edge (22.5 clear of the toggle), and the row's text column starts 13.5 in.
-      float rightPad = compact ? 11.0F : 14.0F;
-      float switchW = compact ? 32.0F : 42.4F;
-      float switchH = compact ? 16.0F : 23.8F;
-      float switchX = (float)(rowX + rowW) - rightPad - switchW;
+       float switchW = rowSwitchWidth(compact);
+       float switchH = rowSwitchHeight(compact);
+       float switchX = rowSwitchX(rowX, rowW, compact);
       float switchY = (float)rowY + ((float)rowH - switchH) * 0.5F;
       this.getModuleRowSwitch(module).render(switchX, switchY, switchW, switchH, enabled, mouseX, mouseY);
 
@@ -3596,15 +3640,16 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       float textMaxW = Math.max(60.0F, clusterLeft - 14.0F - textLeft);
       int nameColor = fadedArgb(UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.TEXT_PRIMARY, Math.max(enableT, hoverT)));
       String catLabel = this.formatCategoryName(module.getCategorys());
-      float catPillW = FontManager.interSmall.getStringWidth(catLabel) + 12.0F;
+       boolean showBadge = this.showModuleCategoryBadge();
+       float catPillW = showBadge ? FontManager.interSmall.getStringWidth(catLabel) + 12.0F : 0.0F;
 
       if (compact) {
-         float maxTitleW = Math.max(50.0F, textMaxW - catPillW - 10.0F);
+          float maxTitleW = Math.max(50.0F, textMaxW - catPillW - (showBadge ? 8.0F : 0.0F));
          String safeTitle = ModernSettingsPanel.trimToWidth(FontManager.interSemiBold, module.getGuiTitle(), maxTitleW);
          FontManager.interSemiBold.drawVerticallyCenteredString(safeTitle, (double)textLeft, (double)rowY + pressT * 0.3, (double)rowH, nameColor);
 
          float pillX = textLeft + FontManager.interSemiBold.getStringWidth(safeTitle) + 8.0F;
-         if (pillX + catPillW <= textLeft + textMaxW) {
+          if (showBadge && pillX + catPillW <= textLeft + textMaxW) {
             float pillH = 16.0F;
             float pillY = (float)rowY + ((float)rowH - pillH) * 0.5F;
             // A capsule, not a rounded rectangle: the category badge is a label-sized object, and half its
@@ -3617,7 +3662,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          // Measured off the target: the name's cap centre sits 23.1 below the card's top edge (card top
          // 119.2, name centre 142.2), so with a 61px card the title's top lands here.
          float titleY = (float)rowY + 14.0F + pressT * 0.3F;
-         float maxTitleW = Math.max(60.0F, textMaxW - catPillW - 10.0F);
+          float maxTitleW = Math.max(60.0F, textMaxW - catPillW - (showBadge ? 17.3F : 0.0F));
           CustomFontUtil nameFace = this.cardTitleFont();
           String safeTitle = ModernSettingsPanel.trimToWidth(nameFace, module.getGuiTitle(), maxTitleW);
           nameFace.drawString(safeTitle, (double)textLeft, (double)titleY, nameColor);
@@ -3627,15 +3672,15 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          float pillH = 20.4F;
           float pillX = textLeft + nameFace.getStringWidth(safeTitle) + 17.3F;
           float pillY = titleY + (nameFace.getFontHeight() - pillH) * 0.5F;
-         if (pillX + catPillW <= textLeft + textMaxW) {
+          if (showBadge && pillX + catPillW <= textLeft + textMaxW) {
             this.drawCategoryBadge(pillX, pillY, catPillW, pillH, catLabel);
          }
 
          String rawDesc = module.getDescription() != null ? module.getDescription().trim() : "";
-         String sub = rawDesc.isEmpty() ? catLabel + " module — Click to toggle" : rawDesc;
+          String sub = rawDesc.isEmpty() ? "Click to open settings" : rawDesc;
          CustomFontUtil descFace = this.cardDescFont();
           String safeSub = ModernSettingsPanel.trimToWidth(descFace, sub, textMaxW);
-         descFace.drawString(safeSub, (double)textLeft, (double)(titleY + nameFace.getFontHeight() + 6.0F), fadedArgb(UiTheme.mutedTextColor()));
+          descFace.drawString(safeSub, (double)textLeft, (double)(titleY + nameFace.getFontHeight() + 6.0F), fadedArgb(0xFFC2C9DB));
       }
    }
 
@@ -3720,7 +3765,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       List<String> lines = TextWrapper.wrapText(descSource, (int)descMaxW, FontManager.interRegular);
       float descY = titleY + FontManager.interSemiBold.getFontHeight() + 5.0F;
       float lineStep = FontManager.interRegular.getFontHeight() + 2.5F;
-      int descCol = fadedArgb(UiTheme.lerpArgb(UiTheme.mutedTextColor(), UiTheme.TEXT_SECONDARY, hoverT * 0.45F));
+       int descCol = fadedArgb(0xFFC2C9DB);
       for (int li = 0; li < Math.min(2, lines.size()); li++) {
          String lineText = lines.get(li);
          if (li == 1 && lines.size() > 2) {
@@ -3739,8 +3784,10 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       float catW = FontManager.interSmall.getStringWidth(catLabel) + 12.0F;
       // Same chip material as the list and compact rows: a grid card is the same object with a
       // different shell, so its category badge may not be the only black one.
-      this.drawCategoryBadge(cursorX, footerY, catW, footerH, catLabel);
-      cursorX += catW + 6.0F;
+       if (this.showModuleCategoryBadge()) {
+          this.drawCategoryBadge(cursorX, footerY, catW, footerH, catLabel);
+          cursorX += catW + 6.0F;
+       }
 
       if (this.shouldShowRowKeybind(module, listeningBind)) {
          String keyLabel = listeningBind ? "..." : KeyboardInputUtil.getKeyDisplayName(module.getKeyCode());
@@ -3753,20 +3800,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          }
       }
 
-      // Clean subtle status indicator on bottom-right
-      String statusText = enabled ? "Active" : (cardHover ? "Enable" : "Off");
-      float statusTextW = FontManager.interSmall.getStringWidth(statusText);
-      float statusRight = (float)(cardX + cardW) - padX;
-      float dotR = 2.6F;
-      float dotCx = statusRight - statusTextW - 7.0F - dotR;
-      float dotCy = footerY + footerH * 0.5F;
-      int dotCol = fadedArgb(UiTheme.lerpArgb(UiTheme.withAlpha(UiTheme.mutedTextColor(), 130), UiTheme.enabledColor(), enableT));
-      if (enableT > 0.05F) {
-         GlassRenderer.drawCircle(dotCx, dotCy, 4.4F, fadedArgb(UiTheme.withAlpha(UiTheme.enabledColor(), Math.round(54.0F * enableT))));
-      }
-      GlassRenderer.drawCircle(dotCx, dotCy, dotR, dotCol);
-      int statusFg = fadedArgb(UiTheme.lerpArgb(UiTheme.lerpArgb(UiTheme.disabledTextColor(), UiTheme.secondaryTextColor(), hoverT), UiTheme.TEXT_PRIMARY, enableT));
-      FontManager.interSmall.drawVerticallyCenteredString(statusText, (double)(statusRight - statusTextW), (double)footerY, (double)footerH, statusFg);
+       this.getModuleRowSwitch(module).render(gridSwitchX(cardX, cardW), gridSwitchY(cardY, cardH),
+             rowSwitchWidth(false), rowSwitchHeight(false), enabled, mouseX, mouseY);
    }
 
    private float[] getCardAnimState(Module module, boolean hovered, boolean enabled) {
@@ -3928,9 +3963,11 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       return Character.toUpperCase(raw.charAt(0)) + raw.substring(1);
    }
 
-   private void openModuleSettings(Module module) {
-      if (module != null) {
-         this.popupHost.close();
+    private void openModuleSettings(Module module) {
+       if (module != null) {
+          this.popupHost.close();
+          this.searchFocused = false;
+          this.moduleScrollBar.resetPendingScroll();
          this.selectedModule = module;
          this.lastViewedModule = module;
          this.viewingModuleSettings = true;
@@ -3938,7 +3975,15 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          this.contextMenuCategory = null;
          this.contextMenuSetting = null;
          this.triggerContentTransition(1.0F);
-      }
+       }
+    }
+
+   private void returnToModuleList() {
+      this.popupHost.close();
+      this.viewingModuleSettings = false;
+      this.contextMenuSetting = null;
+      this.moduleScrollBar.resetPendingScroll();
+      this.triggerContentTransition(-1.0F);
    }
 
    @Override
@@ -4027,11 +4072,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       float arrowHalfW = 78.6F * 0.5F;
       float backX = arrowWellX;
       float fwdX = arrowWellX + arrowHalfW;
-      if (mouseButton == 0 && RenderUtil.isHovered(backX, HEADER_WELL_Y, arrowHalfW, HEADER_WELL_H, mouseX, mouseY) && this.viewingModuleSettings) {
-         this.popupHost.close();
-         this.viewingModuleSettings = false;
-         this.contextMenuSetting = null;
-         this.triggerContentTransition(-1.0F);
+       if (mouseButton == 0 && RenderUtil.isHovered(backX, HEADER_WELL_Y, arrowHalfW, HEADER_WELL_H, mouseX, mouseY) && this.viewingModuleSettings) {
+          this.returnToModuleList();
          return;
       }
       if (mouseButton == 0 && RenderUtil.isHovered(fwdX, HEADER_WELL_Y, arrowHalfW, HEADER_WELL_H, mouseX, mouseY) && !this.viewingModuleSettings && this.lastViewedModule != null) {
@@ -4234,14 +4276,17 @@ public class MainClickGuiWindow extends ClickGuiWindow {
                if (RenderUtil.isHovered((float)cardX, (float)cardY, (float)cardW, (float)cardH, mouseX, mouseY)) {
                   int gearX = cardX + cardW - 36;
                   int gearY = cardY + 10;
-                  if (mouseButton == 1 || (mouseButton == 0 && RenderUtil.isHovered((float)gearX, (float)gearY, 24.0F, 24.0F, mouseX, mouseY))) {
-                     this.openModuleSettings(module);
-                  } else if (mouseButton == 0) {
-                     if (this.activeSidebarTab == SidebarTab.KEYBINDS) {
-                        this.keybindListeningModule = module;
-                     } else {
-                        module.toggle();
-                     }
+                   if (mouseButton == 1 || (mouseButton == 0 && RenderUtil.isHovered((float)gearX, (float)gearY, 24.0F, 24.0F, mouseX, mouseY))) {
+                      this.openModuleSettings(module);
+                   } else if (mouseButton == 0) {
+                      if (RenderUtil.isHovered(gridSwitchX(cardX, cardW), gridSwitchY(cardY, cardH),
+                            rowSwitchWidth(false), rowSwitchHeight(false), mouseX, mouseY)) {
+                         module.toggle();
+                      } else if (this.activeSidebarTab == SidebarTab.KEYBINDS) {
+                         this.keybindListeningModule = module;
+                      } else {
+                         this.openModuleSettings(module);
+                      }
                   }
                   break;
                }
@@ -4250,10 +4295,10 @@ public class MainClickGuiWindow extends ClickGuiWindow {
             boolean compact = this.moduleViewMode == ModuleViewMode.COMPACT;
             int rowH = compact ? 34 : 61;
             int gap = compact ? 5 : 8;
-            float rightPad = compact ? 11.0F : 14.0F;
             // Same measured controls the draw path uses (42.4 x 23.8 toggle, 24px gear square), so a click
             // can never land on a control the pointer is not visibly over.
-            float switchW = compact ? 32.0F : 42.4F;
+             float switchW = rowSwitchWidth(compact);
+             float switchH = rowSwitchHeight(compact);
             float gearSize = compact ? 22.0F : 24.0F;
 
             for (int i = 0; i < this.filteredModules.size(); i++) {
@@ -4272,7 +4317,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
                   rowY = areaTop + i * (rowH + gap) + this.moduleScrollOffset;
                }
                if (RenderUtil.isHovered((float)hitX, (float)rowY, (float)hitW, (float)rowH, mouseX, mouseY)) {
-                  float switchX = (float)(hitX + hitW) - rightPad - switchW;
+                   float switchX = rowSwitchX(hitX, hitW, compact);
+                   float switchY = rowY + (rowH - switchH) * 0.5F;
                   float gearX = switchX - (compact ? 6.0F : 14.0F) - gearSize;
                   float gearY = (float)rowY + ((float)rowH - gearSize) * 0.5F;
 
@@ -4290,10 +4336,14 @@ public class MainClickGuiWindow extends ClickGuiWindow {
                   if (mouseButton == 1 || clickedGear) {
                      this.openModuleSettings(module);
                   } else if (mouseButton == 0) {
-                     if (clickedBind || this.activeSidebarTab == SidebarTab.KEYBINDS) {
-                        this.keybindListeningModule = module;
-                     } else {
-                        module.toggle();
+                      if (clickedBind) {
+                         this.keybindListeningModule = module;
+                      } else if (RenderUtil.isHovered(switchX, switchY, switchW, switchH, mouseX, mouseY)) {
+                         module.toggle();
+                      } else if (this.activeSidebarTab == SidebarTab.KEYBINDS) {
+                         this.keybindListeningModule = module;
+                      } else {
+                         this.openModuleSettings(module);
                      }
                   }
                   break;
@@ -4424,7 +4474,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          return;
       }
 
-      if ((Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL)) && keyCode == Keyboard.KEY_F && !this.viewingModuleSettings) {
+       if ((Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL))
+             && keyCode == Keyboard.KEY_F && !this.viewingModuleSettings && this.activeSidebarTab != SidebarTab.CONFIGS) {
          this.searchFocused = true;
          this.searchCursorTime = System.currentTimeMillis();
          return;
@@ -4458,8 +4509,13 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          }
       }
 
-      if (this.viewingModuleSettings) {
-         this.settingsPanel.keyTyped(typedChar, keyCode);
+       if (this.viewingModuleSettings) {
+          if (keyCode == Keyboard.KEY_ESCAPE && !this.settingsPanel.isAnySettingFocused()
+                && (this.selectedModule == null || !this.selectedModule.isBindingKey())) {
+             this.returnToModuleList();
+             return;
+          }
+          this.settingsPanel.keyTyped(typedChar, keyCode);
       }
       ClickGuiListener.postClickGuiRender();
    }

@@ -30,6 +30,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.augustus.Augustus;
 import net.augustus.alt.AltUsernameGenerator;
 import net.augustus.config.ClientSettingsConfigFile;
+import net.augustus.irc.IrcManager;
 import net.augustus.render.RenderUtil;
 import net.augustus.settings.property.BooleanProperty;
 import net.augustus.settings.property.StringProperty;
@@ -58,13 +59,10 @@ import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.Session;
 import org.apache.commons.lang3.Validate;
 
-/**
- * Account Manager view: Augustus-styled frosted glass workspace with 3 left-column form/action cards,
- * full-height right-column saved accounts glass container, crisp smaller Inter typography, Tabler icons,
- * and cursor-tracking hover glow.
- */
+/** The selected row is independent of the session currently in use. */
 public class AccountManagerScreen extends ClientMenuTab {
    public static AccountManagerScreen instance;
    public static List randomNames = new ArrayList();
@@ -80,12 +78,8 @@ public class AccountManagerScreen extends ClientMenuTab {
 
    private float leftX;
    private float leftW;
-   private float rightX;
-   private float rightW;
    private float cardPad;
-   private float rowGap;
    private float colGap;
-   private float labelH;
    private float signInY;
    private float signInH;
    private float emailLabelY;
@@ -98,7 +92,6 @@ public class AccountManagerScreen extends ClientMenuTab {
    private float methodsRow1Y;
    private float methodsRow2Y;
    private float manageY;
-   private float manageH;
    private float manageRow1Y;
    private float manageRow2Y;
    private float detailY;
@@ -113,6 +106,49 @@ public class AccountManagerScreen extends ClientMenuTab {
    private float loginW;
    private float generateX;
    private float generateW;
+   private float controlX;
+   private float controlW;
+   private static final String[] MODES = {"Profiles", "+ Add account"};
+   private boolean adding;
+   private AccountEntry pendingRemoval;
+   private final List<GuiButton> signInButtons = new ArrayList<>();
+   private GlassMenuButton switchButton, linkButton, removeButton, cleanButton, signOutButton, cancelButton, confirmButton;
+
+   @Override public String[] menuSubTabs() { return MODES; }
+   @Override public int menuActiveSubTab() { return this.adding ? 1 : 0; }
+
+   @Override
+   public void onMenuSubTabSelected(int index) {
+      this.pendingRemoval = null;
+      this.adding = index == 1;
+      this.refreshControls();
+   }
+
+   @Override
+   public boolean cancelPendingAction() {
+      if (this.pendingRemoval == null) return false;
+      this.pendingRemoval = null;
+      this.refreshControls();
+      return true;
+   }
+
+   @Override
+   public void onGuiClosed() {
+      this.pendingRemoval = null;
+      super.onGuiClosed();
+   }
+
+   public boolean loginPending() {
+      return this.activeLoginTask != null && !this.activeLoginTask.isDone();
+   }
+
+   public void onSessionChanged(AccountEntry entry) {
+      this.selectedAccount = entry;
+      this.pendingRemoval = null;
+      this.adding = entry == null && accounts.isEmpty();
+      if (this.emailOrTokenField != null) this.emailOrTokenField.setText("");
+      if (this.passwordField != null) this.passwordField.setText("");
+   }
 
    @Override
    public LucideIcon getTabIcon() {
@@ -126,100 +162,99 @@ public class AccountManagerScreen extends ClientMenuTab {
       float row = TabbedMenuScreen.rowH();
       float top = TabbedMenuScreen.bodyTop();
 
-      this.cardPad = clamp(Math.round(row * 0.45F), 9.0F, 12.0F);
-      this.rowGap = clamp(Math.round(row * 0.25F), 5.0F, 7.0F);
-      this.colGap = clamp(Math.round(gap * 0.65F), 6.0F, 8.0F);
-      this.labelH = menuCaptionHeight();
-
-      this.leftX = pageX;
-      this.leftW = clamp(Math.round(pageW * 0.455F), 150.0F, 375.0F);
-      if (this.leftW > pageW - 148.0F) {
-         this.leftW = Math.max(140.0F, pageW - 148.0F);
-      }
-      this.rightX = this.leftX + this.leftW + gap;
-      this.rightW = Math.max(130.0F, TabbedMenuScreen.contentX() + pageW - this.rightX);
-
-      // Card 1 - Sign in form
-      this.signInY = top;
-      this.emailLabelY = this.signInY + this.cardPad;
-      this.emailFieldY = this.emailLabelY + this.labelH + 4.0F;
-      this.passwordLabelY = this.emailFieldY + row + this.rowGap + 1.0F;
-      this.passwordFieldY = this.passwordLabelY + this.labelH + 4.0F;
-      this.signInButtonY = this.passwordFieldY + row + this.rowGap + 2.0F;
-      this.signInH = this.signInButtonY + row + this.cardPad - this.signInY;
-
-      float innerW = this.leftW - this.cardPad * 2.0F;
-      this.loginW = Math.round((innerW - this.colGap) * 0.50F);
-      this.loginX = this.leftX + this.cardPad;
-      this.generateX = this.loginX + this.loginW + this.colGap;
-      this.generateW = Math.max(40.0F, innerW - this.loginW - this.colGap);
-
-      // Card 2 - Alternative sign-in methods
-      this.methodsY = this.signInY + this.signInH + gap;
-      this.methodsRow1Y = this.methodsY + this.cardPad;
-      this.methodsRow2Y = this.methodsRow1Y + row + this.rowGap;
-      this.methodsH = this.methodsRow2Y + row + this.cardPad - this.methodsY;
-
-      // Card 3 - Housekeeping & Altshop
-      this.manageY = this.methodsY + this.methodsH + gap;
-      this.manageRow1Y = this.manageY + this.cardPad;
-      this.manageRow2Y = this.manageRow1Y + row + this.rowGap;
-      this.manageH = this.manageRow2Y + row + this.cardPad - this.manageY;
-
-      // Card 4 - Selected account details when vertical space permits
-      float linePitch = Math.max(menuSmallHeight() + 2.5F, 11.5F);
-      float detailNeeded = this.cardPad * 2.0F + 6.0F * linePitch + 24.0F;
-      float remaining = TabbedMenuScreen.bodyBottom() - (this.manageY + this.manageH + gap);
-      this.detailY = this.manageY + this.manageH + gap;
-      this.detailH = remaining < 78.0F ? 0.0F : Math.min(remaining, detailNeeded);
-
-      // Right Panel - Full-height frosted glass container
-      this.listX = this.rightX;
-      this.listW = this.rightW;
+      this.cardPad = 0.0F;
+      this.colGap = 8.0F;
+      float listW = Math.round((pageW - gap) * 0.45F);
+      this.listX = pageX;
+      this.listW = listW;
       this.listTop = top;
-      this.listHeadingY = top + this.cardPad;
-      this.rowsTop = this.listHeadingY + this.labelH + 8.0F;
-      this.rowsBottom = TabbedMenuScreen.bodyBottom();
+      this.listHeadingY = top;
+      this.rowsTop = top + 28.0F;
+      this.rowsBottom = TabbedMenuScreen.bodyBottom() - row - 10.0F;
+
+      this.leftX = pageX + listW + gap;
+      this.leftW = Math.max(190.0F, pageX + pageW - this.leftX);
+
+      this.signInY = top;
+      this.controlX = this.leftX + Math.round(this.leftW * 0.31F);
+      this.controlW = this.leftX + this.leftW - this.controlX;
+
+      this.emailLabelY = this.signInY + 28.0F;
+      this.emailFieldY = this.emailLabelY;
+      this.passwordLabelY = this.emailLabelY + row + 8.0F;
+      this.passwordFieldY = this.passwordLabelY;
+      this.signInButtonY = this.passwordLabelY + row + 8.0F;
+      this.signInH = this.signInButtonY + row + 2.0F - this.signInY;
+
+      this.loginW = Math.round((this.controlW - this.colGap) * 0.50F);
+      this.loginX = this.controlX;
+      this.generateX = this.loginX + this.loginW + this.colGap;
+      this.generateW = Math.max(40.0F, this.controlW - this.loginW - this.colGap);
+
+      this.methodsY = this.signInY + this.signInH + 22.0F;
+      this.methodsRow1Y = this.methodsY + 26.0F;
+      this.methodsRow2Y = this.methodsRow1Y + row + 8.0F;
+      this.methodsH = this.methodsRow2Y + row - this.methodsY;
+      this.manageRow1Y = top + 30.0F;
+      this.detailY = this.manageRow1Y + row + 16.0F;
+      boolean hasServers = this.selectedAccount != null && (!this.selectedAccount.getBannedServerIcons().isEmpty()
+            || !this.selectedAccount.getUnbannedServerIcons().isEmpty());
+      this.detailH = Math.min(hasServers ? 190.0F : 120.0F, TabbedMenuScreen.bodyBottom() - this.detailY - row - 48.0F);
+      this.manageY = this.detailY + this.detailH + 12.0F;
+      this.manageRow2Y = this.manageY + 26.0F;
    }
 
    @Override
    public void drawChromeBehind() {
       this.layoutCards();
-      this.menuGlassPanel(this.leftX, this.signInY, this.leftW, this.signInH, 0.0F, 1.0F);
-      this.menuGlassPanel(this.leftX, this.methodsY, this.leftW, this.methodsH, 0.0F, 1.0F);
-      this.menuGlassPanel(this.leftX, this.manageY, this.leftW, this.manageH, 0.0F, 1.0F);
-
-      if (this.detailH > 0.0F && this.selectedAccount != null) {
-         this.menuGlassPanel(this.leftX, this.detailY, this.leftW, this.detailH, 0.0F, 1.0F);
-      }
-
-      menuSectionLabel("EMAIL OR TOKEN", this.leftX + this.cardPad, this.emailLabelY, 1.0F);
-      menuSectionLabel("PASSWORD", this.leftX + this.cardPad, this.passwordLabelY, 1.0F);
-
-      // Right full-height glass panel
-      this.menuGlassPanel(this.listX, this.listTop, this.listW, Math.max(0.0F, this.rowsBottom - this.listTop), 0.0F, 1.0F);
-
-      menuSectionLabel("ACCOUNTS", this.listX + this.cardPad, this.listHeadingY, 1.0F);
-      String count = String.valueOf(accounts.size());
-      InterFontUtil capFace = menuCaptionFont();
-      if (capFace != null) {
-         float cw = capFace.getStringWidth(count);
-         capFace.drawStringWithShadow(count, (double)(this.listX + this.listW - this.cardPad - cw),
-               (double)this.listHeadingY, UiTheme.scaleAlpha(TEXT_SUB, 0.80F));
-      }
-
+      this.refreshControls();
+      float columnGap = TabbedMenuScreen.gap();
+      menuColumnDivider(this.listX + this.listW + columnGap * 0.5F, this.listTop, TabbedMenuScreen.bodyBottom());
+      menuSettingsSection("SAVED ACCOUNTS", this.listX, this.listHeadingY);
+      menuTextRight(String.valueOf(accounts.size()), this.listX + this.listW, this.listHeadingY + 2.0F, TEXT_SUB);
       if (accounts.isEmpty()) {
-         this.menuEmptyState(
-            this.listX,
-            this.rowsTop,
-            this.listW,
-            Math.max(0.0F, this.rowsBottom - this.rowsTop - 8.0F),
-            LucideIcon.USERS,
-            "No accounts yet",
-            "Sign in with the form on the left, saved accounts stay here.",
-            false
-         );
+         this.menuEmptyState(this.listX, this.rowsTop, this.listW, this.rowsBottom - this.rowsTop,
+               LucideIcon.USERS, "No saved accounts", "Use Add account to sign in.", false);
       }
+      float footer = this.rowsBottom + 10.0F;
+      menuFadeDivider(this.listX, footer - 6.0F, this.listW);
+      String active = this.mc.getSession() == null ? "None" : this.mc.getSession().getUsername();
+      menuText(menuFit(menuBodyFont(), "Playing as: " + active, this.listW - 110.0F), this.listX,
+            footer + (TabbedMenuScreen.rowH() - menuTextHeight()) * 0.5F, TEXT_BASE);
+      if (!this.adding) {
+         if (this.pendingRemoval != null) {
+            menuSettingsSection("REMOVE ACCOUNT?", this.leftX, this.listTop);
+            menuText(menuFit(menuBodyFont(), "Remove " + this.pendingRemoval.getUsername() + " from this device?",
+                  this.leftW), this.leftX, this.listTop + 30.0F, TEXT_BASE);
+            menuSmallText(this.pendingRemoval.isActive() ? "You will switch to a temporary local profile."
+                  : "Your current session will stay active.", this.leftX, this.listTop + 50.0F, TEXT_SUB);
+            if (IrcManager.getInstance().isLinkedAccount(this.pendingRemoval)) {
+               menuSmallText("The local IRC link will also be removed.", this.leftX, this.listTop + 66.0F, TEXT_SUB);
+            }
+         } else if (this.selectedAccount != null) {
+            menuSettingsSection("SELECTED ACCOUNT", this.leftX, this.listTop);
+            menuTextRight(menuFit(menuBodyFont(), this.selectedAccount.getUsername(), this.leftW - 164.0F),
+                  this.leftX + this.leftW, this.listTop + 2.0F, TEXT_BASE);
+            menuFadeDivider(this.leftX, this.manageY - 12.0F, this.leftW);
+            menuSettingsSection("MANAGE ACCOUNTS", this.leftX, this.manageY);
+         } else {
+            this.menuEmptyState(this.leftX, this.listTop, this.leftW, this.rowsBottom - this.listTop,
+                  LucideIcon.USER, "Select an account", "Choose a saved profile or use Add account.", false);
+         }
+         return;
+      }
+      menuSettingsSection("SIGN IN", this.leftX, this.signInY);
+      menuSettingsSection("MORE OPTIONS", this.leftX, this.methodsY);
+
+      float layoutRow = TabbedMenuScreen.rowH();
+      float labelOffset = Math.max(0.0F, (layoutRow - menuTextHeight()) * 0.5F);
+      menuText("Account", this.leftX, this.emailLabelY + labelOffset, 0xFFE2E8F0);
+      menuText("Password", this.leftX, this.passwordLabelY + labelOffset, 0xFFE2E8F0);
+
+      menuFadeDivider(this.leftX, this.emailFieldY + layoutRow + 4.0F, this.leftW);
+      menuFadeDivider(this.leftX, this.passwordFieldY + layoutRow + 4.0F, this.leftW);
+      menuFadeDivider(this.leftX, this.signInButtonY + layoutRow + 4.0F, this.leftW);
+
    }
 
    @Override
@@ -233,15 +268,17 @@ public class AccountManagerScreen extends ClientMenuTab {
          map.put(serverData.serverIP, this.loadServerIconTexture(serverData, location));
       }
 
-      if (accounts.isEmpty()) {
-         Augustus.getInstance().getConfigManager().accountConfig.load();
-      }
-
       for (AccountEntry accountEntry : (Iterable<AccountEntry>)(accounts)) {
          accountEntry.refreshServerIcons(map);
       }
 
-      this.setStatus("Waiting...", Color.GREEN);
+      this.pendingRemoval = null;
+      this.signInButtons.clear();
+      if (!accounts.contains(this.selectedAccount)) {
+         AccountEntry active = this.mc.getSession() == null ? null : this.mc.getSession().getAccountEntry();
+         this.selectedAccount = accounts.contains(active) ? active : accounts.isEmpty() ? null : (AccountEntry)accounts.get(0);
+      }
+      this.adding = accounts.isEmpty();
       this.layoutCards();
 
       float row = TabbedMenuScreen.rowH();
@@ -249,11 +286,11 @@ public class AccountManagerScreen extends ClientMenuTab {
       float innerW = this.leftW - this.cardPad * 2.0F;
       float columnW = (innerW - this.colGap) * 0.5F;
 
-      this.emailOrTokenField = this.addTextField(Math.round(innerX), Math.round(this.emailFieldY),
-            Math.round(innerW), Math.round(row));
+      this.emailOrTokenField = this.addTextField(Math.round(this.controlX), Math.round(this.emailFieldY),
+            Math.round(this.controlW), Math.round(row));
       this.emailOrTokenField.setCustomFont(menuBodyFont());
-      this.passwordField = this.addPasswordField(Math.round(innerX), Math.round(this.passwordFieldY),
-            Math.round(innerW), Math.round(row));
+      this.passwordField = this.addPasswordField(Math.round(this.controlX), Math.round(this.passwordFieldY),
+            Math.round(this.controlW), Math.round(row));
       this.passwordField.setCustomFont(menuBodyFont());
 
       this.addGlassButton(Math.round(this.loginX), Math.round(this.signInButtonY), Math.round(this.loginW),
@@ -304,22 +341,34 @@ public class AccountManagerScreen extends ClientMenuTab {
             Math.round(columnW), Math.round(row), "External browser login", button6 -> this.onExternalBrowserLoginClick(button6))
             .withIcon(LucideIcon.GLOBE);
 
-      this.addGlassButton(Math.round(innerX), Math.round(this.manageRow1Y), Math.round(columnW), Math.round(row),
-            "Delete selected Alt", button7 -> this.onDeleteSelectedClick(button7))
+      for (Object button : this.buttonList) this.signInButtons.add((GuiButton)button);
+      int secondX = Math.round(innerX + columnW + this.colGap);
+      this.switchButton = this.addGlassButton(Math.round(innerX), Math.round(this.manageRow1Y), Math.round(columnW),
+            Math.round(row), "Switch account", button -> this.switchSelected())
+            .withIcon(LucideIcon.LOGIN).withVariant(GlassMenuButton.Variant.PRIMARY);
+      this.removeButton = this.addGlassButton(secondX, Math.round(this.manageRow2Y), Math.round(columnW), Math.round(row),
+            "Remove account", button -> this.requestRemoval())
             .withIcon(LucideIcon.TRASH_2)
             .withVariant(GlassMenuButton.Variant.DANGER);
 
       boolean remInv = Boolean.TRUE.equals(this.removeInvalidAccounts.getValue());
-      String toggleLabel = "Remove invalid: " + (remInv ? "§aTrue" : "§cFalse");
-      this.addGlassButton(Math.round(innerX + columnW + this.colGap), Math.round(this.manageRow1Y),
+      String toggleLabel = "Auto-remove invalid: " + (remInv ? "On" : "Off");
+      this.cleanButton = this.addGlassButton(Math.round(innerX), Math.round(this.manageRow2Y),
             Math.round(columnW), Math.round(row), toggleLabel, button8 -> this.onToggleRemoveInvalidClick(button8))
             .withIcon(LucideIcon.ALERT_TRIANGLE)
             .withToggleState(remInv);
 
-      this.addGlassButton(Math.round(innerX), Math.round(this.manageRow2Y), Math.round(columnW), Math.round(row),
+      this.linkButton = this.addGlassButton(secondX, Math.round(this.manageRow1Y), Math.round(columnW), Math.round(row),
             "Link Premium IRC", button9 -> this.onLinkSelectedPremiumClick(button9))
-            .withIcon(LucideIcon.LINK)
-            .withVariant(GlassMenuButton.Variant.PRIMARY);
+            .withIcon(LucideIcon.LINK);
+      this.signOutButton = this.addGlassButton(Math.round(this.listX + this.listW - 100.0F),
+            Math.round(this.rowsBottom + 10.0F), 100, Math.round(row), "Sign out", b -> this.signOut())
+            .withIcon(LucideIcon.LOGOUT);
+      int confirmY = Math.round(this.listTop + 96.0F);
+      this.cancelButton = this.addGlassButton(Math.round(innerX), confirmY, Math.round(columnW), Math.round(row),
+            "Cancel", b -> this.cancelPendingAction());
+      this.confirmButton = this.addGlassButton(secondX, confirmY, Math.round(columnW), Math.round(row),
+            "Remove from device", b -> this.removeConfirmed()).withVariant(GlassMenuButton.Variant.DANGER);
 
       GuiButtonClickHandler altshopClick = button10 -> {
          try {
@@ -328,8 +377,8 @@ public class AccountManagerScreen extends ClientMenuTab {
             e2.printStackTrace();
          }
       };
-      this.addGlassButton(Math.round(innerX + columnW + this.colGap), Math.round(this.manageRow2Y), Math.round(columnW), Math.round(row),
-            "Fernan's Altshop", altshopClick).withIcon(LucideIcon.SHOPPING_CART);
+      this.signInButtons.add(this.addGlassButton(Math.round(innerX), Math.round(this.methodsY + this.methodsH + 8.0F),
+            Math.round(innerW), Math.round(row), "Fernan's Altshop", altshopClick).withIcon(LucideIcon.SHOPPING_CART));
 
       scrollBar.setBounds(
          Math.round(this.listX + this.listW - 10.0F),
@@ -338,28 +387,64 @@ public class AccountManagerScreen extends ClientMenuTab {
          Math.round(this.rowsBottom - 10.0F)
       );
       scrollBar.setItemCount(accounts.size());
+      this.refreshControls();
+   }
+
+   private void refreshControls() {
+      this.removeButton.yPosition = this.cleanButton.yPosition = Math.round(this.manageRow2Y);
+      if (this.selectedAccount != null && !accounts.contains(this.selectedAccount)) {
+         this.selectedAccount = null;
+         this.pendingRemoval = null;
+         scrollBar.setItemCount(accounts.size());
+      }
+      boolean busy = this.loginPending();
+      boolean confirming = this.pendingRemoval != null;
+      boolean manage = !this.adding && !confirming && this.selectedAccount != null;
+      this.emailOrTokenField.setVisible(this.adding);
+      this.passwordField.setVisible(this.adding);
+      // Legacy fields accept clicks even while their drawing is disabled.
+      this.emailOrTokenField.yPosition = this.adding ? Math.round(this.emailFieldY) : -100;
+      this.passwordField.yPosition = this.adding ? Math.round(this.passwordFieldY) : -100;
+      if (!this.adding) {
+         this.emailOrTokenField.setFocused(false);
+         this.passwordField.setFocused(false);
+      }
+      for (GuiButton button : this.signInButtons) {
+         button.visible = this.adding;
+         button.enabled = !busy;
+      }
+      this.switchButton.visible = this.linkButton.visible = this.cleanButton.visible = this.removeButton.visible = manage;
+      this.switchButton.enabled = manage && !busy && !this.selectedAccount.isActive();
+      this.switchButton.displayString = busy ? "Signing in..." : manage && this.selectedAccount.isActive()
+            ? "In use" : "Switch account";
+      boolean linked = manage && IrcManager.getInstance().isLinkedAccount(this.selectedAccount);
+      this.linkButton.displayString = linked ? "Linked to IRC" : "Link Premium IRC";
+      this.linkButton.enabled = !busy && !linked;
+      this.signOutButton.visible = !confirming && this.mc.getSession() != null
+            && (this.mc.getSession().getAccountEntry() != null || IrcManager.isPremiumSession(this.mc.getSession()));
+      this.signOutButton.enabled = this.removeButton.enabled = this.confirmButton.enabled = !busy;
+      this.confirmButton.visible = this.cancelButton.visible = confirming;
    }
 
    @Override
    public void drawContent(int n, int n2, float f) {
       super.drawContent(n, n2, f);
-      this.layoutCards();
       float row = TabbedMenuScreen.rowH();
-      int hintColor = UiTheme.scaleAlpha(TEXT_SUB, 0.62F);
+      int hintColor = FIELD_HINT;
 
-      if (this.emailOrTokenField != null && this.emailOrTokenField.getText().isEmpty()
+      if (this.adding && this.emailOrTokenField.getText().isEmpty()
             && !this.emailOrTokenField.isFocused()) {
-         this.drawFieldPlaceholder("Email / Email:Password", this.emailOrTokenField.xPosition,
+         this.drawFieldPlaceholder("Username, email or token", this.emailOrTokenField.xPosition,
                this.emailOrTokenField.yPosition, Math.round(row), hintColor, menuBodyFont(), 8.0F);
       }
 
-      if (this.passwordField != null && this.passwordField.getText().isEmpty() && !this.passwordField.isFocused()) {
-         this.drawFieldPlaceholder("Password", this.passwordField.xPosition, this.passwordField.yPosition,
+      if (this.adding && this.passwordField.getText().isEmpty() && !this.passwordField.isFocused()) {
+         this.drawFieldPlaceholder("Optional for local profiles", this.passwordField.xPosition, this.passwordField.yPosition,
                Math.round(row), hintColor, menuBodyFont(), 8.0F);
       }
 
       this.drawAccountRows(n, n2);
-      this.drawSelectedAccountDetails();
+      if (!this.adding && this.pendingRemoval == null) this.drawSelectedAccountDetails();
       scrollBar.updateAndDraw();
    }
 
@@ -369,7 +454,7 @@ public class AccountManagerScreen extends ClientMenuTab {
       }
       float rowH = 38.0F;
       float pitch = 42.0F;
-      float innerPad = 10.0F;
+      float innerPad = 2.0F;
       float barReserve = scrollBar.fitsWithoutScrolling() ? innerPad : 16.0F;
       float rowX = this.listX + innerPad;
       float rowW = Math.max(40.0F, this.listW - innerPad - barReserve);
@@ -381,14 +466,15 @@ public class AccountManagerScreen extends ClientMenuTab {
          Math.round(this.listX + this.listW - 2.0F),
          Math.round(this.rowsBottom - 8.0F)
       );
+      float y = this.rowsTop + (float)clampedScrollOffset;
       for (int pass = 0; pass < 2; pass++) {
-         float y = this.rowsTop + (float)clampedScrollOffset;
          for (AccountEntry accountEntry : (Iterable<AccountEntry>)(accounts)) {
             if (accountEntry.isMarked() != (pass == 0)) {
                continue;
             }
             accountEntry.drawEntry(Math.round(rowX), Math.round(y), Math.round(rowW), Math.round(rowH),
                   mouseX, mouseY, accountEntry == this.selectedAccount, this);
+            menuRowRule(rowX, y + rowH, rowW);
             y += pitch;
          }
       }
@@ -403,31 +489,30 @@ public class AccountManagerScreen extends ClientMenuTab {
       if (face == null) {
          return;
       }
-      float paragraph = Math.max(face.getFontHeight() + 2.5F, 11.5F);
+      float paragraph = 26.0F;
       float x = this.leftX + this.cardPad;
       float right = this.leftX + this.leftW - this.cardPad;
       float y = this.detailY + this.cardPad;
 
-      menuSectionLabel("ACCOUNT DETAILS", x, y, 1.0F);
-      y += menuCaptionHeight() + 5.0F;
-      this.menuDetailLine("§7Name: §f" + this.selectedAccount.getUsername(), x, y, right);
+      menuSpreadRow("Login type", this.selectedAccount.displayType(), x, right, y);
+      menuFadeDivider(x, y + paragraph - 5.0F, this.leftW);
       y += paragraph;
-      this.menuDetailLine("§7Login type: §f" + this.selectedAccount.getLoginType().getDisplayName(), x, y, right);
-      y += paragraph;
-      String state = this.selectedAccount.isWorking() ? "§aFunctional" : "§cInvalid";
-      this.menuDetailLine("§7Account state: §f" + state, x, y, right);
+      String state = this.selectedAccount.isActive() ? "Active" : this.selectedAccount.isWorking() ? "Saved" : "Sign in again";
+      menuSpreadRow("Status", state, x, right, y);
+      menuFadeDivider(x, y + paragraph - 5.0F, this.leftW);
       y += paragraph;
       DateFormat dateInstance = DateFormat.getDateInstance(2);
       DateFormat timeInstance = DateFormat.getTimeInstance(3);
       String str6 = dateInstance.format(this.selectedAccount.getLastLoginTime());
       String str7 = timeInstance.format(this.selectedAccount.getLastLoginTime());
-      this.menuDetailLine("§7Last login: §f" + str6 + " " + str7, x, y, right);
+      menuSpreadRow("Last sign-in", str6 + " " + str7, x, right, y);
+      menuFadeDivider(x, y + paragraph - 5.0F, this.leftW);
       y += paragraph;
-      this.menuDetailLine("§7Playtime: §f" + this.selectedAccount.getPlayTimeMillis() / 1000L / 60L + " min", x, y, right);
+      menuSpreadRow("Play time", this.selectedAccount.getPlayTimeMillis() / 60000L + " min", x, right, y);
       y += paragraph + 2.0F;
 
       int banned = this.countLoadedServerIcons(this.selectedAccount.getBannedServerIcons().values());
-      if (banned > 0 && y + paragraph < this.detailY + this.detailH - 8.0F) {
+      if (banned > 0 && y + paragraph + 12 < this.detailY + this.detailH) {
          this.menuDetailLine("§7Banned on servers:", x, y, right);
          y += paragraph;
          this.drawServerIconRow(this.selectedAccount.getBannedServerIcons().values(), Math.round(x), Math.round(right),
@@ -436,7 +521,7 @@ public class AccountManagerScreen extends ClientMenuTab {
       }
 
       int unbanned = this.countLoadedServerIcons(this.selectedAccount.getUnbannedServerIcons().values());
-      if (unbanned > 0 && y + paragraph < this.detailY + this.detailH - 8.0F) {
+      if (unbanned > 0 && y + paragraph + 12 < this.detailY + this.detailH) {
          this.menuDetailLine("§7Unbanned on servers:", x, y, right);
          y += paragraph;
          this.drawServerIconRow(this.selectedAccount.getUnbannedServerIcons().values(), Math.round(x), Math.round(right),
@@ -495,6 +580,7 @@ public class AccountManagerScreen extends ClientMenuTab {
    public void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
       super.mouseClicked(mouseX, mouseY, mouseButton);
       this.layoutCards();
+      if (mouseY < this.rowsTop || mouseY >= this.rowsBottom - 8.0F || this.pendingRemoval != null) return;
 
       for (AccountEntry accountEntry : (Iterable<AccountEntry>)(accounts)) {
          accountEntry.mouseClicked(mouseX, mouseY, mouseButton);
@@ -502,6 +588,8 @@ public class AccountManagerScreen extends ClientMenuTab {
                && RenderUtil.isHovered((float)accountEntry.getRenderX(), (float)accountEntry.getRenderY(),
                      (float)accountEntry.getRenderWidth(), (float)accountEntry.getRenderHeight(), mouseX, mouseY)) {
             this.selectedAccount = accountEntry;
+            this.onMenuSubTabSelected(0);
+            return;
          }
       }
 
@@ -510,13 +598,20 @@ public class AccountManagerScreen extends ClientMenuTab {
 
    @Override
    public void keyTyped(char typedChar, int keyCode) throws IOException {
-      super.keyTyped(typedChar, keyCode);
-      if ((keyCode == 211 || keyCode == 14) && this.selectedAccount != null && !this.emailOrTokenField.isFocused()
-            && !this.passwordField.isFocused()) {
-         accounts.remove(this.selectedAccount);
-         scrollBar.setItemCount(accounts.size());
-         this.selectedAccount = null;
+      if (this.pendingRemoval != null) return;
+      if (keyCode == 28 || keyCode == 156) {
+         if (this.adding) this.performFieldLogin();
+         else this.switchSelected();
+         return;
       }
+      if (keyCode == 15 && this.adding) {
+         boolean password = this.emailOrTokenField.isFocused();
+         this.emailOrTokenField.setFocused(!password);
+         this.passwordField.setFocused(password);
+         return;
+      }
+      super.keyTyped(typedChar, keyCode);
+      if (keyCode == 211 && !this.adding) this.requestRemoval();
    }
 
    @Override
@@ -631,25 +726,65 @@ public class AccountManagerScreen extends ClientMenuTab {
       }
    }
 
-   private void onDeleteSelectedClick(GuiButton button) {
-      if (this.selectedAccount != null) {
-         accounts.remove(this.selectedAccount);
-         scrollBar.setItemCount(accounts.size());
-         this.selectedAccount = null;
-         AccountAuthenticator.playSuccessSound();
-      } else {
-         AccountAuthenticator.playFailureSound();
+   private void switchSelected() {
+      if (this.selectedAccount != null && accounts.contains(this.selectedAccount)) {
+         this.selectedAccount.authenticateAsync();
       }
+   }
+
+   private void requestRemoval() {
+      if (this.loginPending() || this.selectedAccount == null) return;
+      this.setStatus(null, null);
+      this.pendingRemoval = this.selectedAccount;
+      this.refreshControls();
+   }
+
+   private void removeConfirmed() {
+      AccountEntry removed = this.pendingRemoval;
+      if (removed == null || this.loginPending() || !accounts.remove(removed)) return;
+      this.pendingRemoval = null;
+      IrcManager irc = IrcManager.getInstance();
+      if (irc.isLinkedAccount(removed)) irc.clearLinkedPremium();
+      if (EasyMcAuthenticator.previousSession != null && EasyMcAuthenticator.previousSession.getAccountEntry() == removed) {
+         EasyMcAuthenticator.previousSession = null;
+      }
+      if (removed.isActive()) this.useTemporaryProfile();
+      this.selectedAccount = this.mc.getSession().getAccountEntry();
+      if (this.selectedAccount == null && !accounts.isEmpty()) this.selectedAccount = (AccountEntry)accounts.get(0);
+      this.adding = accounts.isEmpty();
+      scrollBar.setItemCount(accounts.size());
+      Augustus.getInstance().getConfigManager().saveAllAsync();
+      this.setStatus("Removed " + removed.getUsername() + " from this device", Color.GREEN);
+      this.refreshControls();
+      AccountAuthenticator.playSuccessSound();
+   }
+
+   private void useTemporaryProfile() {
+      IrcManager.getInstance().disableAutoNick();
+      String name = "Player" + ThreadLocalRandom.current().nextInt(1000, 10000);
+      this.mc.setSession(new Session(name, "", "", "legacy", null, null));
+      AccountAuthenticator.recordLoggedInUsername(name);
+   }
+
+   private void signOut() {
+      if (this.loginPending()) return;
+      if (IrcManager.isPremiumSession(this.mc.getSession()) && this.mc.getSession().getAccountEntry() == null) {
+         IrcManager.getInstance().clearLinkedPremium();
+      }
+      this.useTemporaryProfile();
+      Augustus.getInstance().getConfigManager().saveAllAsync();
+      this.setStatus("Signed out. Using a temporary local profile.", Color.GREEN);
+      this.refreshControls();
    }
 
    private void onLinkSelectedPremiumClick(GuiButton button) {
       if (this.selectedAccount != null && net.augustus.irc.IrcManager.isMicrosoftType(this.selectedAccount.getLoginType())) {
          net.augustus.irc.IrcManager.getInstance().linkAccountEntry(this.selectedAccount);
-         this.setStatus("Vinculando " + this.selectedAccount.getUsername() + " al IRC...", Color.GREEN);
+         this.setStatus("Linking " + this.selectedAccount.getUsername() + " to IRC...", Color.GREEN);
          AccountAuthenticator.playSuccessSound();
       } else {
          net.augustus.irc.IrcManager.getInstance().startInteractiveMicrosoftLink();
-         this.setStatus("Abriendo login Microsoft para IRC...", Color.ORANGE);
+         this.setStatus("Opening Microsoft login for IRC...", Color.ORANGE);
       }
    }
 
@@ -711,7 +846,7 @@ public class AccountManagerScreen extends ClientMenuTab {
    }
 
    public void startExternalBrowserLogin() {
-      CompletableFuture.runAsync(() -> AccountAuthenticator.loginExternalBrowser());
+      if (!this.loginPending()) this.setActiveLoginTask(CompletableFuture.runAsync(AccountAuthenticator::loginExternalBrowser));
    }
 
    private static void loginClipboardAlteningToken(String[] strings) {
@@ -737,7 +872,7 @@ public class AccountManagerScreen extends ClientMenuTab {
    private void onToggleRemoveInvalidClick(GuiButton button) {
       boolean next = !Boolean.TRUE.equals(this.removeInvalidAccounts.getValue());
       this.removeInvalidAccounts.setValue(Boolean.valueOf(next));
-      button.displayString = "Remove invalid: " + (next ? "§aTrue" : "§cFalse");
+      button.displayString = "Auto-remove invalid: " + (next ? "On" : "Off");
       if (button instanceof GlassMenuButton) {
          ((GlassMenuButton)button).setToggleState(next);
       }
@@ -748,7 +883,7 @@ public class AccountManagerScreen extends ClientMenuTab {
    }
 
    public void startDeviceCodeLogin() {
-      CompletableFuture.runAsync(() -> AccountAuthenticator.loginDeviceCode());
+      if (!this.loginPending()) this.setActiveLoginTask(CompletableFuture.runAsync(AccountAuthenticator::loginDeviceCode));
    }
 
    private void generateAlteningAccount() {

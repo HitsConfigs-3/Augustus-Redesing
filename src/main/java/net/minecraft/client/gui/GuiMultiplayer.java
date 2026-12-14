@@ -1,13 +1,11 @@
 package net.minecraft.client.gui;
 
-import net.augustus.ui.VanillaScreenText;
 import net.augustus.ui.modern.render.LucideIcon;
 import net.minecraft.client.network.LanServerDetector;
 import com.google.common.base.Splitter;
 import com.google.common.collect.Lists;
 import java.io.IOException;
 import java.util.List;
-import net.augustus.modules.misc.ClientSettings;
 import net.augustus.viaversion.MultiplayerProtocolMenu;
 import net.augustus.ui.multiplayer.ServerListHost;
 import net.augustus.discord.DiscordRpcManager;
@@ -25,6 +23,8 @@ import org.apache.logging.log4j.Logger;
 import org.lwjgl.input.Keyboard;
 
 public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesNoCallback {
+   private PlaySelectionLayout layout;
+   private GuiButton markBanned;
    public static final ResourceLocation AUGUSTUS_TEXTURE = new ResourceLocation("augustus", "pictures/true.png");
    public static final ResourceLocation AUGUSTUS_TEXTURE2 = new ResourceLocation("augustus", "pictures/false.png");
    public static final ResourceLocation AUGUSTUS_TEXTURE3 = new ResourceLocation("augustus", "pictures/unknown.png");
@@ -73,6 +73,7 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
 
    @Override
    public void initGui() {
+      this.layout = new PlaySelectionLayout(this.width, this.height, 18);
       MultiplayerProtocolMenu.getSidebar().initSidebar();
       DiscordRpcManager discordRpcManager = Augustus.getInstance().getDiscordRpcManager();
       discordRpcManager.updatePresence("Dream Visuals - Menu", DiscordRpcManager.DEFAULT_STATE);
@@ -97,6 +98,7 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
          this.serverListSelector.setDimensions(this.width, this.height, 42, this.height - 66);
       }
 
+      this.layout.position(this.serverListSelector);
       this.createButtons();
    }
 
@@ -131,8 +133,8 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
 
    @Override
    public void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
-      super.mouseClicked(mouseX, mouseY, mouseButton);
       if (!MultiplayerProtocolMenu.getSidebar().mouseClicked(mouseX, mouseY, mouseButton)) {
+         super.mouseClicked(mouseX, mouseY, mouseButton);
          this.serverListSelector.mouseClicked(mouseX, mouseY, mouseButton);
       }
    }
@@ -213,30 +215,42 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
    }
 
    public void createButtons() {
-      int barW = Math.min(460, Math.max(296, this.width - 76));
-      int leftX = (this.width - barW) / 2;
-      int gap = 6;
-      int topBtnW = (barW - gap * 2) / 3;
-      int topRem = barW - topBtnW * 3 - gap * 2;
-      int botBtnW = (barW - gap * 3) / 4;
-      int botRem = barW - botBtnW * 4 - gap * 3;
-      int topY = this.height - 54;
-      int botY = this.height - 30;
-      int btnH = 20;
-
-      this.buttonList.add((this.btnSelectServer = new GuiButton(1, leftX, topY, topBtnW, btnH, I18n.format("selectServer.select", new Object[0]))).withIcon(LucideIcon.LOGIN).withPrimaryAccent(true));
-      this.buttonList.add(new GuiButton(4, leftX + topBtnW + gap, topY, topBtnW, btnH, I18n.format("selectServer.direct", new Object[0])).withIcon(LucideIcon.LINK));
-      this.buttonList.add(new GuiButton(3, leftX + (topBtnW + gap) * 2, topY, topBtnW + topRem, btnH, I18n.format("selectServer.add", new Object[0])).withIcon(LucideIcon.PLUS));
-
-      this.buttonList.add((this.btnEditServer = new GuiButton(7, leftX, botY, botBtnW, btnH, I18n.format("selectServer.edit", new Object[0]))).withIcon(LucideIcon.FILE_TEXT));
-      this.buttonList.add((this.btnDeleteServer = new GuiButton(2, leftX + botBtnW + gap, botY, botBtnW, btnH, I18n.format("selectServer.delete", new Object[0]))).withIcon(LucideIcon.TRASH_2));
-      this.buttonList.add(new GuiButton(8, leftX + (botBtnW + gap) * 2, botY, botBtnW, btnH, I18n.format("selectServer.refresh", new Object[0])).withIcon(LucideIcon.REFRESH_CW));
-      this.buttonList.add(new GuiButton(0, leftX + (botBtnW + gap) * 3, botY, botBtnW + botRem, btnH, I18n.format("gui.cancel", new Object[0])).withIcon(LucideIcon.ARROW_LEFT));
-
-      int markW = 92;
-      int markX = Math.min(this.width - markW - 10, leftX + barW - markW);
-      this.buttonList.add(new GuiButton(-1338, markX, 11, markW, 20, "Mark banned").withIcon(LucideIcon.ALERT_TRIANGLE));
+      this.btnSelectServer = this.addAction(1, "selectServer.select", LucideIcon.LOGIN, 0, -1);
+      this.btnEditServer = this.addAction(7, "selectServer.edit", LucideIcon.FILE_TEXT, 1, 0);
+      this.btnDeleteServer = this.addAction(2, "selectServer.delete", LucideIcon.TRASH_2, 1, 1);
+      this.addAction(4, "selectServer.direct", LucideIcon.LINK, 2, 0);
+      this.addAction(3, "selectServer.add", LucideIcon.PLUS, 2, 1);
+      this.addAction(8, "selectServer.refresh", LucideIcon.REFRESH_CW, 3, 0);
+      this.markBanned = this.addAction(-1338, "Mark banned", LucideIcon.ALERT_TRIANGLE, 3, 1);
+      this.buttonList.add(this.layout.back(I18n.format("gui.cancel", new Object[0])));
       this.selectServer(this.serverListSelector.getSelectedSlotIndex());
+   }
+
+   private GuiButton addAction(int id, String label, LucideIcon icon, int row, int column) {
+      GuiButton button = this.layout.action(id, I18n.format(label, new Object[0]), icon, row, column);
+      this.buttonList.add(button);
+      return button;
+   }
+
+   private void drawSelectionDetails() {
+      int index = this.getSelectedSlotIndex();
+      GuiListExtended.IGuiListEntry entry = index >= 0 && index < this.serverListSelector.getSize()
+            ? this.serverListSelector.getEntry(index) : null;
+      this.markBanned.enabled = entry instanceof ServerListEntryNormal && this.mc.getSession() != null
+            && this.mc.getSession().getAccountEntry() != null;
+      if (entry instanceof ServerListEntryNormal) {
+         ServerData server = ((ServerListEntryNormal)entry).getServerData();
+         long ping = server.pingToServer;
+         String status = !server.pinged || ping == -2 ? "Checking connection..."
+               : ping < 0 ? "Server unavailable" : ping + " ms";
+         this.layout.selection(server.serverName, this.mc.gameSettings.hideServerAddress ? I18n.format("selectServer.hiddenAddress", new Object[0])
+               : server.serverIP, status, server.pinged && ping == -1 ? 0xFFFCA5A5 : 0xFFD2D6E2);
+      } else if (entry instanceof ServerListEntryLanDetected) {
+         this.layout.selection(((ServerListEntryLanDetected)entry).getLanServer().getServerMotd(),
+               I18n.format("lanServer.title", new Object[0]), "", 0xFFD2D6E2);
+      } else {
+         this.layout.selection("No server selected", "Select a server, or add one below.", "", 0xFFD2D6E2);
+      }
    }
 
    private void connectToServer(ServerData serverData) {
@@ -257,11 +271,10 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
    @Override
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
       this.hoveringText = null;
-      this.drawDefaultBackground();
+      this.layout.draw(this, I18n.format("multiplayer.title", new Object[0]), "Servers", this.serverListSelector.getSize() - 1);
       this.serverListSelector.drawScreen(mouseX, mouseY, partialTicks);
-      VanillaScreenText.drawHeader(this.width, I18n.format("multiplayer.title", new Object[0]), LucideIcon.SERVER, 16);
+      this.drawSelectionDetails();
       super.drawScreen(mouseX, mouseY, partialTicks);
-      ClientSettings.renderMainMenuAccountInfo();
       this.renderHoveringText(this, mouseX, mouseY);
       MultiplayerProtocolMenu.getSidebar().drawSidebar(mouseX, mouseY, partialTicks);
    }
@@ -371,14 +384,14 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
                this.serverListSelector.scrollBy(this.serverListSelector.getSlotHeight());
                if (this.serverListSelector.getEntry(this.serverListSelector.getSelectedSlotIndex()) instanceof ServerListEntryLanScan
                   && this.serverListSelector.getSelectedSlotIndex() < this.serverListSelector.getSize() - 1) {
-                  this.selectServer(this.serverListSelector.getSize() + 1);
+                  this.selectServer(this.serverListSelector.getSelectedSlotIndex() + 1);
                   this.serverListSelector.scrollBy(this.serverListSelector.getSlotHeight());
                }
             }
          } else if (keyCode != 28 && keyCode != 156) {
             super.keyTyped(typedChar, keyCode);
          } else {
-            this.actionPerformed((GuiButton)this.buttonList.get(2));
+            this.actionPerformed(this.btnSelectServer);
          }
       } else {
          super.keyTyped(typedChar, keyCode);

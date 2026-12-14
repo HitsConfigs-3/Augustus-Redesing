@@ -287,7 +287,13 @@ public class GuiIngame extends Gui {
          int n5;
          boolean flag3;
          boolean flag4;
-         byte b = 3;
+          byte b = 3;
+          net.augustus.modules.render.Scoreboard hud = ClientManagers.moduleManager.scoreboard;
+          if (hud.isToggled()) {
+             double factor = hud.scale.getValue() / new ScaledResolution(this.mc).getScaleFactor();
+             hud.hudPlacement = new net.augustus.ui.quickmenu.HudPlacement(factor, -2,
+                   hud.stick.getValue() ? n2 - n : 0, stringWidth + b + 2, n, stringWidth + b, n);
+          }
             n5 = ClientManagers.moduleManager.scoreboard.isToggled()
                ? (int)((double)(sr.getScaledWidth() - stringWidth - b) * (ClientManagers.moduleManager.scoreboard.positionX.getValue() / 100.0))
                : sr.getScaledWidth() - stringWidth - b;

@@ -79,7 +79,7 @@ public abstract class GuiSlot {
             this.updateItemPos(i, n, n5);
          }
 
-         if (this.showSelectionBox && this.isSelected(i)) {
+         if (this.drawListContainer() && this.showSelectionBox && this.isSelected(i)) {
              float rowX = (float)(this.left + (this.width / 2 - this.getListWidth() / 2));
              float rowW = (float)this.getListWidth();
              float rowH = (float)n6;
@@ -99,8 +99,8 @@ public abstract class GuiSlot {
    public void handleMouseInput() {
       if (this.isMouseYWithinSlotBounds(this.mouseY)) {
          if (Mouse.getEventButton() == 0 && Mouse.getEventButtonState() && this.mouseY >= this.top && this.mouseY <= this.bottom) {
-            int n = (this.width - this.getListWidth()) / 2;
-            int n2 = (this.width + this.getListWidth()) / 2;
+             int n = this.left + (this.width - this.getListWidth()) / 2;
+             int n2 = this.left + (this.width + this.getListWidth()) / 2;
             int n3 = this.mouseY - this.top - this.headerPadding + (int)this.amountScrolled - 4;
             int n4 = n3 / this.slotHeight;
             if (n4 < this.getSize() && this.mouseX >= n && this.mouseX <= n2 && n4 >= 0 && n3 >= 0) {
@@ -116,8 +116,8 @@ public abstract class GuiSlot {
          } else if (this.initialClickY == -1) {
             boolean flag = true;
             if (this.mouseY >= this.top && this.mouseY <= this.bottom) {
-               int n5 = (this.width - this.getListWidth()) / 2;
-               int n6 = (this.width + this.getListWidth()) / 2;
+                int n5 = this.left + (this.width - this.getListWidth()) / 2;
+                int n6 = this.left + (this.width + this.getListWidth()) / 2;
                int n7 = this.mouseY - this.top - this.headerPadding + (int)this.amountScrolled - 4;
                int n8 = n7 / this.slotHeight;
                if (n8 < this.getSize() && this.mouseX >= n5 && this.mouseX <= n6 && n8 >= 0 && n7 >= 0) {
@@ -261,7 +261,7 @@ public abstract class GuiSlot {
          int rowBoxLeft = this.left + this.width / 2 - this.getListWidth() / 2;
          int panelLeft = Math.min(rowBoxLeft, scrollBarX) - 8;
          int panelRight = Math.max(rowBoxLeft + this.getListWidth(), n3) + 8;
-         MenuScreenSkin.drawGlassContainer(
+          if (this.drawListContainer()) MenuScreenSkin.drawGlassContainer(
             (float)panelLeft,
             (float)(this.top - 5),
             (float)(panelRight - panelLeft),
@@ -345,6 +345,10 @@ public abstract class GuiSlot {
             Augustus.getInstance().getModuleManager().notifications.renderNotifications(true);
          }
       }
+   }
+
+   protected boolean drawListContainer() {
+      return true;
    }
 
    public int getContentHeight() {

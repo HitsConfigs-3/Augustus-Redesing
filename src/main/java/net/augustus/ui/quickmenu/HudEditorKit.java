@@ -85,6 +85,8 @@ public final class HudEditorKit {
       private DoubleSupplier dynH;
       /** When set, resolves which setting the resize handle drives (e.g. HUD size vs scale by mode). */
       private Supplier<DoubleValue> scalePicker;
+      private Supplier<HudPlacement> placementSource;
+      private HudPlacement placement;
 
       public Widget(Module module, String label, String hint, LucideIcon icon, DoubleValue posX, DoubleValue posY,
             float w, float h, DoubleValue scale) {
@@ -121,7 +123,21 @@ public final class HudEditorKit {
       }
 
       public boolean canScale() {
-         return this.activeScale() != null;
+         DoubleValue setting = this.activeScale();
+         return setting != null && setting.isVisible();
+      }
+
+      public boolean canMove() {
+         return this.posX.isVisible() || this.posY.isVisible();
+      }
+
+      Widget withPlacement(Supplier<HudPlacement> source) {
+         this.placementSource = source;
+         return this;
+      }
+
+      void updatePlacement() {
+         this.placement = this.placementSource == null ? null : this.placementSource.get();
       }
 
       public float displayScale() {
@@ -134,6 +150,7 @@ public final class HudEditorKit {
       }
 
       public float width() {
+         if (this.placement != null) return Math.max(4.0F, this.placement.width);
          if (this.dynW != null) {
             try {
                return Math.max(4.0F, (float)this.dynW.getAsDouble());
@@ -145,6 +162,7 @@ public final class HudEditorKit {
       }
 
       public float height() {
+         if (this.placement != null) return Math.max(4.0F, this.placement.height);
          if (this.dynH != null) {
             try {
                return Math.max(4.0F, (float)this.dynH.getAsDouble());
@@ -156,11 +174,21 @@ public final class HudEditorKit {
       }
 
       public float baseX(float fbW) {
-         return (float)(this.posX.getValue() / 100.0 * (double)Math.max(1.0F, fbW - this.width()));
+         float offset = this.placement == null ? 0.0F : this.placement.left;
+         return offset + (float)(this.posX.getValue() / 100.0 * this.travelX(fbW));
       }
 
       public float baseY(float fbH) {
-         return (float)(this.posY.getValue() / 100.0 * (double)Math.max(1.0F, fbH - this.height()));
+         float offset = this.placement == null ? 0.0F : this.placement.top;
+         return offset + (float)(this.posY.getValue() / 100.0 * this.travelY(fbH));
+      }
+
+      private float travelX(float width) {
+         return Math.max(0.0F, width - (this.placement == null ? this.width() : this.placement.reserveX));
+      }
+
+      private float travelY(float height) {
+         return Math.max(0.0F, height - (this.placement == null ? this.height() : this.placement.reserveY));
       }
 
       public float screenX(float fbW) {
@@ -172,12 +200,12 @@ public final class HudEditorKit {
       }
 
       public void setFromScreen(float sx, float sy, float fbW, float fbH) {
-         float w = this.width();
-         float h = this.height();
-         double px = w >= fbW ? 0.0 : ((double)sx / (double)(fbW - w)) * 100.0;
-         double py = h >= fbH ? 0.0 : ((double)sy / (double)(fbH - h)) * 100.0;
-         this.posX.setValue(Math.max(0.0, Math.min(100.0, px)));
-         this.posY.setValue(Math.max(0.0, Math.min(100.0, py)));
+         float offsetX = this.placement == null ? 0.0F : this.placement.left;
+         float offsetY = this.placement == null ? 0.0F : this.placement.top;
+         float tx = this.travelX(fbW);
+         float ty = this.travelY(fbH);
+         if (tx > 0 && this.posX.isVisible()) this.posX.setValue(100.0 * UiAnimation.clamp01((sx - offsetX) / tx));
+         if (ty > 0 && this.posY.isVisible()) this.posY.setValue(100.0 * UiAnimation.clamp01((sy - offsetY) / ty));
       }
 
       public void setScaleFromFraction(float f) {
@@ -217,14 +245,30 @@ public final class HudEditorKit {
          hud.withScalePicker(() -> mm.hud.isImageLogoMode() ? mm.hud.size : mm.hud.getScaleSetting());
          list.add(hud);
       }
-      add(list, mm.arrayList, "ArrayList", "Active modules", LucideIcon.LIST, mm.arrayList.xPos, mm.arrayList.yPos, 104.0F, 100.0F, mm.arrayList.scale);
-      add(list, mm.coordinates, "Coordinates", "XYZ position", LucideIcon.GLOBE, mm.coordinates.posX, mm.coordinates.posY, 96.0F, 12.0F, null);
-      add(list, mm.healthDisplay, "Health", "Health & absorption", LucideIcon.ACTIVITY, mm.healthDisplay.posX, mm.healthDisplay.posY, 96.0F, 20.0F, null);
-      add(list, mm.armorStatus, "ArmorStatus", "Armor & durability", LucideIcon.SHIELD, mm.armorStatus.posX, mm.armorStatus.posY, 52.0F, 82.0F, null);
-      add(list, mm.potionHUD, "PotionHUD", "Active effects", LucideIcon.ZAP, mm.potionHUD.xCoord, mm.potionHUD.yCoord, 128.0F, 60.0F, null);
-      add(list, mm.keyStrokes, "KeyStrokes", "Keys & clicks", LucideIcon.KEYBOARD, mm.keyStrokes.x, mm.keyStrokes.y, 60.0F, 60.0F, null);
+      list.add(new Widget(mm.arrayList, "ArrayList", "Active modules", LucideIcon.LIST,
+            mm.arrayList.xPos, mm.arrayList.yPos, 104.0F, 20.0F, mm.arrayList.scale)
+            .withScalePicker(() -> mm.arrayList.scale.isVisible() ? mm.arrayList.scale : mm.arrayList.fontSize)
+            .withPlacement(() -> mm.arrayList.getHudPlacement(new ScaledResolution(Minecraft.getMinecraft()))));
+      list.add(new Widget(mm.coordinates, "Coordinates", "XYZ position", LucideIcon.GLOBE,
+            mm.coordinates.posX, mm.coordinates.posY, 96.0F, 12.0F, mm.coordinates.scale)
+            .withPlacement(() -> mm.coordinates.hudPlacement));
+      list.add(new Widget(mm.healthDisplay, "Health", "Health & absorption", LucideIcon.ACTIVITY,
+            mm.healthDisplay.posX, mm.healthDisplay.posY, 48.0F, 16.0F, mm.healthDisplay.scale)
+            .withPlacement(() -> mm.healthDisplay.hudPlacement));
+      list.add(new Widget(mm.armorStatus, "ArmorStatus", "Armor & durability", LucideIcon.SHIELD,
+            mm.armorStatus.posX, mm.armorStatus.posY, 52.0F, 20.0F, mm.armorStatus.scale)
+            .withPlacement(() -> mm.armorStatus.hudPlacement));
+      list.add(new Widget(mm.potionHUD, "PotionHUD", "Active effects", LucideIcon.ZAP,
+            mm.potionHUD.xCoord, mm.potionHUD.yCoord, 142.0F, 32.0F, mm.potionHUD.scale)
+            .withPlacement(() -> mm.potionHUD.hudPlacement));
+      list.add(new Widget(mm.keyStrokes, "KeyStrokes", "Keys & clicks", LucideIcon.KEYBOARD,
+            mm.keyStrokes.x, mm.keyStrokes.y, 58.0F, 58.0F, mm.keyStrokes.scale)
+            .withPlacement(() -> new HudPlacement(mm.keyStrokes.scale.getValue() / hudScaleFactor(Minecraft.getMinecraft()),
+                  0, 0, 58, 58, 58, 58)));
       add(list, mm.targetHud, "TargetHud", "Targeted player", LucideIcon.USER, mm.targetHud.xCoord, mm.targetHud.yCoord, 150.0F, 56.0F, null);
-      add(list, mm.scoreboard, "Scoreboard", "Sidebar", LucideIcon.FILE_TEXT, mm.scoreboard.positionX, mm.scoreboard.positionY, 120.0F, 96.0F, mm.scoreboard.scale);
+      list.add(new Widget(mm.scoreboard, "Scoreboard", "Sidebar", LucideIcon.FILE_TEXT,
+            mm.scoreboard.positionX, mm.scoreboard.positionY, 120.0F, 30.0F, mm.scoreboard.scale)
+            .withPlacement(() -> mm.scoreboard.hudPlacement));
       return list;
    }
 
@@ -454,7 +498,8 @@ public final class HudEditorKit {
       }
 
       boolean overBody = mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
-      boolean overToolbar = isOverToolbar(wg, x, y, screenW, screenH, mouseX, mouseY);
+       layoutToolbar(wg, x, y, screenW, screenH);
+       boolean overToolbar = isOverToolbar(wg, x, y, screenW, screenH, mouseX, mouseY);
       boolean hovered = overBody || overToolbar;
       wg.hover = UiAnimation.smooth(wg.hover, hovered ? 1.0F : 0.0F, 16.0F);
       float hv = UiAnimation.clamp01(wg.hover);
@@ -472,8 +517,13 @@ public final class HudEditorKit {
       dashLine(x, y, x, y + h, thick, 5.0F, 4.0F, line);
       dashLine(x + w, y, x + w, y + h, thick, 5.0F, 4.0F, line);
 
-      layoutToolbar(wg, x, y, screenW, screenH);
-      wg.toolbarAnim = UiAnimation.smooth(wg.toolbarAnim, hovered ? 1.0F : 0.0F, 15.0F);
+       if ((selected || hovered) && wg.canScale()) {
+          float gx = resizeGripX(wg, x);
+          float gy = y + h;
+          GlassRenderer.drawRoundedBox(gx - 3, gy - 3, 6, 6, 1, fade(0xFFFFFFFF, alpha),
+                fade(0xFF1A122B, alpha), 1);
+       }
+       wg.toolbarAnim = UiAnimation.smooth(wg.toolbarAnim, hovered || selected ? 1.0F : 0.0F, 15.0F);
       wg.tbHovered = BTN_NONE;
       if (wg.toolbarAnim > 0.02F) {
          drawToolbar(wg, hv, alpha, mouseX, mouseY);
@@ -543,8 +593,7 @@ public final class HudEditorKit {
       if (a <= 0.01F) {
          return;
       }
-      float slide = (1.0F - UiAnimation.clamp01(wg.toolbarAnim)) * 6.0F;
-      float bx = wg.tbX + slide;
+       float bx = wg.tbX;
       float by = wg.tbY;
       float bw = wg.tbW;
       float bh = wg.tbH;
@@ -573,15 +622,19 @@ public final class HudEditorKit {
       }
    }
 
-   /** True when {@code (mx, my)} is inside the corner grip of a scalable widget (grip is invisible now). */
-   public static boolean isOverResizeGrip(Widget wg, float x, float y, int mx, int my) {
+    public static boolean resizeFromLeft(Widget wg) {
+       return wg.placement != null && wg.placement.left < -wg.placement.width * 0.5F;
+    }
+
+    private static float resizeGripX(Widget wg, float x) {
+       return resizeFromLeft(wg) ? x : x + wg.width();
+    }
+
+    public static boolean isOverResizeGrip(Widget wg, float x, float y, int mx, int my) {
       if (!wg.canScale()) {
          return false;
       }
-      float w = wg.width();
-      float h = wg.height();
-      float g = Math.max(14.0F, Math.min(20.0F, Math.min(w, h) * 0.34F));
-      return mx >= x + w - g && mx <= x + w + 3.0F && my >= y + h - g && my <= y + h + 3.0F;
+       return Math.abs(mx - resizeGripX(wg, x)) <= 7.0F && Math.abs(my - y - wg.height()) <= 7.0F;
    }
 
    // ---------------------------------------------------------------------------------------------

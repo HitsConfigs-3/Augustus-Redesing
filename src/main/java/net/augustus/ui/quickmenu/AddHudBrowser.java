@@ -638,7 +638,7 @@ public final class AddHudBrowser {
       float pillY = dy + dh - pillH - 4.0F * u;
       float iconCx = dx + dw * 0.5F;
       float iconCy = this.viewMode == 1 ? dy + dh * 0.5F - pillH * 0.55F : dy + dh * 0.36F;
-      float iconSize = Math.min(dw * 0.19F, this.viewMode == 1 ? dh * 0.5F : dh);
+      float iconSize = Math.min(dw * 0.23F, this.viewMode == 1 ? dh * 0.55F : dh * 0.40F);
       if (ton > 0.01F) {
          GlassRenderer.drawRadialGlow(iconCx - iconSize * 1.6F, iconCy - iconSize * 1.6F,
             iconSize * 3.2F, iconSize * 3.2F, iconSize, iconCx, iconCy,

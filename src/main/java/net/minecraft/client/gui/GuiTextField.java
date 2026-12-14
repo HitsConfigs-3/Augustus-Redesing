@@ -7,6 +7,7 @@ import net.augustus.font.FontManager;
 import net.augustus.ui.TabbedMenuScreen;
 import net.augustus.ui.modern.font.InterFontUtil;
 import net.augustus.ui.modern.render.MenuScreenSkin;
+import net.augustus.ui.modern.render.GlassRenderer;
 import net.augustus.ui.modern.render.UiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ChatAllowedCharacters;
@@ -483,6 +484,15 @@ public class GuiTextField extends Gui {
             mx,
             my,
             UiTheme.accentColor()
+         );
+         GlassRenderer.drawRoundedOutline(
+            (float)this.xPosition,
+            (float)this.yPosition,
+            (float)this.width,
+            (float)this.height,
+            MenuScreenSkin.optionRadius((float)this.width, (float)this.height),
+            1.0F,
+            UiTheme.withAlpha(0xFFFFFFFF, this.isFocused ? 120 : 46)
          );
       }
 

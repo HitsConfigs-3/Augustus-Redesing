@@ -43,7 +43,12 @@ public class ServerSelectionList extends GuiListExtended {
 
    @Override
    public int getListWidth() {
-      return Math.min(460, Math.max(280, this.owner.width - 76));
+       return this.width - 14;
+   }
+
+   @Override
+   protected boolean drawListContainer() {
+      return false;
    }
 
    @Override

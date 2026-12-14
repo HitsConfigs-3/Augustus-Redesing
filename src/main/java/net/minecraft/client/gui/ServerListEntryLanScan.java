@@ -21,7 +21,7 @@ public class ServerListEntryLanScan implements GuiListExtended.IGuiListEntry {
       int centerY = n3 + n5 / 2;
       VanillaScreenText.drawCenteredString(
          I18n.format("lanServer.scanning", new Object[0]),
-         this.mc.currentScreen.width / 2,
+          n2 - 2 + n4 / 2,
          centerY - 11,
          0xFFF8FAFC
       );
@@ -39,7 +39,7 @@ public class ServerListEntryLanScan implements GuiListExtended.IGuiListEntry {
             str = "o o O";
       }
 
-      VanillaScreenText.drawSmallCenteredString(str, (float)this.mc.currentScreen.width * 0.5F, (float)(centerY + 2), 0xCCB8C2D4);
+       VanillaScreenText.drawSmallCenteredString(str, n2 - 2 + n4 * 0.5F, centerY + 2, 0xFFD2D6E2);
    }
 
    @Override

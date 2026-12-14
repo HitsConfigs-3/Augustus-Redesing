@@ -30,11 +30,13 @@ public abstract class ClientMenuTab extends AugustusGuiScreen {
    private static final int FROST_ARC_STEPS = 6;
 
    public static final int TEXT_BASE = MenuScreenSkin.LABEL_COLOR;
-   public static final int TEXT_SUB = 0xB8B8C2D4;
+   public static final int TEXT_SUB = 0xFFD2D6E2;
+   protected static final int FIELD_HINT = 0xFFADB3C4;
    public static final int CONTAINER_TOP = 0xFF140D22;
    public static final int CONTAINER_BOTTOM = 0xFF0E0919;
 
    private static InterFontUtil cachedTitleFont;
+   private static InterFontUtil cachedSectionFont;
    private static InterFontUtil cachedHeadingFont;
    private static InterFontUtil cachedBodyFont;
    private static InterFontUtil cachedSmallFont;
@@ -68,6 +70,27 @@ public abstract class ClientMenuTab extends AugustusGuiScreen {
 
    public LucideIcon getTabIcon() {
       return null;
+   }
+
+   /**
+    * Optional sub-tab labels drawn as the frame's underlined sub-tab strip (the Settings
+    * GENERAL / QUALITY / DETAILS row). Returning null or an empty array hides the strip.
+    */
+   public String[] menuSubTabs() {
+      return null;
+   }
+
+   /** Index of the active sub-tab, 0-based. */
+   public int menuActiveSubTab() {
+      return 0;
+   }
+
+   /** Called by the frame when one of {@link #menuSubTabs()} is clicked. */
+   public void onMenuSubTabSelected(int index) {
+   }
+
+   public boolean cancelPendingAction() {
+      return false;
    }
 
    /**
@@ -488,5 +511,326 @@ public abstract class ClientMenuTab extends AugustusGuiScreen {
 
    protected static float clamp(float value, float min, float max) {
       return value < min ? min : (value > max ? max : value);
+   }
+
+   // ---------------------------------------------------------------------------------------------
+   // Workspace controls - the shared, single-material control set every Augustus option page draws.
+   //
+   // WHY here and not in a separate class: every page of the tabbed client menu already extends this
+   // type, so the helpers can reuse the menu fonts, the pill tokens and the cursor light without a new
+   // dependency edge. Everything below is painted with the menu's own material (MenuScreenSkin), never
+   // the light accents the stock Options screen used, so a toggle on the Account page and a pill on the
+   // home screen are the same object.
+   // ---------------------------------------------------------------------------------------------
+
+   /** Corner radius of a control (switch track, field, segmented tray, stepper). */
+   public static final float CTRL_RADIUS = 5.5F;
+   /** Corner radius of a list/row surface. */
+   public static final float ROW_RADIUS = 7.0F;
+
+   /** Dark control fill that respects the user's Glass Darkness, kept a touch denser than a card. */
+   private static int ctrlFillArgb() {
+      return UiTheme.lerpArgb(MenuScreenSkin.fillBottom(), 0xFF090711, 0.35F);
+   }
+
+   /** Ring at rest / on hover for a control surface. */
+   private static int ctrlRingArgb(float hover) {
+      float h = UiAnimation.clamp01(hover);
+      return UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 30), UiTheme.withAlpha(0xFFFFFFFF, 62), h);
+   }
+
+   /**
+    * A hoverable workspace row: the menu pill fill over the surface, with the cursor light and a single
+    * accent ring. Used for list rows and setting rows across the pages.
+    */
+   public final void menuWorkspaceRow(float x, float y, float width, float height, float radius, float hover) {
+      this.menuSurface(x, y, width, height, radius, hover, 0.0F, 1.0F);
+   }
+
+   /** One-pixel rule under a row, so a stack of rows reads as a list without a second plate. */
+   public static void menuRowRule(float x, float y, float width) {
+      GlassRenderer.drawSeparator(x, y, x + width, y, 1.0F, UiTheme.withAlpha(0xFFFFFFFF, 18));
+   }
+
+   public static void menuSelection(float x, float y, float w, float h, boolean selected, float hover) {
+      if (!selected && hover < 0.01F) return;
+      int alpha = selected ? 44 : Math.round(24.0F * hover);
+      GlassRenderer.drawRoundedBox(x, y, w, h, 2.0F, UiTheme.withAlpha(0xFFF4F5FA, alpha), 0, 0.0F);
+      if (selected) GlassRenderer.drawRoundedBox(x, y + 3.0F, 2.0F, h - 6.0F, 0.0F, 0xFFF8FAFC, 0, 0.0F);
+   }
+
+   /**
+    * Settings-style section heading: a plain uppercase white label with no accent tick and no rule,
+    * exactly like CORE DISPLAY & FRAME / LIGHTING & CAMERA in the redesigned Options screen.
+    */
+   public static void menuSettingsSection(String title, float x, float y) {
+      if (cachedSectionFont == null && FontManager.interSemiBold != null) {
+         cachedSectionFont = FontManager.interSemiBold.deriveSize(14.0F);
+      }
+      InterFontUtil face = cachedSectionFont != null ? cachedSectionFont : menuHeadingFont();
+      if (face == null || title == null || title.isEmpty()) {
+         return;
+      }
+      face.drawString(title.toUpperCase(java.util.Locale.ROOT), (double)x, (double)y, 0xFFF8FAFC);
+   }
+
+   /** A full-height hairline separating two columns, like the Options workspace divider. */
+   public static void menuColumnDivider(float x, float top, float bottom) {
+      GlassRenderer.drawSeparator(x, top, x, bottom, 1.0F, UiTheme.withAlpha(0xFFFFFFFF, 22));
+   }
+
+   /** A horizontal divider that fades out to the right, used between workspace rows. */
+   public static void menuFadeDivider(float x, float y, float width) {
+      GlassRenderer.drawRoundedGradientBoxHorizontal(x, y, width, 1.0F, 0.0F,
+            UiTheme.withAlpha(0xFFFFFFFF, 34), UiTheme.withAlpha(0xFFFFFFFF, 0), 1.0F);
+   }
+
+   /**
+    * Workspace section header: a letterspaced accent-captioned label with a trailing hairline rule,
+    * the grammar the redesigned Options screen uses to separate groups.
+    */
+   public static void menuWorkspaceSection(String text, float x, float y, float width) {
+      InterFontUtil face = menuCaptionFont();
+      if (face == null || text == null || text.isEmpty()) {
+         return;
+      }
+      String label = InterFontUtil.stripFormatting(text).toUpperCase(java.util.Locale.ROOT);
+      float tickH = Math.max(5.0F, face.getFontHeight() - 1.0F);
+      GlassRenderer.drawRoundedRect(x - 6.0F, y + (face.getFontHeight() - tickH) * 0.5F, 2.0F, tickH, 1.0F,
+            UiTheme.scaleAlpha(UiTheme.accentColor(), 0.85F));
+      face.drawStringSpaced(label, x, y, 0.65F, UiTheme.TEXT_MUTED);
+      float lineStart = x + face.getStringWidthSpaced(label, 0.65F) + 10.0F;
+      if (x + width - lineStart > 16.0F) {
+         GlassRenderer.drawSeparator(lineStart, y + face.getFontHeight() * 0.5F, x + width,
+               y + face.getFontHeight() * 0.5F, 1.0F, UiTheme.GLASS_DIVIDER);
+      }
+   }
+
+   /**
+    * Animated switch in the menu material: a dark track that wears the accent when on, with a white
+    * knob. {@code animT} and {@code hoverT} are 0..1.
+    */
+   public static void menuSwitch(float x, float y, float width, float height, float animT, float hoverT) {
+      float t = UiAnimation.clamp01(animT);
+      float h = UiAnimation.clamp01(hoverT);
+      float r = height * 0.5F;
+      int accent = UiTheme.accentColor();
+      int offTrack = UiTheme.withAlpha(UiTheme.lerpArgb(0xFFCBD2DC, 0xFFFFFFFF, 0.10F), Math.round(205.0F + 20.0F * h));
+      int onTrack = UiTheme.withAlpha(UiTheme.lerpArgb(accent, UiTheme.accentSoftGlow(), 0.12F), 240);
+      int trackFill = UiTheme.lerpArgb(offTrack, onTrack, t);
+      int trackBorder = UiTheme.withAlpha(0xFFFFFFFF, Math.round(34.0F + 30.0F * h));
+      GlassRenderer.drawRoundedBox(x, y, width, height, r, trackFill, trackBorder, 0.8F);
+
+      float pad = 2.2F;
+      float knobSize = Math.max(4.0F, height - pad * 2.0F);
+      float knobX = x + pad + (width - pad * 2.0F - knobSize) * t;
+      float knobY = y + pad;
+      int knobCol = UiTheme.lerpArgb(0xFFFFFFFF, 0xFF15131E, t);
+      GlassRenderer.drawRoundedBox(knobX, knobY, knobSize, knobSize, knobSize * 0.5F, knobCol, 0, 0.0F);
+   }
+
+   /** A single recessed tray of uniform segments with one accent-filled selected plate. */
+   public static void menuSegmented(float x, float y, float width, float height, String[] labels, int activeIndex, int hoverIndex) {
+      if (labels == null || labels.length == 0 || width <= 8.0F) {
+         return;
+      }
+      int accent = UiTheme.accentColor();
+      GlassRenderer.drawRoundedBox(x, y, width, height, CTRL_RADIUS, UiTheme.withAlpha(ctrlFillArgb(), 210),
+            UiTheme.withAlpha(0xFFFFFFFF, 26), 1.0F);
+      float segW = width / (float)labels.length;
+      InterFontUtil face = menuSmallFont();
+      for (int i = 0; i < labels.length; i++) {
+         float sx = x + segW * (float)i;
+         boolean active = i == activeIndex;
+         boolean hovered = i == hoverIndex;
+         if (active) {
+            int fill = UiTheme.withAlpha(UiTheme.lerpArgb(accent, 0xFF15131E, 0.30F), 238);
+            GlassRenderer.drawRoundedBox(sx + 1.0F, y + 1.0F, segW - 2.0F, height - 2.0F, Math.max(1.0F, CTRL_RADIUS - 1.0F),
+                  fill, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 205), 1.0F);
+         } else if (hovered) {
+            GlassRenderer.drawRoundedBox(sx + 1.0F, y + 1.0F, segW - 2.0F, height - 2.0F, Math.max(1.0F, CTRL_RADIUS - 1.0F),
+                  UiTheme.withAlpha(0xFFFFFFFF, 20), 0, 0.0F);
+         }
+         int text = active ? 0xFFFFFFFF : (hovered ? UiTheme.TEXT_PRIMARY : UiTheme.scaleAlpha(TEXT_SUB, 0.92F));
+         if (face != null) {
+            face.drawCenteredStringInBox(menuFit(face, labels[i], Math.max(6.0F, segW - 8.0F)),
+                  (double)sx, (double)y, (double)segW, (double)height, text);
+         }
+      }
+   }
+
+   /**
+    * Numeric stepper: a dark pill with a "-" zone, a centred value and a "+" zone. Disabled zones dim.
+    */
+   public static void menuStepper(float x, float y, float width, float height, String value,
+         boolean canDec, boolean canInc, float decHover, float incHover) {
+      GlassRenderer.drawRoundedBox(x, y, width, height, 4.0F, UiTheme.withAlpha(0xFFFFFFFF, 8),
+            UiTheme.withAlpha(0xFFFFFFFF, 55), 1.0F);
+      float zoneW = Math.min(22.0F, width * 0.28F);
+      float dh = UiAnimation.clamp01(decHover);
+      float ih = UiAnimation.clamp01(incHover);
+      if (canDec && dh > 0.02F) {
+         GlassRenderer.drawRoundedBox(x + 1.0F, y + 1.0F, zoneW - 1.0F, height - 2.0F, CTRL_RADIUS - 1.0F,
+               UiTheme.withAlpha(0xFFFFFFFF, Math.round(26.0F * dh)), 0, 0.0F);
+      }
+      if (canInc && ih > 0.02F) {
+         GlassRenderer.drawRoundedBox(x + width - zoneW, y + 1.0F, zoneW - 1.0F, height - 2.0F, CTRL_RADIUS - 1.0F,
+               UiTheme.withAlpha(0xFFFFFFFF, Math.round(26.0F * ih)), 0, 0.0F);
+      }
+      InterFontUtil face = menuSmallFont();
+      if (face != null) {
+         int decCol = canDec ? (dh > 0.02F ? 0xFFFFFFFF : UiTheme.TEXT_SECONDARY) : UiTheme.TEXT_DISABLED;
+         int incCol = canInc ? (ih > 0.02F ? 0xFFFFFFFF : UiTheme.TEXT_SECONDARY) : UiTheme.TEXT_DISABLED;
+         if (LucideIcon.MINUS.isAvailable()) {
+            LucideIcon.MINUS.drawCentered(x + zoneW * 0.5F, y + height * 0.5F, 10.0F, decCol, false);
+            LucideIcon.PLUS.drawCentered(x + width - zoneW * 0.5F, y + height * 0.5F, 10.0F, incCol, false);
+         } else {
+            face.drawCenteredStringInBox("-", (double)x, (double)y, (double)zoneW, (double)height, decCol);
+            face.drawCenteredStringInBox("+", (double)(x + width - zoneW), (double)y, (double)zoneW, (double)height, incCol);
+         }
+         float midX = x + zoneW + 2.0F;
+         float midW = Math.max(10.0F, width - zoneW * 2.0F - 4.0F);
+         face.drawCenteredStringInBox(menuFit(face, value == null ? "" : value, midW),
+               (double)midX, (double)y, (double)midW, (double)height, UiTheme.TEXT_PRIMARY);
+      }
+   }
+
+   /** Slider rail with accent fill, a white knob and an optional right-side value badge. */
+   public static void menuSlider(float x, float y, float width, float height, float progress, String valueBadge, float hoverT) {
+      float p = UiAnimation.clamp01(progress);
+      float h = UiAnimation.clamp01(hoverT);
+      int accent = UiTheme.accentColor();
+      InterFontUtil face = menuSmallFont();
+      float badgeW = valueBadge != null && !valueBadge.isEmpty() && face != null
+            ? Math.max(34.0F, Math.min(width * 0.36F, face.getStringWidth(valueBadge) + 12.0F)) : 0.0F;
+      float gap = badgeW > 0.0F ? 8.0F : 0.0F;
+      float trackW = Math.max(30.0F, width - badgeW - gap);
+      float barH = 4.5F;
+      float barY = y + (height - barH) * 0.5F;
+
+      GlassRenderer.drawRoundedBox(x, barY, trackW, barH, barH * 0.5F, UiTheme.withAlpha(0xFF0A0812, 175),
+            UiTheme.withAlpha(0xFFFFFFFF, 26), 0.75F);
+      float fillW = trackW * p;
+      if (fillW > 1.0F) {
+         GlassRenderer.drawRoundedGradientBoxHorizontal(x, barY, Math.max(barH, fillW), barH, barH * 0.5F,
+               UiTheme.lerpArgb(accent, UiTheme.accentSoftGlow(), 0.20F),
+               UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.30F), 1.0F);
+      }
+      float knobX = x + fillW;
+      float knobY = barY + barH * 0.5F;
+      GlassRenderer.drawCircle(knobX, knobY, 5.2F + h * 1.0F, UiTheme.withAlpha(accent, Math.round(90.0F + 75.0F * h)));
+      GlassRenderer.drawCircle(knobX, knobY, 3.2F, 0xFFF8FAFC);
+
+      if (badgeW > 0.0F && face != null) {
+         float bx = x + trackW + gap;
+         float bh = Math.min(height, 18.0F);
+         float by = y + (height - bh) * 0.5F;
+         GlassRenderer.drawRoundedBox(bx, by, badgeW, bh, 4.0F, UiTheme.withAlpha(0xFFFFFFFF, 8),
+               UiTheme.withAlpha(0xFFFFFFFF, 55), 1.0F);
+         face.drawCenteredStringInBox(menuFit(face, valueBadge, badgeW - 6.0F), (double)bx, (double)by, (double)badgeW, (double)bh,
+               UiTheme.TEXT_PRIMARY);
+      }
+   }
+
+   /** Dropdown trigger: a dark control showing the current value with a trailing chevron. */
+   public static void menuDropdown(float x, float y, float width, float height, String value, boolean open, float hoverT) {
+      float h = UiAnimation.clamp01(hoverT);
+      int ring = open ? UiTheme.withAlpha(UiTheme.lerpArgb(UiTheme.accentColor(), 0xFFFFFFFF, 0.35F), 165)
+            : ctrlRingArgb(h);
+      GlassRenderer.drawRoundedBox(x, y, width, height, 4.0F, UiTheme.withAlpha(0xFFFFFFFF, 8), ring, 1.0F);
+      InterFontUtil face = menuSmallFont();
+      if (face != null) {
+         face.drawVerticallyCenteredString(menuFit(face, value == null ? "" : value, width - 24.0F),
+               (double)(x + 9.0F), (double)y, (double)height, UiTheme.TEXT_PRIMARY);
+      }
+      if (LucideIcon.CHEVRON_DOWN.isAvailable()) {
+         LucideIcon.CHEVRON_DOWN.draw(x + width - 15.0F, y + (height - 10.0F) * 0.5F, 10.0F,
+               open ? UiTheme.TEXT_PRIMARY : UiTheme.scaleAlpha(TEXT_SUB, 0.9F), false);
+      }
+   }
+
+   /** Search / filter field in the menu material with a search glyph and a blinking caret. */
+   public static void menuSearch(float x, float y, float width, float height, String query, String placeholder,
+         boolean focused, float hoverT) {
+      float h = UiAnimation.clamp01(hoverT);
+      int ring = focused ? UiTheme.withAlpha(UiTheme.lerpArgb(UiTheme.accentColor(), 0xFFFFFFFF, 0.30F), 170) : ctrlRingArgb(h);
+      GlassRenderer.drawRoundedBox(x, y, width, height, CTRL_RADIUS, UiTheme.withAlpha(ctrlFillArgb(), 205), ring, 1.0F);
+      float iconSize = 10.0F;
+      if (LucideIcon.SEARCH.isAvailable()) {
+         LucideIcon.SEARCH.draw(x + 9.0F, y + (height - iconSize) * 0.5F, iconSize,
+               focused ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_MUTED, false);
+      }
+      InterFontUtil face = menuSmallFont();
+      if (face == null) {
+         return;
+      }
+      boolean empty = query == null || query.isEmpty();
+      float textX = x + 24.0F;
+      float textW = Math.max(12.0F, x + width - 22.0F - textX);
+      boolean caret = focused && (System.currentTimeMillis() / 500L) % 2L == 0L;
+      if (empty) {
+         if (caret) {
+            face.drawVerticallyCenteredString("|", (double)textX, (double)y, (double)height, UiTheme.TEXT_PRIMARY);
+         }
+         face.drawVerticallyCenteredString(menuFit(face, placeholder, textW), (double)(textX + (focused ? 4.0F : 0.0F)),
+               (double)y, (double)height, UiTheme.TEXT_MUTED);
+      } else {
+         face.drawVerticallyCenteredString(menuFit(face, caret ? query + "|" : query, textW), (double)textX, (double)y,
+               (double)height, UiTheme.TEXT_PRIMARY);
+      }
+   }
+
+   /**
+    * Floating popover list in the menu material. {@code selectedIndex}/{-1} and {@code hoveredIndex}
+    * highlight rows; a scissor keeps the list inside the box while {@code scrollY} shifts it.
+    */
+   public static void menuPopover(float x, float y, float width, float height, float scrollY, java.util.List<String> items,
+         int selectedIndex, int hoveredIndex) {
+      GlassRenderer.drawFloatingGlassPopup(x, y, width, height, 7.0F, 1.0F,
+            UiTheme.withAlpha(UiTheme.lerpArgb(UiTheme.accentColor(), 0xFFFFFFFF, 0.30F), 150));
+      InterFontUtil face = menuSmallFont();
+      float rowH = 17.0F;
+      float pad = 4.0F;
+      float listTop = y + 4.0F;
+      float listBottom = y + height - 4.0F;
+      AugustusGuiScreen.enableScissor(Math.round(x + 2.0F), Math.round(listTop), Math.round(x + width - 2.0F), Math.round(listBottom));
+      int accent = UiTheme.accentColor();
+      for (int i = 0; i < items.size(); i++) {
+         float ry = listTop - scrollY + (float)i * rowH;
+         if (ry + rowH < listTop || ry > listBottom) {
+            continue;
+         }
+         boolean sel = i == selectedIndex;
+         boolean hov = i == hoveredIndex;
+         if (sel) {
+            GlassRenderer.drawRoundedBox(x + pad, ry, width - pad * 2.0F, rowH - 1.0F, CTRL_RADIUS,
+                  UiTheme.withAlpha(UiTheme.lerpArgb(accent, 0xFF15131E, 0.30F), 230),
+                  UiTheme.withAlpha(UiTheme.accentSoftGlow(), 190), 1.0F);
+         } else if (hov) {
+            GlassRenderer.drawRoundedBox(x + pad, ry, width - pad * 2.0F, rowH - 1.0F, CTRL_RADIUS,
+                  UiTheme.withAlpha(0xFFFFFFFF, 26), 0, 0.0F);
+         }
+         if (face != null) {
+            int col = sel ? 0xFFFFFFFF : (hov ? UiTheme.TEXT_PRIMARY : UiTheme.scaleAlpha(TEXT_SUB, 0.95F));
+            face.drawVerticallyCenteredString(menuFit(face, items.get(i), width - pad * 2.0F - 26.0F),
+                  (double)(x + pad + 8.0F), (double)ry, (double)(rowH - 1.0F), col);
+         }
+      }
+      AugustusGuiScreen.disableScissor();
+   }
+
+   /** Which segment of {@code count} uniform segments the cursor is over, or -1. */
+   public static int menuHitSegment(float x, float y, float width, float height, int count, int mouseX, int mouseY) {
+      if (count <= 0 || !menuHovered(x, y, width, height, mouseX, mouseY)) {
+         return -1;
+      }
+      float segW = width / (float)count;
+      int idx = (int)(((float)mouseX - x) / Math.max(1.0F, segW));
+      return idx >= 0 && idx < count ? idx : -1;
+   }
+
+   /** A small pill badge (counts, status). Returns the width drawn. */
+   public static float menuPillBadge(String text, float x, float y, int bgArgb, int textArgb) {
+      return menuBadge(text, x, y, bgArgb, textArgb);
    }
 }

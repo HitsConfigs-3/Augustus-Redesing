@@ -83,6 +83,12 @@ public class AugustusGuiScreen extends GuiScreen {
       return button;
    }
 
+   protected void addCustomButton(GuiButton button, GuiButtonClickHandler handler) {
+      button.id = this.nextControlId++;
+      this.buttonList.add(button);
+      this.buttonClickHandlers.put(button.id, handler);
+   }
+
    public void initContent() {
    }
 
@@ -95,7 +101,10 @@ public class AugustusGuiScreen extends GuiScreen {
       int n6 = n4 - n2;
       ScaledResolution sr = new ScaledResolution(Minecraft.getMinecraft());
       int scaleFactor = sr.getScaleFactor();
-      GL11.glScissor(n * scaleFactor, (sr.getScaledHeight() - n4) * scaleFactor, n5 * scaleFactor, n6 * scaleFactor);
+      GuiScreen screen = Minecraft.getMinecraft().currentScreen;
+      float scale = scaleFactor * (screen instanceof TabbedMenuScreen ? ((TabbedMenuScreen)screen).viewportScale() : 1.0F);
+      GL11.glScissor(Math.round(n * scale), sr.getScaledHeight() * scaleFactor - Math.round(n4 * scale),
+            Math.round(n5 * scale), Math.round(n6 * scale));
       GL11.glEnable(3089);
    }
 

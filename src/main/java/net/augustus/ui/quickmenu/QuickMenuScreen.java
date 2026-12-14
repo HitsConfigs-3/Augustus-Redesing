@@ -14,6 +14,8 @@ import net.augustus.render.RenderUtil;
 import net.augustus.settings.BooleanValue;
 import net.augustus.settings.ColorSetting;
 import net.augustus.settings.DoubleValue;
+import net.augustus.settings.MultiOptionSetting;
+import net.augustus.settings.SelectableOption;
 import net.augustus.settings.Setting;
 import net.augustus.settings.SettingGroup;
 import net.augustus.settings.StringValue;
@@ -177,7 +179,7 @@ public class QuickMenuScreen extends GuiScreen {
    private float modCloseCy;
    private final List<Setting> modRows = new ArrayList<Setting>();
    private final List<float[]> sheetChoiceRects = new ArrayList<float[]>();
-   private final List<StringValue> sheetChoiceValues = new ArrayList<StringValue>();
+    private final List<Setting> sheetChoiceValues = new ArrayList<Setting>();
    private final List<float[]> sheetColorRects = new ArrayList<float[]>();
    private final List<ColorSetting> sheetColorValues = new ArrayList<ColorSetting>();
    private final List<float[]> sheetColorSliderRects = new ArrayList<float[]>();
@@ -202,7 +204,7 @@ public class QuickMenuScreen extends GuiScreen {
    private int modTab;
    private boolean modHasTabs;
    private float modTabBand;
-   private StringValue modDropdownOpen;
+    private Setting modDropdownOpen;
    private float modDropdownX;
    private float modDropdownY;
    private float modDropdownW;
@@ -212,7 +214,7 @@ public class QuickMenuScreen extends GuiScreen {
    private float modDropdownMaxScroll;
    private float modDropdownViewH;
    private final List<float[]> sheetDropdownRects = new ArrayList<float[]>();
-   private final List<StringValue> sheetDropdownValues = new ArrayList<StringValue>();
+    private final List<Setting> sheetDropdownValues = new ArrayList<Setting>();
    private final List<String[]> sheetDropdownOptions = new ArrayList<String[]>();
    private final List<Integer> sheetDropdownIndex = new ArrayList<Integer>();
    private final List<float[]> sheetSegRects = new ArrayList<float[]>();
@@ -247,6 +249,7 @@ public class QuickMenuScreen extends GuiScreen {
    private float dragOffsetX;
    private float dragOffsetY;
    private float resizeStartMouse;
+   private float resizeStartY;
    private float resizeStartFraction;
    private float guideX = -1.0F;
    private float guideY = -1.0F;
@@ -402,6 +405,7 @@ public class QuickMenuScreen extends GuiScreen {
    }
 
    private void computeLayout() {
+      for (HudEditorKit.Widget widget : this.hudWidgets) widget.updatePlacement();
       // Fluid dragging/resizing: read the live cursor every frame, never from the discrete mouse events, so
       // the elements track the pointer 1:1 with the render (the same treatment the sheet already had).
       if (this.draggingWidget != null) {
@@ -410,11 +414,14 @@ public class QuickMenuScreen extends GuiScreen {
          nx = Math.max(0.0F, Math.min((float)this.width - this.draggingWidget.width(), nx));
          ny = Math.max(0.0F, Math.min((float)this.height - this.draggingWidget.height(), ny));
          float[] snapped = this.snap(nx, ny, this.draggingWidget);
-         this.draggingWidget.setFromScreen(snapped[0], snapped[1], (float)this.width, (float)this.height);
+         this.draggingWidget.setFromScreen(snapped[0] - this.draggingWidget.avoidX,
+               snapped[1] - this.draggingWidget.avoidY, this.width, this.height);
       }
       if (this.resizingWidget != null) {
-         float f = this.resizeStartFraction
-            + ((float)this.pointerX - this.resizeStartMouse) / Math.max(60.0F, this.resizeSpan);
+         float dx = this.pointerX - this.resizeStartMouse;
+         if (HudEditorKit.resizeFromLeft(this.resizingWidget)) dx = -dx;
+         float dy = this.pointerY - this.resizeStartY;
+         float f = this.resizeStartFraction + (dx + dy) / (Math.max(60.0F, this.resizeSpan) * 1.6F);
          this.resizingWidget.setScaleFromFraction(f);
       }
       if (this.sheetDragging) {
@@ -549,13 +556,18 @@ public class QuickMenuScreen extends GuiScreen {
       // Each SettingGroup becomes its own titled section; the rest is bucketed by a light heuristic so the
       // sheet still reads as several titled cards when a module does not declare groups.
       java.util.Map<String, List<Setting>> buckets = new java.util.LinkedHashMap<String, List<Setting>>();
+      List<Setting> placement = new ArrayList<Setting>();
+      for (Setting s : new Setting[]{ this.modWidget.posX, this.modWidget.posY, this.modWidget.activeScale() }) {
+         if (this.displayable(s) && !placement.contains(s)) placement.add(s);
+      }
+      if (!placement.isEmpty()) buckets.put("Position & size", placement);
       for (Object o : this.modWidget.module.getSettings()) {
          Setting s = (Setting)o;
          if (s instanceof SettingGroup) {
             List<Setting> kids = new ArrayList<Setting>();
             for (Object c : ((SettingGroup)s).getChildren()) {
                Setting cs = (Setting)c;
-               if (this.displayable(cs)) {
+                if (this.displayable(cs) && !placement.contains(cs)) {
                   kids.add(cs);
                }
             }
@@ -564,7 +576,7 @@ public class QuickMenuScreen extends GuiScreen {
             }
             continue;
          }
-         if (!this.displayable(s)) {
+          if (!this.displayable(s) || placement.contains(s)) {
             continue;
          }
          String sec = this.sectionFor(s);
@@ -640,24 +652,8 @@ public class QuickMenuScreen extends GuiScreen {
       if (s == null || !s.isVisible()) {
          return false;
       }
-      if (s == this.modWidget.posX || s == this.modWidget.posY || s == this.modWidget.activeScale()) {
-         return false;
-      }
-      String name = s.getName();
-      if ("X-Pos".equals(name) || "Y-Pos".equals(name) || "Scale".equals(name) || "Size".equals(name)) {
-         return false;
-      }
-      // Some modules rename a size/scale slider (HUD's font size shows as "Size"); those are driven from the
-      // editor chrome (drag / resize), so the sheet never repeats them.
-      String disp = s.getFormattedDisplayName();
-      if (disp != null) {
-         String d = disp.trim();
-         if ("X-Pos".equals(d) || "Y-Pos".equals(d) || "Scale".equals(d) || "Size".equals(d)) {
-            return false;
-         }
-      }
       return s instanceof DoubleValue || s instanceof BooleanValue || s instanceof StringValue
-            || s instanceof ColorSetting;
+             || s instanceof ColorSetting || s instanceof MultiOptionSetting;
    }
 
    private String sectionFor(Setting s) {
@@ -732,6 +728,7 @@ public class QuickMenuScreen extends GuiScreen {
 
    /** Screen width of a row's control, measured exactly the way the draw methods place it. */
    private float controlWidth(Setting s, float rowW, float u) {
+      if (s instanceof MultiOptionSetting) return 106.0F * u;
       if (s instanceof BooleanValue) {
          return 28.0F * u;
       }
@@ -1011,48 +1008,43 @@ public class QuickMenuScreen extends GuiScreen {
       }
    }
 
-   private float[] snap(float nx, float ny, HudEditorKit.Widget w) {
+   private float[] snap(float x, float y, HudEditorKit.Widget widget) {
       this.guideX = -1.0F;
       this.guideY = -1.0F;
-      float fbW = (float)this.width;
-      float fbH = (float)this.height;
-      float ww = w.width();
-      float hh = w.height();
-      float th = 5.0F;
-      if (Math.abs(nx + ww * 0.5F - fbW * 0.5F) < th) {
-         nx = fbW * 0.5F - ww * 0.5F;
-         this.guideX = fbW * 0.5F;
-      }
-      if (Math.abs(ny + hh * 0.5F - fbH * 0.5F) < th) {
-         ny = fbH * 0.5F - hh * 0.5F;
-         this.guideY = fbH * 0.5F;
-      }
-      for (HudEditorKit.Widget o : this.hudWidgets) {
-         if (o == w || !o.isActive()) {
-            continue;
-         }
-         float ox = o.screenX(fbW);
-         float oy = o.screenY(fbH);
-         float ocx = ox + o.width() * 0.5F;
-         float ocy = oy + o.height() * 0.5F;
-         if (this.guideX < 0.0F && Math.abs(nx + ww * 0.5F - ocx) < th) {
-            nx = ocx - ww * 0.5F;
-            this.guideX = ocx;
-         }
-         if (this.guideY < 0.0F && Math.abs(ny + hh * 0.5F - ocy) < th) {
-            ny = ocy - hh * 0.5F;
-            this.guideY = ocy;
-         }
-         if (this.guideX < 0.0F && Math.abs(nx - ox) < th) {
-            nx = ox;
-            this.guideX = ox;
-         }
-         if (this.guideY < 0.0F && Math.abs(ny - oy) < th) {
-            ny = oy;
-            this.guideY = oy;
+      if (isAltKeyDown()) return new float[]{x, y};
+      float[] horizontal = this.snapAxis(x, widget, true);
+      float[] vertical = this.snapAxis(y, widget, false);
+      this.guideX = horizontal[1];
+      this.guideY = vertical[1];
+      return new float[]{horizontal[0], vertical[0]};
+   }
+
+   private float[] snapAxis(float start, HudEditorKit.Widget widget, boolean horizontal) {
+      float screen = horizontal ? this.width : this.height;
+      float size = horizontal ? widget.width() : widget.height();
+      if (!(horizontal ? widget.posX : widget.posY).isVisible()) return new float[]{start, -1.0F};
+      float[] result = {start, -1.0F};
+      trySnap(start, size, screen, 0, 0, result);
+      trySnap(start, size, screen, size * 0.5F, screen * 0.5F, result);
+      trySnap(start, size, screen, size, screen, result);
+      for (HudEditorKit.Widget other : this.hudWidgets) {
+         if (other == widget || !other.isActive()) continue;
+         float origin = horizontal ? other.screenX(this.width) : other.screenY(this.height);
+         float extent = horizontal ? other.width() : other.height();
+         for (float anchor : new float[]{0.0F, 0.5F, 1.0F}) {
+            trySnap(start, size, screen, size * anchor, origin + extent * anchor, result);
          }
       }
-      return new float[]{nx, ny};
+      return result;
+   }
+
+   private static void trySnap(float start, float size, float screen, float offset, float guide, float[] result) {
+      float candidate = guide - offset;
+      float best = result[1] < 0 ? 5.0F : Math.abs(result[0] - start);
+      if (candidate >= 0 && candidate + size <= screen && Math.abs(candidate - start) < best) {
+         result[0] = candidate;
+         result[1] = guide;
+      }
    }
 
    private static String toolbarTooltip(int button) {
@@ -2207,7 +2199,7 @@ public class QuickMenuScreen extends GuiScreen {
          float[] r = this.sheetChoiceRects.get(i);
          if (RenderUtil.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY)) {
             this.playSheetClick();
-            StringValue sv = this.sheetChoiceValues.get(i);
+             StringValue sv = (StringValue)this.sheetChoiceValues.get(i);
             String[] opts = sv.getOptions();
             if (opts != null && opts.length > 0) {
                int idx = sv.getSelectedIndex();
@@ -2574,8 +2566,14 @@ public class QuickMenuScreen extends GuiScreen {
          if (opts != null && opts.length <= 3) {
             this.drawModSegmentedControl(sv, x, w, controlRight, cy, u, a);
          } else {
-            this.drawModDropdownControl(sv, controlRight, cy, u, a);
+             this.drawModDropdownControl(sv, sv.getSelectedValue(), controlRight, cy, u, a);
+          }
+      } else if (s instanceof MultiOptionSetting) {
+         int selected = 0;
+         for (SelectableOption option : visibleChoices((MultiOptionSetting)s)) {
+            if (option.isSelected()) selected++;
          }
+         this.drawModDropdownControl(s, selected + " selected", controlRight, cy, u, a);
       } else if (s instanceof ColorSetting) {
          this.drawModColorControl((ColorSetting)s, controlRight, cy, u, a);
       }
@@ -2687,14 +2685,15 @@ public class QuickMenuScreen extends GuiScreen {
       this.sheetChipBounds.add(new double[]{min, max});
    }
 
-   private void drawModDropdownControl(StringValue value, float controlRight, float cy, float u, float a) {
+    private void drawModDropdownControl(Setting value, String label, float controlRight, float cy, float u, float a) {
       InterFontUtil body = FontManager.body();
       int accent = UiTheme.accentColor();
-      String sel = value.getSelectedValue() == null ? "" : value.getSelectedValue();
+       String sel = label == null ? "" : label;
       float fs = 10.0F * u;
       float tw = body != null ? textWidth(body, sel, fs) : 40.0F;
       float pillH = 22.0F * u;
-      float pillW = Math.max(74.0F * u, Math.min(190.0F * u, tw + 36.0F * u));
+       float pillW = value instanceof MultiOptionSetting ? 106.0F * u
+             : Math.max(74.0F * u, Math.min(190.0F * u, tw + 36.0F * u));
       float pillX = controlRight - pillW;
       float pillY = cy - pillH * 0.5F;
       boolean open = this.modDropdownOpen == value;
@@ -2835,7 +2834,17 @@ public class QuickMenuScreen extends GuiScreen {
       }
    }
 
-   private void drawModDropdownPopup(float a) {
+    private static List<SelectableOption> visibleChoices(MultiOptionSetting setting) {
+       List<SelectableOption> choices = new ArrayList<>();
+       for (SelectableOption option : setting.getOptions()) {
+          if (option != null && option.isVisible() && option.getName() != null && !option.getName().isEmpty()) {
+             choices.add(option);
+          }
+       }
+       return choices;
+    }
+
+    private void drawModDropdownPopup(float a) {
       float u = this.modU;
       float pillX = 0.0F;
       float pillY = 0.0F;
@@ -2850,7 +2859,14 @@ public class QuickMenuScreen extends GuiScreen {
             pillH = r[3];
          }
       }
-      String[] opts = this.modDropdownOpen.getOptions();
+       if (pillW == 0.0F) {
+          this.modDropdownOpen = null;
+          return;
+       }
+       List<SelectableOption> multi = this.modDropdownOpen instanceof MultiOptionSetting
+             ? visibleChoices((MultiOptionSetting)this.modDropdownOpen) : null;
+       String[] opts = multi == null ? ((StringValue)this.modDropdownOpen).getOptions()
+             : multi.stream().map(SelectableOption::getName).toArray(String[]::new);
       if (opts == null || opts.length == 0) {
          return;
       }
@@ -2895,7 +2911,7 @@ public class QuickMenuScreen extends GuiScreen {
       int bot = UiTheme.withAlpha(UiTheme.lerpArgb(neutral, 0xFF05050B, 0.28F), 236);
       GlassRenderer.drawRoundedGradientBox(px, py, pw, ph, cr, this.fade(top, a), this.fade(bot, a),
          this.fade(UiTheme.withAlpha(UiTheme.accentColor(), 110), a), 1.0F, 0.0F);
-      String sel = this.modDropdownOpen.getSelectedValue();
+       String sel = multi == null ? ((StringValue)this.modDropdownOpen).getSelectedValue() : null;
       float fs = 10.0F * u;
       float contentTop = py + padV;
       float contentBottom = contentTop + viewH;
@@ -2916,7 +2932,7 @@ public class QuickMenuScreen extends GuiScreen {
                GlassRenderer.drawRoundedRect(px + 3.0F * u, ry, pw - 6.0F * u, rowH, 5.0F * u,
                   this.fade(0xFFFFFFFF, 0.08F * a));
             }
-            boolean selected = opts[i] != null && opts[i].equals(sel);
+             boolean selected = multi != null ? multi.get(i).isSelected() : opts[i] != null && opts[i].equals(sel);
             if (body != null) {
                body.drawStringAtSize(opts[i] == null ? "" : opts[i], px + 12.0F * u,
                   ry + (rowH - textHeight(body, fs)) * 0.5F, fs,
@@ -3019,11 +3035,22 @@ public class QuickMenuScreen extends GuiScreen {
          float[] r = this.sheetDropdownRects.get(i);
          if (RenderUtil.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY)) {
             this.playSheetClick();
-            StringValue sv = this.sheetDropdownValues.get(i);
+             Setting setting = this.sheetDropdownValues.get(i);
             String[] opts = this.sheetDropdownOptions.get(i);
             int idx = this.sheetDropdownIndex.get(i);
-            if (opts != null && idx >= 0 && idx < opts.length) {
-               sv.setSelectedValue(opts[idx]);
+             if (opts != null && idx >= 0 && idx < opts.length) {
+                if (setting instanceof MultiOptionSetting) {
+                   for (SelectableOption option : visibleChoices((MultiOptionSetting)setting)) {
+                      if (opts[idx].equals(option.getName())) {
+                         option.setSelected(!option.isSelected());
+                         setting.notifyValueChanged();
+                         setting.notifyUserChanged();
+                         break;
+                      }
+                   }
+                   return true;
+                }
+                ((StringValue)setting).setSelectedValue(opts[idx]);
             }
             this.modDropdownOpen = null;
             return true;
@@ -3046,7 +3073,7 @@ public class QuickMenuScreen extends GuiScreen {
          float[] r = this.sheetChoiceRects.get(i);
          if (RenderUtil.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY)) {
             this.playSheetClick();
-            StringValue sv = this.sheetChoiceValues.get(i);
+             Setting sv = this.sheetChoiceValues.get(i);
             this.modDropdownOpen = this.modDropdownOpen == sv ? null : sv;
             this.modDropdownScroll = 0.0F;
             this.modColorOpen = null;
@@ -3228,7 +3255,8 @@ public class QuickMenuScreen extends GuiScreen {
          if (HudEditorKit.isOverResizeGrip(w, wx, wy, mouseX, mouseY)) {
             this.resizingWidget = w;
             this.selectedWidget = w;
-            this.resizeStartMouse = (float)mouseX;
+            this.resizeStartMouse = mouseX;
+            this.resizeStartY = mouseY;
             this.resizeStartFraction = w.scaleFraction();
             this.resizeSpan = Math.max(60.0F, w.width());
             return;
@@ -3244,7 +3272,7 @@ public class QuickMenuScreen extends GuiScreen {
                this.openModuleSheet(w);
                return;
             }
-            this.draggingWidget = w;
+            this.draggingWidget = w.canMove() ? w : null;
             this.dragOffsetX = (float)mouseX - wx;
             this.dragOffsetY = (float)mouseY - wy;
             return;
@@ -3520,7 +3548,24 @@ public class QuickMenuScreen extends GuiScreen {
          this.beginClose();
          return;
       }
+      if (!this.barSheetOpen && this.modWidget == null && this.selectedWidget != null
+            && this.selectedWidget.isActive() && this.nudgeSelection(keyCode)) return;
       super.keyTyped(typedChar, keyCode);
+   }
+
+   private boolean nudgeSelection(int keyCode) {
+      int dx = keyCode == Keyboard.KEY_LEFT ? -1 : keyCode == Keyboard.KEY_RIGHT ? 1 : 0;
+      int dy = keyCode == Keyboard.KEY_UP ? -1 : keyCode == Keyboard.KEY_DOWN ? 1 : 0;
+      if ((dx == 0 && dy == 0) || !this.selectedWidget.canMove()) return false;
+      HudEditorKit.Widget widget = this.selectedWidget;
+      int step = isShiftKeyDown() ? 10 : 1;
+      float x = widget.baseX(this.width);
+      float y = widget.baseY(this.height);
+      if (dx != 0) x = Math.max(0, Math.min(this.width - widget.width(), x + dx * step));
+      if (dy != 0) y = Math.max(0, Math.min(this.height - widget.height(), y + dy * step));
+      widget.setFromScreen(x, y, this.width, this.height);
+      net.augustus.config.ConfigAutosave.markDirty();
+      return true;
    }
 
    // ---------------------------------------------------------------------------------------------

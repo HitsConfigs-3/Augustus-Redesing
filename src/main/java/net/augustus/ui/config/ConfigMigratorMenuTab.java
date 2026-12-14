@@ -122,42 +122,41 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
       float row = TabbedMenuScreen.rowH();
       float top = TabbedMenuScreen.bodyTop();
 
-      this.cardPad = clamp(Math.round(row * 0.48F), 10.0F, 13.0F);
-      this.rowGap = clamp(Math.round(row * 0.25F), 5.0F, 7.0F);
-      this.colGap = clamp(Math.round(gap * 0.65F), 6.0F, 8.0F);
-      this.labelH = menuCaptionHeight();
+      this.cardPad = 0.0F;
+      this.rowGap = 8.0F;
+      this.colGap = 7.0F;
+      this.labelH = 10.0F;
+
+      float listW = Math.round((pageW - gap) * 0.53F);
+      this.listX = pageX + pageW - listW;
+      this.listW = listW;
+      this.listTop = top;
 
       this.leftX = pageX;
-      this.leftW = clamp(Math.round(pageW * 0.455F), 156.0F, 375.0F);
-      if (this.leftW > pageW - 156.0F) {
-         this.leftW = Math.max(145.0F, pageW - 156.0F);
-      }
-      this.rightX = this.leftX + this.leftW + gap;
-      this.rightW = Math.max(140.0F, pageX + pageW - this.rightX);
+      this.leftW = pageW - listW - gap;
+      this.rightX = this.leftX;
+      this.rightW = this.leftW;
 
-      this.formY = top;
-      this.nameLabelY = this.formY + this.cardPad;
-      this.nameFieldY = this.nameLabelY + this.labelH + 4.0F;
-      this.authorLabelY = this.nameFieldY + row + this.rowGap + 2.0F;
-      this.authorFieldY = this.authorLabelY + this.labelH + 4.0F;
-      this.flagsRowY = this.authorFieldY + row + this.rowGap + 2.0F;
-      this.sourceRowY = this.flagsRowY + row + this.rowGap;
-      this.localRowY = this.sourceRowY + row + this.rowGap;
-      this.dividerY = this.localRowY + row + this.rowGap + 2.0F;
-      this.actionRowY = this.dividerY + this.rowGap + 2.0F;
-      this.formH = this.actionRowY + row + this.cardPad - this.formY;
+      this.sourceRowY = top + 26.0F;
+      this.localRowY = this.sourceRowY + row + 8.0F;
+      this.formY = this.localRowY + row + 22.0F;
+      this.nameLabelY = this.formY + 24.0F;
+      this.nameFieldY = this.nameLabelY + 15.0F;
+      this.authorLabelY = this.nameFieldY + row + 10.0F;
+      this.authorFieldY = this.authorLabelY + 15.0F;
+      this.flagsRowY = this.authorFieldY + row + 14.0F;
+      this.dividerY = this.flagsRowY + row + 10.0F;
+      this.actionRowY = this.dividerY + 10.0F;
+      this.formH = this.actionRowY + row + 4.0F - this.formY;
 
-      this.listX = this.rightX;
-      this.listW = this.rightW;
-      this.listTop = top;
-      this.listHeadingY = top + this.cardPad;
-      this.queueBarY = this.listHeadingY + this.labelH + 6.0F;
-      this.queueBarH = 22.0F;
+      this.listHeadingY = top;
+      this.queueBarY = this.listHeadingY + 26.0F;
+      this.queueBarH = row;
       this.statsY = this.queueBarY + this.queueBarH + 8.0F;
       this.rowsTop = this.statsY + 34.0F;
       this.rowsBottom = TabbedMenuScreen.bodyBottom();
 
-      this.chipSize = 16.0F;
+      this.chipSize = row - 2.0F;
       float barRight = this.listX + this.listW - this.cardPad;
       this.clearChipX = barRight - this.chipSize;
       this.nextChipX = this.clearChipX - this.chipSize - 4.0F;
@@ -206,11 +205,11 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
             .withVariant(GlassMenuButton.Variant.TOGGLE)
             .withToggleState(this.encryptOutput);
 
-      String editLabel = "Editable: " + (this.editableOutput ? "§aTrue" : "§cFalse");
+      String editLabel = "Editable: " + (this.editableOutput ? "On" : "Off");
       this.addGlassButton(Math.round(innerX + columnW + this.colGap), Math.round(this.flagsRowY), Math.round(columnW), Math.round(row),
             editLabel, b -> {
                this.editableOutput = !this.editableOutput;
-               b.displayString = "Editable: " + (this.editableOutput ? "§aTrue" : "§cFalse");
+               b.displayString = "Editable: " + (this.editableOutput ? "On" : "Off");
                if (b instanceof GlassMenuButton) {
                   ((GlassMenuButton)b).setToggleState(this.editableOutput);
                }
@@ -247,13 +246,16 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
    @Override
    public void drawChromeBehind() {
       this.layoutCards();
-      this.menuGlassPanel(this.leftX, this.formY, this.leftW, this.formH, 0.0F, 1.0F);
+      float columnGap = TabbedMenuScreen.gap();
+      menuColumnDivider(this.listX - columnGap * 0.5F, this.listTop, this.rowsBottom);
 
       float innerX = this.leftX + this.cardPad;
       float innerW = this.leftW - this.cardPad * 2.0F;
 
-      menuSectionLabel("OUTPUT CONFIG NAME (OPTIONAL)", innerX, this.nameLabelY, 1.0F);
-      menuSectionLabel("AUTHOR OVERRIDE (OPTIONAL)", innerX, this.authorLabelY, 1.0F);
+      menuSettingsSection("SOURCE", innerX, this.listTop);
+      menuSettingsSection("OUTPUT", innerX, this.formY);
+      menuSmallText("Config name (optional)", innerX, this.nameLabelY, TEXT_BASE);
+      menuSmallText("Author (optional)", innerX, this.authorLabelY, TEXT_BASE);
 
       GlassRenderer.drawSeparator(
          innerX,
@@ -261,18 +263,12 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
          innerX + innerW,
          this.dividerY,
          UiTheme.SEPARATOR_THICKNESS,
-         UiTheme.GLASS_DIVIDER
+         UiTheme.withAlpha(0xFFFFFFFF, 22)
       );
 
-      this.menuGlassPanel(this.listX, this.listTop, this.listW, Math.max(0.0F, this.rowsBottom - this.listTop), 0.0F, 1.0F);
-
-      menuSectionLabel("AUGUSTUS CONFIG PORT (B4.X -> B4.23.3)", this.listX + this.cardPad, this.listHeadingY, 1.0F);
-      String qCount = this.queue.isEmpty() ? "0 queued" : (this.selectedIndex + 1) + " / " + this.queue.size();
-      InterFontUtil capFace = menuCaptionFont();
-      if (capFace != null) {
-         float cw = capFace.getStringWidth(qCount);
-         capFace.drawStringWithShadow(qCount, (double)(this.listX + this.listW - this.cardPad - cw),
-               (double)this.listHeadingY, UiTheme.scaleAlpha(TEXT_SUB, 0.85F));
+      menuSettingsSection("MIGRATION PREVIEW", this.listX, this.listHeadingY);
+      if (!this.queue.isEmpty()) {
+         menuTextRight((this.selectedIndex + 1) + " / " + this.queue.size(), this.listX + this.listW, this.listHeadingY + 2.0F, TEXT_SUB);
       }
 
       if (this.queue.isEmpty()) {
@@ -283,7 +279,7 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
             Math.max(0.0F, this.rowsBottom - this.rowsTop),
             LucideIcon.FILE_TEXT,
             "No config loaded",
-            "Choose a legacy config or a single visual/module fragment (*.json or *.txt), paste it from the clipboard, or scan /configs.",
+            "Select a file, paste a config or scan your configs folder.",
             false
          );
       }
@@ -292,8 +288,17 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
    @Override
    public void drawContent(int mouseX, int mouseY, float partialTicks) {
       this.layoutCards();
+      float formInnerX = this.leftX + this.cardPad;
+      if (this.outputNameField != null) {
+         this.outputNameField.xPosition = Math.round(formInnerX);
+         this.outputNameField.yPosition = Math.round(this.nameFieldY);
+      }
+      if (this.authorField != null) {
+         this.authorField.xPosition = Math.round(formInnerX);
+         this.authorField.yPosition = Math.round(this.authorFieldY);
+      }
       float row = TabbedMenuScreen.rowH();
-      int hintColor = UiTheme.scaleAlpha(TEXT_SUB, 0.62F);
+      int hintColor = FIELD_HINT;
 
       if (this.outputNameField != null) {
          this.lastTypedName = this.outputNameField.getText();
@@ -312,9 +317,8 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
 
       float innerX = this.listX + this.cardPad;
       float innerW = this.listW - this.cardPad * 2.0F;
-      this.menuRow(innerX, this.queueBarY, innerW, this.queueBarH, 0.0F, 1.0F);
-
       if (!this.queue.isEmpty() && this.selectedIndex >= 0 && this.selectedIndex < this.queue.size()) {
+         menuSelection(innerX, this.queueBarY, innerW, this.queueBarH, true, 0.0F);
          SourceEntry entry = this.queue.get(this.selectedIndex);
          float labelMaxW = Math.max(40.0F, this.prevChipX - (innerX + 24.0F) - 6.0F);
          LucideIcon.FILE_TEXT.draw(innerX + 7.0F, this.queueBarY + (this.queueBarH - 10.5F) * 0.5F, 10.5F, UiTheme.accentColor(), false);
@@ -324,9 +328,6 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
          this.drawMiniButton("mig.prev", LucideIcon.ARROW_LEFT, this.prevChipX, this.prevChipY, this.chipSize, mouseX, mouseY);
          this.drawMiniButton("mig.next", LucideIcon.ARROW_RIGHT, this.nextChipX, this.nextChipY, this.chipSize, mouseX, mouseY);
          this.drawMiniButton("mig.clear", LucideIcon.TRASH_2, this.clearChipX, this.clearChipY, this.chipSize, mouseX, mouseY);
-      } else {
-         menuSmallText("Queue empty — load a legacy config on the left", innerX + 8.0F,
-            this.queueBarY + (this.queueBarH - menuSmallHeight()) * 0.5F, TEXT_SUB);
       }
 
       this.drawPreviewAndLogs(innerX, innerW);
@@ -636,9 +637,7 @@ public class ConfigMigratorMenuTab extends ClientMenuTab {
       SourceEntry entry = new SourceEntry(clipboardLabel(bytes), bytes, null);
       this.enqueueEntries(Arrays.asList(entry), false);
       if (this.previewError != null || (this.previewFragment == null && this.previewResult == null)) {
-         String head = clip.trim();
-         head = head.length() > 40 ? head.substring(0, 40) + "..." : head;
-         this.setStatus("Clipboard text rejected (" + chars + " chars read): " + head, Color.yellow);
+         this.setStatus("Could not read the clipboard. Copy the config as JSON text.", Color.yellow);
       } else if (truncated) {
          this.setStatus("Clipboard text was cut at " + chars + " chars — applied up to the last complete module", Color.yellow);
       }

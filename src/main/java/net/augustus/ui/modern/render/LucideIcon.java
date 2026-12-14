@@ -93,7 +93,9 @@ public enum LucideIcon implements MC {
    DEVICE_DESKTOP("device-desktop"),
    FILE_TEXT("file-text"),
    BELL("bell"),
-   ARROWS_SORT("arrows-sort");
+   ARROWS_SORT("arrows-sort"),
+   TROPHY("trophy"),
+   CHART_BAR("chart-bar");
 
    private static final Map<Categorys, LucideIcon> CATEGORY_MAP = new EnumMap<Categorys, LucideIcon>(Categorys.class);
 

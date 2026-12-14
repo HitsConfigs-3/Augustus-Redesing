@@ -30,7 +30,8 @@ import org.lwjgl.opengl.GL11;
 public class PotionHUD extends Module implements RenderListener {
    public final DoubleValue xCoord;
    public final DoubleValue yCoord;
-   private final DoubleValue scale;
+   public final DoubleValue scale;
+   public net.augustus.ui.quickmenu.HudPlacement hudPlacement;
    private final DoubleValue margin;
    private final ColorSetting backgroundColor;
    private final BooleanValue potionIcon;
@@ -72,6 +73,7 @@ public class PotionHUD extends Module implements RenderListener {
    @Override
    public void onRender2DPost(float partialTicks, ScaledResolution sr) {
       Collection activePotionEffects = mc.thePlayer.getActivePotionEffects();
+      this.hudPlacement = null;
       GL11.glPushMatrix();
       GL11.glScaled((double)(1.0F / (float)sr.getScaleFactor()), (double)(1.0F / (float)sr.getScaleFactor()), 1.0);
       GL11.glScaled(this.scale.getValue(), this.scale.getValue(), 1.0);
@@ -88,7 +90,8 @@ public class PotionHUD extends Module implements RenderListener {
          GlStateManager.enableAlpha();
          int colorInt = this.backgroundColor.getColorInt((byte)0);
          int n4 = this.potionIcon.getValue() ? 23 : 0;
-         int n5 = 119 + n4;
+          int n5 = 119 + n4;
+          int startY = n3;
 
          for (PotionEffect potionEffect : (Iterable<PotionEffect>)(mc.thePlayer.getActivePotionEffects())) {
             Potion potion = Potion.potionTypes[potionEffect.getPotionID()];
@@ -104,7 +107,9 @@ public class PotionHUD extends Module implements RenderListener {
                      mc.getTextureManager().bindTexture(GuiInventory.inventoryBackground);
                      int statusIconIndex = potion.getStatusIconIndex();
                      mc.ingameGUI.drawTexturedModalRect(n2 + 6, n3 + 7, 0 + statusIconIndex % 8 * 18, 198 + statusIconIndex / 8 * 18, 18, 18);
-                  }
+          }
+          this.hudPlacement = new net.augustus.ui.quickmenu.HudPlacement(this.scale.getValue() / sr.getScaleFactor(),
+                0, 0, n5, Math.max(b, n3 - startY - n + b), 142, n * (activePotionEffects.size() - 1) + b);
 
                   String str = I18n.format(potion.getName(), new Object[0]);
                   if (potionEffect.getAmplifier() == 1) {

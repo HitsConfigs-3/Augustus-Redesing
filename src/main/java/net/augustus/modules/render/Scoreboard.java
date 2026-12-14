@@ -25,6 +25,7 @@ public class Scoreboard extends Module implements RenderListener {
    public final DoubleValue positionX;
    public final DoubleValue positionY;
    public final DoubleValue scale;
+   public net.augustus.ui.quickmenu.HudPlacement hudPlacement;
    public final BlurShadowSettings blurShadowSettings;
 
    public Scoreboard() {
@@ -60,6 +61,7 @@ public class Scoreboard extends Module implements RenderListener {
 
    @Override
    public void onRender2DPost(float partialTicks, ScaledResolution sr) {
+      this.hudPlacement = null;
       if (!this.remove.getValue() && !ClientManagers.moduleManager.antiStrike.shouldHideScoreboard()) {
          GlStateManager.pushMatrix();
          ScaledResolution sr2 = new ScaledResolution(mc);

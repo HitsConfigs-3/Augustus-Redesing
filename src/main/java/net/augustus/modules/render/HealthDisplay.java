@@ -20,7 +20,8 @@ import net.minecraft.client.renderer.GlStateManager;
 
 public class HealthDisplay extends Module implements RenderListener {
    private static final int HEART_SYMBOL_WIDTH = mc.fontRendererObj.getStringWidth("❤");
-   private final DoubleValue scale;
+   public final DoubleValue scale;
+   public net.augustus.ui.quickmenu.HudPlacement hudPlacement;
    public final DoubleValue posX;
    public final DoubleValue posY;
    private final DoubleValue decimalPlaces;
@@ -105,6 +106,10 @@ public class HealthDisplay extends Module implements RenderListener {
       GlStateManager.scale(this.scale.getValue(), this.scale.getValue(), 1.0);
       int n4 = (int)((double)mc.displayWidth / this.scale.getValue());
       int n5 = (int)((double)mc.displayHeight / this.scale.getValue());
+      int width = n3 + (this.background.getValue() ? 7 : 0);
+      int height = mc.fontRendererObj.FONT_HEIGHT + (this.background.getValue() ? 6 : 0);
+      this.hudPlacement = new net.augustus.ui.quickmenu.HudPlacement(this.scale.getValue() / sr.getScaleFactor(),
+            0, this.background.getValue() ? 0 : -1, width, height, width, height);
       GlStateManager.translate(
          this.posX.getValue() / 100.0 * (double)(n4 - (n3 + (this.background.getValue() ? 7 : 0))),
          this.posY.getValue() / 100.0 * (double)(n5 - (mc.fontRendererObj.FONT_HEIGHT + (this.background.getValue() ? 6 : 0))),

@@ -17,6 +17,7 @@ import net.augustus.ui.modern.render.GlassRenderer;
 import net.augustus.ui.modern.render.LucideIcon;
 import net.augustus.ui.modern.render.UiTheme;
 import net.augustus.utils.MinotarAvatarCache;
+import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.input.Mouse;
@@ -30,6 +31,10 @@ public class IrcMenuTab extends ClientMenuTab {
    private float leftW;
    private float rightX;
    private float rightW;
+   private float usersX;
+   private float usersW;
+   private float settingsContentY;
+   private int settingsTab = 0;
    private float cardPad;
    private float gap;
 
@@ -74,6 +79,22 @@ public class IrcMenuTab extends ClientMenuTab {
       return LucideIcon.USERS_GROUP;
    }
 
+   @Override
+   public String[] menuSubTabs() {
+      return SETTINGS_TABS;
+   }
+
+   @Override
+   public int menuActiveSubTab() {
+      return this.settingsTab;
+   }
+
+   @Override
+   public void onMenuSubTabSelected(int index) {
+      this.settingsTab = Math.max(0, Math.min(SETTINGS_TABS.length - 1, index));
+      this.applySettingsTab();
+   }
+
    private void layoutCards() {
       float pageX = TabbedMenuScreen.contentX();
       float pageW = TabbedMenuScreen.contentW();
@@ -84,33 +105,97 @@ public class IrcMenuTab extends ClientMenuTab {
       float totalH = Math.max(220.0F, bottom - top);
 
       this.cardPad = clamp(Math.round(row * 0.45F), 9.0F, 12.0F);
-      this.leftW = clamp(Math.round(pageW * 0.42F), 165.0F, 355.0F);
-      if (this.leftW > pageW - 180.0F) {
-         this.leftW = Math.max(150.0F, pageW - 180.0F);
+
+      // Chat-app layout: a narrow settings rail on the LEFT (with tabbed options),
+      // the chat in the CENTER at full height and the live people roster on the RIGHT.
+      float settingsW = clamp(Math.round(pageW * 0.30F), 158.0F, 300.0F);
+      float usersW = clamp(Math.round(pageW * 0.25F), 140.0F, 250.0F);
+      if (settingsW + usersW + 260.0F + this.gap * 2.0F > pageW) {
+         settingsW = Math.max(150.0F, settingsW - 30.0F);
+         usersW = Math.max(130.0F, usersW - 30.0F);
       }
       this.leftX = pageX;
+      this.leftW = settingsW;
+      this.usersX = pageX + pageW - usersW;
+      this.usersW = usersW;
       this.rightX = this.leftX + this.leftW + this.gap;
-      this.rightW = Math.max(170.0F, pageX + pageW - this.rightX);
+      this.rightW = Math.max(180.0F, this.usersX - this.gap - this.rightX);
 
-      // Left Card 1: Profile & Level
+      // Left card 1: Profile & Level
       this.profileY = top;
-      this.profileH = clamp(Math.round(totalH * 0.50F), 138.0F, 210.0F);
+      this.profileH = clamp(Math.round(totalH * 0.38F), 138.0F, 168.0F);
 
-      // Left Card 2: Network & Display Settings
+      // Left card 2: Settings (tabbed: Cuenta / Red / Chat)
       this.networkY = this.profileY + this.profileH + this.gap;
-      this.networkH = Math.max(105.0F, bottom - this.networkY);
+      this.networkH = Math.max(120.0F, bottom - this.networkY);
+      this.settingsContentY = this.networkY + this.cardPad + menuCaptionHeight() + 12.0F;
 
-      // Right Top: Online Augustus Users / Friends
-      this.usersY = top;
-      this.usersH = clamp(Math.round(totalH * 0.37F), 100.0F, 185.0F);
-      this.usersRowsTop = this.usersY + this.cardPad + menuCaptionHeight() + 7.0F;
-      this.usersRowsBottom = this.usersY + this.usersH - this.cardPad;
-
-      // Right Bottom: Exclusive Augustus Global / Private Chat
-      this.chatY = this.usersY + this.usersH + this.gap;
-      this.chatH = Math.max(115.0F, bottom - this.chatY);
+      // Center: exclusive chat, full height
+      this.chatY = top;
+      this.chatH = totalH;
       this.chatFeedTop = this.chatY + this.cardPad + menuCaptionHeight() + 7.0F;
-      this.chatFeedBottom = this.chatY + this.chatH - this.cardPad - row - 8.0F;
+      this.chatFeedBottom = this.chatY + this.chatH - this.cardPad - row - 26.0F;
+
+      // Right: people roster, full height
+      this.usersY = top;
+      this.usersH = totalH;
+      this.usersRowsTop = this.usersY + 50.0F;
+      this.usersRowsBottom = this.usersY + this.usersH - this.cardPad;
+   }
+
+   // ---------------------------------------------------------------------------------------------
+   // Settings tabs: Cuenta / Red / Chat
+   // ---------------------------------------------------------------------------------------------
+
+   private static final String[] SETTINGS_TABS = new String[]{"ACCOUNT", "NETWORK", "CHAT"};
+
+   private void applySettingsTab() {
+      float row = TabbedMenuScreen.rowH();
+      float colGap = clamp(Math.round(this.gap * 0.65F), 6.0F, 8.0F);
+      float innerX = this.leftX + this.cardPad;
+      float innerW = this.leftW - this.cardPad * 2.0F;
+      float halfW = (innerW - colGap) * 0.5F;
+      float baseY = this.settingsContentY;
+      float step = row + 8.0F;
+
+      setSettingButton(this.autoNickBtn, innerX, baseY, innerW, row, this.settingsTab == 0);
+
+      float hostW = Math.round(innerW * 0.58F);
+      float chanX = innerX + hostW + colGap;
+      float chanW = Math.max(50.0F, innerW - hostW - colGap);
+      boolean network = this.settingsTab == 1;
+      setSettingField(this.hostField, innerX, baseY + 14.0F, hostW, row, network);
+      setSettingField(this.channelField, chanX, baseY + 14.0F, chanW, row, network);
+      setSettingButton(this.applyNetBtn, innerX, baseY + step + 14.0F, halfW, row, network);
+      setSettingButton(this.transportBtn, innerX + halfW + colGap, baseY + step + 14.0F, halfW, row, network);
+      setSettingButton(this.exclusiveChatBtn, innerX, baseY, innerW, row, this.settingsTab == 2);
+      setSettingButton(this.nametagLogoBtn, innerX, baseY + step, innerW, row, this.settingsTab == 2);
+   }
+
+   private static void setSettingButton(GuiButton b, float x, float y, float w, float h, boolean visible) {
+      if (b == null) {
+         return;
+      }
+      b.xPosition = Math.round(x);
+      b.yPosition = Math.round(y);
+      b.width = Math.round(w);
+      b.height = Math.round(h);
+      b.visible = visible;
+      b.enabled = visible;
+   }
+
+   private static void setSettingField(GuiTextField f, float x, float y, float w, float h, boolean visible) {
+      if (f == null) {
+         return;
+      }
+      // GuiTextField keeps width/height private, so the field width is fixed at creation
+      // (it is only ever shown on the Red tab) and only its position/visibility change here.
+      f.xPosition = Math.round(x);
+      f.yPosition = visible ? Math.round(y) : -100;
+      f.setVisible(visible);
+      if (!visible) {
+         f.setFocused(false);
+      }
    }
 
    @Override
@@ -122,68 +207,65 @@ public class IrcMenuTab extends ClientMenuTab {
       IrcConfigFile cfg = irc.getConfig();
       float row = TabbedMenuScreen.rowH();
       float colGap = clamp(Math.round(this.gap * 0.65F), 6.0F, 8.0F);
-      float innerLeftX = this.leftX + this.cardPad;
-      float innerLeftW = this.leftW - this.cardPad * 2.0F;
-      float halfLeftW = (innerLeftW - colGap) * 0.5F;
+      float innerX = this.leftX + this.cardPad;
+      float innerW = this.leftW - this.cardPad * 2.0F;
+      float baseY = this.settingsContentY;
 
-      // Profile bottom buttons
+      // Profile: a single link/sync action pinned to the bottom of the profile card.
       float profBtnY = this.profileY + this.profileH - this.cardPad - row;
       this.linkBtn = this.addGlassButton(
-         Math.round(innerLeftX), Math.round(profBtnY), Math.round(halfLeftW), Math.round(row),
-         cfg.getLinkedOriginalNick().isEmpty() ? "Vincular Premium" : "Sincronizar Nick",
+         Math.round(innerX), Math.round(profBtnY), Math.round(innerW), Math.round(row),
+         cfg.getLinkedOriginalNick().isEmpty() ? "Link Premium" : "Sync Nick",
          btn -> this.onLinkClick()
       ).withIcon(LucideIcon.LINK).withVariant(GlassMenuButton.Variant.PRIMARY);
 
+      // Settings widgets: real positions are assigned per active tab by applySettingsTab().
       this.autoNickBtn = this.addGlassButton(
-         Math.round(innerLeftX + halfLeftW + colGap), Math.round(profBtnY), Math.round(halfLeftW), Math.round(row),
+         Math.round(innerX), Math.round(baseY), Math.round(innerW), Math.round(row),
          this.formatToggle("Auto Nick", cfg.isAutoUseOriginalNick()),
          btn -> this.onToggleAutoNick()
       ).withIcon(LucideIcon.USER).withToggleState(cfg.isAutoUseOriginalNick());
 
-      // Network card buttons & inputs
-      float netCurY = this.networkY + this.cardPad + menuCaptionHeight() + 7.0F;
       this.exclusiveChatBtn = this.addGlassButton(
-         Math.round(innerLeftX), Math.round(netCurY), Math.round(halfLeftW), Math.round(row),
+         Math.round(innerX), Math.round(baseY), Math.round(innerW), Math.round(row),
          this.formatToggle("Chat IRC", cfg.isExclusiveChatMode()),
          btn -> this.onToggleExclusiveChat()
       ).withIcon(LucideIcon.USERS_GROUP).withToggleState(cfg.isExclusiveChatMode());
 
       this.nametagLogoBtn = this.addGlassButton(
-         Math.round(innerLeftX + halfLeftW + colGap), Math.round(netCurY), Math.round(halfLeftW), Math.round(row),
+         Math.round(innerX), Math.round(baseY), Math.round(innerW), Math.round(row),
          this.formatToggle("Logo Tag", cfg.isShowLogoOnNametags()),
          btn -> this.onToggleNametagLogo()
       ).withIcon(LucideIcon.EYE).withToggleState(cfg.isShowLogoOnNametags());
 
-      float fieldsY = netCurY + row + 7.0F;
-      float hostW = Math.round(innerLeftW * 0.62F);
-      float chanX = innerLeftX + hostW + colGap;
-      float chanW = Math.max(55.0F, innerLeftW - hostW - colGap);
+      float hostW = Math.round(innerW * 0.58F);
+      float chanX = innerX + hostW + colGap;
+      float chanW = Math.max(50.0F, innerW - hostW - colGap);
 
-      this.hostField = this.addTextField(Math.round(innerLeftX), Math.round(fieldsY), Math.round(hostW), Math.round(row));
+      this.hostField = this.addTextField(Math.round(innerX), Math.round(baseY), Math.round(hostW), Math.round(row));
       this.hostField.setCustomFont(menuBodyFont());
       this.hostField.setMaxStringLength(96);
       if (!cfg.getIrcHost().isEmpty()) {
          this.hostField.setText(cfg.getIrcHost() + ":" + cfg.getIrcPort());
       }
 
-      this.channelField = this.addTextField(Math.round(chanX), Math.round(fieldsY), Math.round(chanW), Math.round(row));
+      this.channelField = this.addTextField(Math.round(chanX), Math.round(baseY), Math.round(chanW), Math.round(row));
       this.channelField.setCustomFont(menuBodyFont());
       this.channelField.setMaxStringLength(40);
       this.channelField.setText(cfg.getIrcChannel());
 
-      float netBottomY = Math.max(fieldsY + row + 7.0F, this.networkY + this.networkH - this.cardPad - row);
       this.applyNetBtn = this.addGlassButton(
-         Math.round(innerLeftX), Math.round(netBottomY), Math.round(halfLeftW), Math.round(row),
-         "Conectar", btn -> this.onApplyNetwork()
+         Math.round(innerX), Math.round(baseY), Math.round(innerW), Math.round(row),
+         "Connect", btn -> this.onApplyNetwork()
       ).withIcon(LucideIcon.REFRESH_CW);
 
       this.transportBtn = this.addGlassButton(
-         Math.round(innerLeftX + halfLeftW + colGap), Math.round(netBottomY), Math.round(halfLeftW), Math.round(row),
-         "Modo: " + cfg.getTransportMode(), btn -> this.onCycleTransportMode()
+         Math.round(innerX), Math.round(baseY), Math.round(innerW), Math.round(row),
+         "Mode: " + cfg.getTransportMode(), btn -> this.onCycleTransportMode()
       ).withIcon(LucideIcon.BROADCAST);
 
-      // Exclusive Chat bottom input + Send button
-      float chatBarY = this.chatY + this.chatH - this.cardPad - row;
+      // Chat input bar spans the center chat column.
+      float chatBarY = this.chatY + this.chatH - this.cardPad - row - 18.0F;
       float sendW = 68.0F;
       float chatFieldX = this.rightX + this.cardPad;
       float chatFieldW = Math.max(80.0F, this.rightW - this.cardPad * 2.0F - sendW - colGap);
@@ -194,25 +276,32 @@ public class IrcMenuTab extends ClientMenuTab {
 
       this.sendChatBtn = this.addGlassButton(
          Math.round(chatFieldX + chatFieldW + colGap), Math.round(chatBarY), Math.round(sendW), Math.round(row),
-         "Enviar", btn -> this.submitMenuChat()
+         "Send", btn -> this.submitMenuChat()
       ).withIcon(LucideIcon.ARROW_RIGHT).withVariant(GlassMenuButton.Variant.PRIMARY);
+
+      this.applySettingsTab();
    }
 
    @Override
    public void drawChromeBehind() {
       this.layoutCards();
-      this.menuGlassPanel(this.leftX, this.profileY, this.leftW, this.profileH, 0.0F, 1.0F);
-      this.menuGlassPanel(this.leftX, this.networkY, this.leftW, this.networkH, 0.0F, 1.0F);
-      this.menuGlassPanel(this.rightX, this.usersY, this.rightW, this.usersH, 0.0F, 1.0F);
-      this.menuGlassPanel(this.rightX, this.chatY, this.rightW, this.chatH, 0.0F, 1.0F);
+      float gap = TabbedMenuScreen.gap();
+      menuColumnDivider(this.rightX - gap * 0.5F, this.chatY, this.chatY + this.chatH);
+      menuColumnDivider(this.usersX - gap * 0.5F, this.usersY, this.usersY + this.usersH);
+      GlassRenderer.drawSeparator(this.leftX, this.networkY - gap * 0.5F, this.leftX + this.leftW,
+            this.networkY - gap * 0.5F, 1.0F, UiTheme.withAlpha(0xFFFFFFFF, 22));
 
-      menuSectionLabel("PERFIL & NIVEL AUGUSTUS", this.leftX + this.cardPad, this.profileY + this.cardPad, 1.0F);
-      menuSectionLabel("CONEXIÓN & CHAT IRC", this.leftX + this.cardPad, this.networkY + this.cardPad, 1.0F);
-      menuSectionLabel(this.showFriendsTab ? "AMIGOS AUGUSTUS" : "USUARIOS CONECTADOS", this.rightX + this.cardPad, this.usersY + this.cardPad, 1.0F);
+      menuSettingsSection("PROFILE & LEVEL", this.leftX, this.profileY + 2.0F);
+      menuSettingsSection(SETTINGS_TABS[this.settingsTab] + " SETTINGS", this.leftX, this.networkY + 2.0F);
+      if (this.settingsTab == 1) {
+         menuSmallText("Host:port", this.hostField.xPosition, this.settingsContentY, TEXT_BASE);
+         menuSmallText("Channel", this.channelField.xPosition, this.settingsContentY, TEXT_BASE);
+      }
+      menuSettingsSection("PEOPLE", this.usersX, this.usersY + 2.0F);
       String chatTitle = (this.selectedDmPeer != null && !this.selectedDmPeer.isEmpty())
-         ? ("PRIVADO: " + this.selectedDmPeer.toUpperCase())
-         : "CHAT GLOBAL AUGUSTUS";
-      menuSectionLabel(chatTitle, this.rightX + this.cardPad, this.chatY + this.cardPad, 1.0F);
+         ? ("PRIVATE: " + this.selectedDmPeer.toUpperCase())
+         : "GLOBAL CHAT";
+      menuSettingsSection(chatTitle, this.rightX, this.chatY + 2.0F);
    }
 
    @Override
@@ -224,6 +313,7 @@ public class IrcMenuTab extends ClientMenuTab {
       super.drawContent(mouseX, mouseY, partialTicks);
       this.layoutCards();
       this.refreshButtonStates(cfg);
+      this.applySettingsTab();
 
       this.drawProfileDetails(irc, cfg);
       this.drawFieldPlaceholders();
@@ -239,7 +329,7 @@ public class IrcMenuTab extends ClientMenuTab {
 
    private void refreshButtonStates(IrcConfigFile cfg) {
       if (this.linkBtn != null) {
-         this.linkBtn.displayString = cfg.getLinkedOriginalNick().isEmpty() ? "Vincular Premium" : "Sincronizar Nick";
+         this.linkBtn.displayString = cfg.getLinkedOriginalNick().isEmpty() ? "Link Premium" : "Sync Nick";
       }
       if (this.autoNickBtn != null) {
          this.autoNickBtn.displayString = this.formatToggle("Auto Nick", cfg.isAutoUseOriginalNick());
@@ -254,7 +344,7 @@ public class IrcMenuTab extends ClientMenuTab {
          this.nametagLogoBtn.setToggleState(cfg.isShowLogoOnNametags());
       }
       if (this.transportBtn != null) {
-         this.transportBtn.displayString = "Modo: " + cfg.getTransportMode();
+         this.transportBtn.displayString = "Mode: " + cfg.getTransportMode();
       }
    }
 
@@ -299,7 +389,7 @@ public class IrcMenuTab extends ClientMenuTab {
       }
 
       String sub = linked
-         ? ("En cliente/servidor: §f" + curNick)
+         ? ("In client/server: §f" + curNick)
          : irc.getLinkStatusMessage();
       if (smallFace != null) {
          smallFace.drawStringFormatted(menuFit(smallFace, sub, availW), (double)tx, (double)(y + 15.0F), TEXT_SUB, true);
@@ -312,10 +402,10 @@ public class IrcMenuTab extends ClientMenuTab {
       int lvlColor = ClientLevelSystem.badgeAccentArgb(level, accent);
 
       float lvlY = y + head + 10.0F;
-      float lvlBadgeW = menuBadge("NIVEL " + level, x, lvlY, UiTheme.withAlpha(lvlColor, 48), UiTheme.lerpArgb(lvlColor, 0xFFFFFFFF, 0.35F));
+      float lvlBadgeW = menuBadge("LEVEL " + level, x, lvlY, UiTheme.withAlpha(lvlColor, 48), UiTheme.lerpArgb(lvlColor, 0xFFFFFFFF, 0.35F));
       if (smallFace != null) {
-         String timeLabel = "Uso: " + ClientLevelSystem.formatDuration(playMs)
-            + "  •  Sig: " + ClientLevelSystem.formatDuration(ClientLevelSystem.millisToNextLevel(playMs));
+         String timeLabel = "Usage: " + ClientLevelSystem.formatDuration(playMs)
+            + "  •  Next: " + ClientLevelSystem.formatDuration(ClientLevelSystem.millisToNextLevel(playMs));
          smallFace.drawStringWithShadow(
             menuFit(smallFace, timeLabel, Math.max(30.0F, innerW - lvlBadgeW - 8.0F)),
             (double)(x + lvlBadgeW + 7.0F), (double)(lvlY + 2.0F), TEXT_SUB
@@ -335,18 +425,19 @@ public class IrcMenuTab extends ClientMenuTab {
    }
 
    private void drawFieldPlaceholders() {
-      int hintColor = UiTheme.scaleAlpha(TEXT_SUB, 0.58F);
+      int hintColor = FIELD_HINT;
       float row = TabbedMenuScreen.rowH();
-      if (this.hostField != null && this.hostField.getText().isEmpty() && !this.hostField.isFocused()) {
-         this.drawFieldPlaceholder("Host:Puerto (ej. irc.rizon.net:6697)", this.hostField.xPosition, this.hostField.yPosition, Math.round(row), hintColor, menuBodyFont(), 7.0F);
+      if (this.settingsTab == 1 && this.hostField.getText().isEmpty() && !this.hostField.isFocused()) {
+         this.drawFieldPlaceholder("Server", this.hostField.xPosition, this.hostField.yPosition, Math.round(row), hintColor, menuBodyFont(), 7.0F);
       }
-      if (this.channelField != null && this.channelField.getText().isEmpty() && !this.channelField.isFocused()) {
-         this.drawFieldPlaceholder("#canal", this.channelField.xPosition, this.channelField.yPosition, Math.round(row), hintColor, menuBodyFont(), 7.0F);
+      if (this.settingsTab == 1 && this.channelField.getText().isEmpty() && !this.channelField.isFocused()) {
+         this.drawFieldPlaceholder("#channel", this.channelField.xPosition, this.channelField.yPosition, Math.round(row), hintColor, menuBodyFont(), 7.0F);
       }
       if (this.chatInputField != null && this.chatInputField.getText().isEmpty() && !this.chatInputField.isFocused()) {
          String hint = (this.selectedDmPeer != null && !this.selectedDmPeer.isEmpty())
-            ? ("Mensaje privado para " + this.selectedDmPeer + "...")
-            : "Chat global (o @nick texto para PM, /friend add nick)...";
+             ? ("Message " + this.selectedDmPeer)
+             : "Message global chat";
+         hint = menuFit(menuBodyFont(), hint, this.chatInputField.getWidth() - 10.0F);
          this.drawFieldPlaceholder(hint, this.chatInputField.xPosition, this.chatInputField.yPosition, Math.round(row), hintColor, menuBodyFont(), 7.0F);
       }
    }
@@ -357,11 +448,11 @@ public class IrcMenuTab extends ClientMenuTab {
       if (cap == null) {
          return;
       }
-      String friendsLabel = "Amigos (" + cfg.getIrcFriends().size() + ")";
+      String friendsLabel = "Friends (" + cfg.getIrcFriends().size() + ")";
       String onlineLabel = "Online (" + irc.getOnlineUserCount() + ")";
       float tabH = 13.0F;
-      float tabY = this.usersY + this.cardPad - 1.5F;
-      float rightEdge = this.rightX + this.rightW - this.cardPad;
+      float tabY = this.usersY + 24.0F;
+      float rightEdge = this.usersX + this.usersW - this.cardPad;
 
       float friendsW = cap.getStringWidth(friendsLabel) + 12.0F;
       float onlineW = cap.getStringWidth(onlineLabel) + 12.0F;
@@ -383,11 +474,11 @@ public class IrcMenuTab extends ClientMenuTab {
       float rightEdge = this.rightX + this.rightW - this.cardPad;
 
       if (this.selectedDmPeer != null && !this.selectedDmPeer.isEmpty()) {
-         String backLabel = "Volver a Global";
+         String backLabel = "Back to Global";
          float backW = cap.getStringWidth(backLabel) + 12.0F;
          drawHeaderPill(rightEdge - backW, tabY, backW, tabH, backLabel, true, mouseX, mouseY, accent, cap);
       } else {
-         String tag = "Clic en usuario = PM";
+          String tag = "Select a user to message";
          cap.drawStringWithShadow(tag, (double)(rightEdge - cap.getStringWidth(tag)), (double)(this.chatY + this.cardPad), UiTheme.scaleAlpha(TEXT_SUB, 0.80F));
       }
    }
@@ -405,18 +496,18 @@ public class IrcMenuTab extends ClientMenuTab {
    private void drawUsersList(IrcManager irc, IrcConfigFile cfg, int mouseX, int mouseY) {
       List<IrcUserRecord> users = irc.getOnlineUsersSorted();
       float viewH = Math.max(10.0F, this.usersRowsBottom - this.usersRowsTop);
-      float rowH = 26.0F;
-      float pitch = 30.0F;
+      float rowH = 34.0F;
+      float pitch = 38.0F;
       float maxScroll = Math.max(0.0F, (float)users.size() * pitch - viewH);
       this.usersScrollPx = clamp(this.usersScrollPx, 0.0F, maxScroll);
 
       this.enableScissor(
-         Math.round(this.rightX + 2.0F), Math.round(this.usersRowsTop),
-         Math.round(this.rightX + this.rightW - 2.0F), Math.round(this.usersRowsBottom)
+         Math.round(this.usersX + 2.0F), Math.round(this.usersRowsTop),
+         Math.round(this.usersX + this.usersW - 2.0F), Math.round(this.usersRowsBottom)
       );
 
-      float rowX = this.rightX + this.cardPad;
-      float rowW = Math.max(60.0F, this.rightW - this.cardPad * 2.0F);
+      float rowX = this.usersX + this.cardPad;
+      float rowW = Math.max(60.0F, this.usersW - this.cardPad * 2.0F);
       float y = this.usersRowsTop - this.usersScrollPx;
       InterFontUtil body = menuBodyFont();
       InterFontUtil small = menuSmallFont();
@@ -428,7 +519,8 @@ public class IrcMenuTab extends ClientMenuTab {
             boolean selectedDm = !user.isLocalUser() && this.selectedDmPeer != null
                && this.selectedDmPeer.equalsIgnoreCase(user.getDisplayOriginalNick());
             float hover = Math.max(selectedDm ? 0.8F : 0.0F, this.menuHover("user." + user.getNodeId(), hovered));
-            this.menuRow(rowX, y, rowW, rowH, hover, 1.0F);
+            menuSelection(rowX, y, rowW, rowH, selectedDm, hover);
+            menuRowRule(rowX, y + rowH, rowW);
 
             float head = 18.0F;
             float hx = rowX + 6.0F;
@@ -440,7 +532,7 @@ public class IrcMenuTab extends ClientMenuTab {
                LucideIcon.USER.drawCentered(hx + head * 0.5F, hy + head * 0.5F, 10.0F, TEXT_SUB, false);
             }
 
-            float actionReserve = user.isLocalUser() ? 42.0F : 96.0F;
+            float actionReserve = user.isLocalUser() ? 8.0F : 60.0F;
             float tx = hx + head + 7.0F;
             float availNameW = Math.max(40.0F, rowW - (tx - rowX) - actionReserve - 6.0F);
 
@@ -452,25 +544,16 @@ public class IrcMenuTab extends ClientMenuTab {
                body.drawStringFormatted(menuFit(body, displayLine, availNameW), (double)tx, (double)(y + 4.0F), TEXT_BASE, true);
             }
             if (small != null) {
-               String meta = (user.isPremiumLinked() ? "§a✔ Premium" : "§7Usuario") + "  •  §7" + user.getServerContext();
-               small.drawStringFormatted(menuFit(small, meta, availNameW), (double)tx, (double)(y + 15.0F), TEXT_SUB, true);
+               String meta = "Lv. " + user.getLevel() + "  •  " + (user.isPremiumLinked() ? "Premium  •  " : "") + user.getServerContext();
+               menuSmallText(menuFit(small, meta, availNameW), tx, y + 18.0F, TEXT_SUB);
             }
 
-            int lvlColor = ClientLevelSystem.badgeAccentArgb(user.getLevel(), accent);
-            String lvlText = "Lv." + user.getLevel();
-            if (user.isLocalUser()) {
-               menuBadge(lvlText, rowX + rowW - 42.0F, y + (rowH - 13.0F) * 0.5F,
-                  UiTheme.withAlpha(lvlColor, 42), UiTheme.lerpArgb(lvlColor, 0xFFFFFFFF, 0.30F));
-            } else {
+            if (!user.isLocalUser()) {
                float btnY = y + (rowH - 14.0F) * 0.5F;
                float dmBtnW = 24.0F;
                float frBtnW = 24.0F;
                float dmX = rowX + rowW - 6.0F - dmBtnW;
                float frX = dmX - 4.0F - frBtnW;
-               float lvlX = frX - 36.0F;
-
-               menuBadge(lvlText, lvlX, y + (rowH - 13.0F) * 0.5F,
-                  UiTheme.withAlpha(lvlColor, 42), UiTheme.lerpArgb(lvlColor, 0xFFFFFFFF, 0.30F));
 
                if (small != null) {
                   drawHeaderPill(frX, btnY, frBtnW, 14.0F, isFriend ? "-" : "+", isFriend, mouseX, mouseY, 0xFF4ADE80, small);
@@ -489,25 +572,25 @@ public class IrcMenuTab extends ClientMenuTab {
       float viewH = Math.max(10.0F, this.usersRowsBottom - this.usersRowsTop);
       if (friends.isEmpty()) {
          this.menuEmptyState(
-            this.rightX + this.cardPad, this.usersRowsTop, this.rightW - this.cardPad * 2.0F, viewH,
-            LucideIcon.USERS_GROUP, "Sin amigos en Augustus",
-            "Pulsa + en un usuario online o usa .friend add <nick>.", false
+            this.usersX + this.cardPad, this.usersRowsTop, this.usersW - this.cardPad * 2.0F, viewH,
+            LucideIcon.USERS_GROUP, "No Augustus friends",
+            "Press + on an online user or use .friend add <nick>.", false
          );
          return;
       }
 
-      float rowH = 26.0F;
-      float pitch = 30.0F;
+      float rowH = 34.0F;
+      float pitch = 38.0F;
       float maxScroll = Math.max(0.0F, (float)friends.size() * pitch - viewH);
       this.usersScrollPx = clamp(this.usersScrollPx, 0.0F, maxScroll);
 
       this.enableScissor(
-         Math.round(this.rightX + 2.0F), Math.round(this.usersRowsTop),
-         Math.round(this.rightX + this.rightW - 2.0F), Math.round(this.usersRowsBottom)
+         Math.round(this.usersX + 2.0F), Math.round(this.usersRowsTop),
+         Math.round(this.usersX + this.usersW - 2.0F), Math.round(this.usersRowsBottom)
       );
 
-      float rowX = this.rightX + this.cardPad;
-      float rowW = Math.max(60.0F, this.rightW - this.cardPad * 2.0F);
+      float rowX = this.usersX + this.cardPad;
+      float rowW = Math.max(60.0F, this.usersW - this.cardPad * 2.0F);
       float y = this.usersRowsTop - this.usersScrollPx;
       InterFontUtil body = menuBodyFont();
       InterFontUtil small = menuSmallFont();
@@ -518,7 +601,8 @@ public class IrcMenuTab extends ClientMenuTab {
             IrcUserRecord online = irc.resolveOnlineFriend(friendName);
             boolean hovered = menuHovered(rowX, y, rowW, rowH, mouseX, mouseY);
             float hover = this.menuHover("friend." + friendName, hovered);
-            this.menuRow(rowX, y, rowW, rowH, hover, 1.0F);
+            menuSelection(rowX, y, rowW, rowH, friendName.equalsIgnoreCase(this.selectedDmPeer), hover);
+            menuRowRule(rowX, y + rowH, rowW);
 
             float head = 18.0F;
             float hx = rowX + 6.0F;
@@ -545,8 +629,8 @@ public class IrcMenuTab extends ClientMenuTab {
             if (small != null) {
                String meta = online != null
                   ? ("§aOnline §8• §7" + online.getServerContext() + (online.usesDifferentServerNick() ? " (" + online.getCurrentNick() + ")" : ""))
-                  : "§7Desconectado (auto-friend activo en partida)";
-               small.drawStringFormatted(menuFit(small, meta, availNameW), (double)tx, (double)(y + 15.0F), TEXT_SUB, true);
+                  : "§7Offline (auto-friend active in-game)";
+               small.drawStringFormatted(menuFit(small, meta, availNameW), (double)tx, (double)(y + 18.0F), TEXT_SUB, true);
                if (online != null) {
                   boolean selectedDm = this.selectedDmPeer != null && this.selectedDmPeer.equalsIgnoreCase(online.getDisplayOriginalNick());
                   drawHeaderPill(pmX, btnY, pmW, 14.0F, "PM", selectedDm, mouseX, mouseY, accent, small);
@@ -569,10 +653,10 @@ public class IrcMenuTab extends ClientMenuTab {
       float lineH = face != null ? Math.max(12.0F, face.getFontHeight() + 3.0F) : 12.0F;
 
       if (messages.isEmpty()) {
-         String emptyTitle = this.selectedDmPeer != null ? ("Sin mensajes con " + this.selectedDmPeer) : "Sin mensajes en IRC";
+         String emptyTitle = this.selectedDmPeer != null ? ("No messages with " + this.selectedDmPeer) : "No IRC messages";
          String emptySub = this.selectedDmPeer != null
-            ? "Escribe abajo para enviar un mensaje privado directo."
-            : "Escribe abajo para chatear globalmente o @nick texto para PM.";
+            ? "Type below to send a direct private message."
+            : "Type below to chat globally or @nick text for PM.";
          this.menuEmptyState(
             feedX, this.chatFeedTop, feedW, viewH,
             LucideIcon.USERS_GROUP, emptyTitle, emptySub, false
@@ -621,9 +705,9 @@ public class IrcMenuTab extends ClientMenuTab {
          InterFontUtil cap = menuSmallFont();
          if (cap != null) {
             float tabH = 13.0F;
-            float tabY = this.usersY + this.cardPad - 1.5F;
-            float rightEdge = this.rightX + this.rightW - this.cardPad;
-            String friendsLabel = "Amigos (" + cfg.getIrcFriends().size() + ")";
+            float tabY = this.usersY + 24.0F;
+            float rightEdge = this.usersX + this.usersW - this.cardPad;
+            String friendsLabel = "Friends (" + cfg.getIrcFriends().size() + ")";
             String onlineLabel = "Online (" + irc.getOnlineUserCount() + ")";
             float friendsW = cap.getStringWidth(friendsLabel) + 12.0F;
             float onlineW = cap.getStringWidth(onlineLabel) + 12.0F;
@@ -642,10 +726,10 @@ public class IrcMenuTab extends ClientMenuTab {
             }
 
             if (this.selectedDmPeer != null && !this.selectedDmPeer.isEmpty()) {
-               String backLabel = "Volver a Global";
+               String backLabel = "Back to Global";
                float backW = cap.getStringWidth(backLabel) + 12.0F;
                float backY = this.chatY + this.cardPad - 1.5F;
-               if (menuHovered(rightEdge - backW, backY, backW, tabH, mouseX, mouseY)) {
+               if (menuHovered(this.rightX + this.rightW - this.cardPad - backW, backY, backW, tabH, mouseX, mouseY)) {
                   this.selectedDmPeer = null;
                   this.chatScrollPx = 0.0F;
                   return;
@@ -653,7 +737,7 @@ public class IrcMenuTab extends ClientMenuTab {
             }
          }
 
-         if (menuHovered(this.rightX, this.usersRowsTop, this.rightW, this.usersRowsBottom - this.usersRowsTop, mouseX, mouseY)) {
+         if (menuHovered(this.usersX, this.usersRowsTop, this.usersW, this.usersRowsBottom - this.usersRowsTop, mouseX, mouseY)) {
             if (this.handleRosterRowClick(irc, cfg, mouseX, mouseY)) {
                return;
             }
@@ -663,10 +747,11 @@ public class IrcMenuTab extends ClientMenuTab {
    }
 
    private boolean handleRosterRowClick(IrcManager irc, IrcConfigFile cfg, int mouseX, int mouseY) {
-      float rowX = this.rightX + this.cardPad;
-      float rowW = Math.max(60.0F, this.rightW - this.cardPad * 2.0F);
-      float rowH = 26.0F;
-      float pitch = 30.0F;
+      if (mouseY < this.usersRowsTop || mouseY >= this.usersRowsBottom) return false;
+      float rowX = this.usersX + this.cardPad;
+      float rowW = Math.max(60.0F, this.usersW - this.cardPad * 2.0F);
+      float rowH = 34.0F;
+      float pitch = 38.0F;
       float y = this.usersRowsTop - this.usersScrollPx;
 
       if (!this.showFriendsTab) {
@@ -854,10 +939,12 @@ public class IrcMenuTab extends ClientMenuTab {
          float delta = wheel > 0 ? -18.0F : 18.0F;
          float mx = TabbedMenuScreen.mouseX();
          float my = TabbedMenuScreen.mouseY();
-         if (mx >= this.rightX && mx <= this.rightX + this.rightW) {
+         if (mx >= this.usersX && mx <= this.usersX + this.usersW) {
             if (my >= this.usersY && my <= this.usersY + this.usersH) {
                this.usersScrollPx = Math.max(0.0F, this.usersScrollPx + delta);
-            } else if (my >= this.chatY && my <= this.chatY + this.chatH) {
+            }
+         } else if (mx >= this.rightX && mx <= this.rightX + this.rightW) {
+            if (my >= this.chatY && my <= this.chatY + this.chatH) {
                this.chatScrollPx = Math.max(0.0F, this.chatScrollPx - delta);
             }
          }

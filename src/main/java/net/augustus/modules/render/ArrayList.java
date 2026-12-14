@@ -36,6 +36,23 @@ import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.opengl.GL11;
 
 public class ArrayList extends Module implements GuiScaleListener, RenderListener {
+   public net.augustus.ui.quickmenu.HudPlacement getHudPlacement(ScaledResolution sr) {
+      boolean minecraftFont = "Minecraft".equals(this.font.getSelectedValue());
+      boolean left = "Left".equals(this.side.getSelectedValue());
+      double scale = (minecraftFont ? this.scale.getValue() : 1.0) / sr.getScaleFactor();
+      int spacing = (int)this.verticalSpacing.getValue();
+      int fontHeight = minecraftFont ? this.fontRenderer.FONT_HEIGHT : Math.round(this.customFont.getFontHeight());
+      int row = fontHeight + 2 * spacing;
+      double width = this.visibleModules.isEmpty() ? 54 : 0;
+      for (Object entry : this.visibleModules) width = Math.max(width, ((Module)entry).getFullDisplayWidth());
+      int inset = this.line.getValue() ? Math.max(0, (int)this.lineWidth.getValue()) : 0;
+      int padding = this.backgound.getValue() || this.line.getValue() ? 3 : 0;
+      double top = (int)((GuiIngameHook.hudTopOffsetY != 0.0F ? 1 : 0) + GuiIngameHook.hudTopOffsetY / this.scale.getValue());
+      double last = Math.max(0, this.visibleModules.size() - 1) * row;
+      return new net.augustus.ui.quickmenu.HudPlacement(scale, (left ? inset : -width - inset) - padding,
+            top + Math.min(0, last) - Math.max(0, spacing), width + 2 * padding + 1,
+            Math.abs(last) + Math.max(fontHeight + 2, row + Math.abs(spacing)), 0, 0);
+   }
    private final java.util.ArrayList visibleModules;
    private boolean needsAnimationReset;
    public final DoubleValue xPos;

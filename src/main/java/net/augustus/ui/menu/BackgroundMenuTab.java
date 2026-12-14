@@ -22,7 +22,6 @@ import net.minecraft.client.gui.GuiTextField;
  * and quick toggles for Custom BG and Mouse Input.
  */
 public class BackgroundMenuTab extends ClientMenuTab {
-   private static final float HERO_H = 88.0F;
    private static final float CARD_H = 44.0F;
    private static final float ROW_GAP = 8.0F;
    private static final float ROW_PITCH = CARD_H + ROW_GAP;
@@ -90,10 +89,6 @@ public class BackgroundMenuTab extends ClientMenuTab {
    private float clearBtnY;
    private float clearBtnSize;
 
-   private final float[] chipX = new float[3];
-   private final float[] chipW = new float[3];
-   private float chipY;
-   private float chipH;
 
    private int lastRowCount = -1;
    private String lastQuery = "";
@@ -106,6 +101,23 @@ public class BackgroundMenuTab extends ClientMenuTab {
    @Override
    public LucideIcon getTabIcon() {
       return LucideIcon.PHOTO;
+   }
+
+   @Override
+   public String[] menuSubTabs() {
+      return new String[]{"All", "Animated", "GLSL Shaders"};
+   }
+
+   @Override
+   public int menuActiveSubTab() {
+      return this.filterMode;
+   }
+
+   @Override
+   public void onMenuSubTabSelected(int index) {
+      this.filterMode = Math.max(0, Math.min(2, index));
+      this.lastRowCount = -1;
+      this.scrollBar.scrollOffset = 0.0D;
    }
 
    private List getAllShaders() {
@@ -143,10 +155,7 @@ public class BackgroundMenuTab extends ClientMenuTab {
    }
 
    private int columnsForWidth() {
-      if (this.areaW >= 610.0F) {
-         return 3;
-      }
-      return this.areaW >= 360.0F ? 2 : 1;
+      return this.gridPanelW >= 560.0F ? 2 : 1;
    }
 
    private void layoutGeometry() {
@@ -155,19 +164,19 @@ public class BackgroundMenuTab extends ClientMenuTab {
       this.areaW = TabbedMenuScreen.contentW();
       this.areaBottom = TabbedMenuScreen.bodyBottom();
 
-      this.heroX = this.areaX;
+      this.heroW = Math.round(this.areaW * 0.32F);
+      this.heroX = this.areaX + this.areaW - this.heroW;
       this.heroY = this.areaTop;
-      this.heroW = this.areaW;
 
       this.gridPanelX = this.areaX;
-      this.gridPanelY = this.heroY + HERO_H + 10.0F;
-      this.gridPanelW = this.areaW;
+      this.gridPanelY = this.areaTop;
+      this.gridPanelW = this.areaW - this.heroW - TabbedMenuScreen.gap();
       this.gridPanelH = Math.max(96.0F, this.areaBottom - this.gridPanelY);
 
-      this.searchW = Math.min(228.0F, Math.max(172.0F, this.heroW * 0.36F));
-      this.searchX = this.heroX + this.heroW - 12.0F - this.searchW;
-      this.searchY = this.heroY + 14.0F;
-      this.searchH = 26.0F;
+      this.searchW = Math.min(225.0F, this.gridPanelW * 0.43F);
+      this.searchX = this.gridPanelX + this.gridPanelW - this.searchW;
+      this.searchY = this.gridPanelY;
+      this.searchH = TabbedMenuScreen.rowH();
 
       if (this.searchField != null) {
          this.searchField.xPosition = Math.round(this.searchX);
@@ -178,23 +187,16 @@ public class BackgroundMenuTab extends ClientMenuTab {
       this.clearBtnX = this.searchX + this.searchW - this.clearBtnSize - 5.0F;
       this.clearBtnY = this.searchY + (this.searchH - this.clearBtnSize) * 0.5F;
 
-      this.toggleH = 24.0F;
-      this.toggleW = (this.searchW - 6.0F) * 0.5F;
-      this.customToggleX = this.searchX;
-      this.customToggleY = this.searchY + this.searchH + 8.0F;
-      this.mouseToggleX = this.searchX + this.toggleW + 6.0F;
+      this.toggleH = TabbedMenuScreen.rowH();
+      this.toggleW = (this.heroW - 6.0F) * 0.5F;
+      this.customToggleX = this.heroX;
+      this.customToggleY = this.heroY + this.previewHeight() + 94.0F;
+      this.mouseToggleX = this.heroX + this.toggleW + 6.0F;
       this.mouseToggleY = this.customToggleY;
+   }
 
-      this.chipH = 16.0F;
-      this.chipY = this.gridPanelY + 6.5F;
-      String[] labels = new String[]{"All", "Animated", "GLSL Shaders"};
-      float cursorX = this.gridPanelX + 128.0F;
-      for (int i = 0; i < labels.length; i++) {
-         float w = menuCaptionFont() != null ? menuCaptionFont().getStringWidth(labels[i]) + 14.0F : 46.0F;
-         this.chipX[i] = cursorX;
-         this.chipW[i] = w;
-         cursorX += w + 5.0F;
-      }
+   private float previewHeight() {
+      return Math.min(this.heroW * 9.0F / 16.0F, this.areaBottom - this.heroY - 130.0F);
    }
 
    private void syncScrollBounds(int filteredCount) {
@@ -204,7 +206,7 @@ public class BackgroundMenuTab extends ClientMenuTab {
          this.scrollBar.setItemCount(rows);
          this.lastRowCount = rows;
       }
-      float viewTop = this.gridPanelY + 32.0F;
+      float viewTop = this.gridPanelY + 38.0F;
       float viewBottom = this.gridPanelY + this.gridPanelH - 10.0F;
       this.scrollBar.setBounds(
          Math.round(this.gridPanelX + this.gridPanelW - 10.0F),
@@ -232,7 +234,6 @@ public class BackgroundMenuTab extends ClientMenuTab {
    public void drawContent(int mouseX, int mouseY, float partialTicks) {
       this.layoutGeometry();
       BackgroundShaderManager bsm = Augustus.getInstance().getBackgroundShaderManager();
-      List allShaders = this.getAllShaders();
       List<GalleryItem> filteredItems = this.getFilteredItems();
       this.syncScrollBounds(filteredItems.size());
 
@@ -242,13 +243,14 @@ public class BackgroundMenuTab extends ClientMenuTab {
       boolean customBgEnabled = ClientManagers.moduleManager.clientSettings.customBackground.getValue();
       boolean mouseInputEnabled = ClientManagers.moduleManager.clientSettings.mouseInputsOnBackgrounds.getValue();
 
-      // 1. Top Hero Preview & Controls Card
-      this.menuGlassPanel(this.heroX, this.heroY, this.heroW, HERO_H, 0.0F, 1.0F);
+      // 1. Top Hero Preview (flat, no card frame)
 
-      float previewW = Math.min(148.0F, Math.max(106.0F, this.heroW * 0.25F));
-      float previewH = HERO_H - 20.0F;
-      float previewX = this.heroX + 12.0F;
-      float previewY = this.heroY + 10.0F;
+      menuColumnDivider(this.heroX - TabbedMenuScreen.gap() * 0.5F, this.areaTop, this.areaBottom);
+      menuSettingsSection("PREVIEW", this.heroX, this.heroY + 4.0F);
+      float previewW = this.heroW;
+      float previewH = this.previewHeight();
+      float previewX = this.heroX;
+      float previewY = this.heroY + 38.0F;
 
       GlassRenderer.drawRoundedGradientBox(previewX, previewY, previewW, previewH, 6.0F,
          UiTheme.menuPillFillTopArgb(), UiTheme.menuPillFillBottomArgb(), 0, 0.0F, 0.0F);
@@ -281,37 +283,21 @@ public class BackgroundMenuTab extends ClientMenuTab {
          previewX + 6.0F, previewY + previewH - (menuCaptionHeight() + 8.0F),
          liveRendered ? UiTheme.withAlpha(UiTheme.accentColor(), 0xCC) : 0x99334155, 0xFFFFFFFF);
 
-      // Middle metadata
-      float infoX = previewX + previewW + 14.0F;
-      float rightPanelLeft = this.customToggleX - 12.0F;
-      float infoW = Math.max(80.0F, rightPanelLeft - infoX);
-
-      String caption = !customBgEnabled
-         ? "VANILLA BACKGROUND"
-         : (shaderMode ? "ACTIVE GLSL SHADER" : "ACTIVE ANIMATED SCENE");
-      menuCaptionFont().drawString(caption, infoX, this.heroY + 15.0F, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 0xCC));
+      float infoY = previewY + previewH + 10.0F;
       String activeName = !customBgEnabled
          ? "Off (Vanilla Dirt)"
          : (shaderMode ? (currentShader != null ? currentShader.getName() : "None") : activeScene.getDisplayName());
-      menuTitleFont().drawString(menuFit(menuTitleFont(), activeName, infoW), infoX, this.heroY + 28.0F, 0xFFF8FAFC);
-
-      int totalCount = MenuBackdrop.getPresets().size() + allShaders.size();
-      String subInfo = filteredItems.size() == totalCount
-         ? MenuBackdrop.getPresets().size() + " animated clips + " + allShaders.size() + " GLSL shaders"
-         : filteredItems.size() + " of " + totalCount + " backdrops shown";
-      menuSmallText(menuFit(menuSmallFont(), subInfo, infoW), infoX, this.heroY + 50.0F, TEXT_SUB);
-
-      String modeHint = shaderMode
-         ? (mouseInputEnabled ? "Interactive shader parallax ON" : "Augustus default GLSL shader active")
-         : activeScene.getSubtitle() + " (Synchronized menu frost)";
-      menuCaptionFont().drawString(menuFit(menuCaptionFont(), modeHint, infoW), infoX, this.heroY + 65.0F, 0x99CBD5E1);
+      menuTitleFont().drawString(menuFit(menuTitleFont(), activeName, this.heroW), this.heroX, infoY, 0xFFF8FAFC);
+      String modeHint = !customBgEnabled ? "Custom backgrounds are disabled."
+         : shaderMode ? "GLSL shader" : activeScene.getSubtitle();
+      menuSmallText(menuFit(menuSmallFont(), modeHint, this.heroW), this.heroX, infoY + 20.0F, TEXT_SUB);
 
       if (this.searchField != null) {
          if (this.searchField.getText().isEmpty() && !this.searchField.isFocused()) {
             this.drawFieldPlaceholder("Search backdrops...", Math.round(this.searchX) + 14, Math.round(this.searchY),
-               Math.round(this.searchH), 0x99A1A1AA, menuBodyFont(), 8.0F);
+               Math.round(this.searchH), FIELD_HINT, menuBodyFont(), 8.0F);
             LucideIcon.SEARCH.draw(this.searchX + 7.0F, this.searchY + (this.searchH - 11.0F) * 0.5F,
-               11.0F, 0x99A1A1AA, false);
+               11.0F, FIELD_HINT, false);
          } else {
             LucideIcon.SEARCH.draw(this.searchX + this.searchW - (this.searchField.getText().isEmpty() ? 18.0F : 34.0F),
                this.searchY + (this.searchH - 11.0F) * 0.5F, 11.0F, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 0x80), false);
@@ -326,32 +312,9 @@ public class BackgroundMenuTab extends ClientMenuTab {
       this.drawTogglePill("bg.toggle.custom", "Custom BG", customBgEnabled, this.customToggleX, this.customToggleY, this.toggleW, this.toggleH, mouseX, mouseY);
       this.drawTogglePill("bg.toggle.mouse", "Mouse Input", mouseInputEnabled, this.mouseToggleX, this.mouseToggleY, this.toggleW, this.toggleH, mouseX, mouseY);
 
-      // 2. Bottom Backdrop & Shaders Gallery Panel
-      this.menuGlassPanel(this.gridPanelX, this.gridPanelY, this.gridPanelW, this.gridPanelH, 0.0F, 1.0F);
-
-      float hdrY = this.gridPanelY + 10.0F;
-      LucideIcon.BOXES.draw(this.gridPanelX + 12.0F, hdrY - 1.0F, 11.5F, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 0xCC), false);
-      menuSectionLabel("BACKDROPS & SHADERS", this.gridPanelX + 27.0F, hdrY, 1.0F);
-
-      String[] chipLabels = new String[]{"All", "Animated", "GLSL Shaders"};
-      for (int c = 0; c < chipLabels.length; c++) {
-         boolean selected = this.filterMode == c;
-         boolean hovered = menuHovered(this.chipX[c], this.chipY, this.chipW[c], this.chipH, mouseX, mouseY);
-         float chov = this.menuHover("bg.chip." + c, hovered);
-         this.menuSurface(this.chipX[c], this.chipY, this.chipW[c], this.chipH, 5.0F, chov, selected ? 0.5F : 0.0F, 1.0F);
-         if (selected) {
-            GlassRenderer.drawRoundedOutline(this.chipX[c], this.chipY, this.chipW[c], this.chipH, 5.0F, 1.0F,
-               UiTheme.withAlpha(UiTheme.accentColor(), 200));
-         }
-         menuCaptionFont().drawCenteredStringInBox(chipLabels[c], (double)this.chipX[c], (double)this.chipY,
-            (double)this.chipW[c], (double)this.chipH, selected ? 0xFFFFFFFF : 0xFFCBD5E1);
-      }
-
-      menuTextRight(filteredItems.size() + " / " + totalCount, this.gridPanelX + this.gridPanelW - 14.0F, hdrY, TEXT_SUB);
-      GlassRenderer.drawSeparator(this.gridPanelX + 12.0F, this.gridPanelY + 28.0F,
-         this.gridPanelX + this.gridPanelW - 12.0F, this.gridPanelY + 28.0F, 1.0F, UiTheme.GLASS_DIVIDER);
-
-      float viewTop = this.gridPanelY + 33.0F;
+      // 2. Backdrop & Shaders gallery (flat)
+      menuSettingsSection("BACKGROUNDS (" + filteredItems.size() + ")", this.gridPanelX, this.gridPanelY + 4.0F);
+      float viewTop = this.gridPanelY + 38.0F;
       float viewBottom = this.gridPanelY + this.gridPanelH - 10.0F;
       float viewLeft = this.gridPanelX + 12.0F;
       float viewW = Math.max(120.0F, this.gridPanelW - 28.0F);
@@ -391,17 +354,8 @@ public class BackgroundMenuTab extends ClientMenuTab {
             && menuHovered(cardX, cardY, cardW, CARD_H, mouseX, mouseY);
          float hover = this.menuHover((item.isScene() ? "scene." : "shader.") + item.getName(), overCard);
 
-         this.menuSurface(cardX, cardY, cardW, CARD_H, 7.0F, hover, active ? 0.55F : 0.0F, 1.0F);
-
-         if (active) {
-            int accentWashLeft = UiTheme.withAlpha(UiTheme.accentColor(), 68);
-            int accentWashRight = UiTheme.withAlpha(UiTheme.accentColor(), 14);
-            GlassRenderer.drawRoundedGradientBoxHorizontal(cardX + 1.0F, cardY + 1.0F, cardW - 2.0F, CARD_H - 2.0F, 6.0F,
-               accentWashLeft, accentWashRight, 1.0F);
-            GlassRenderer.drawRoundedOutline(cardX, cardY, cardW, CARD_H, 7.0F, 1.25F,
-               UiTheme.withAlpha(UiTheme.accentColor(), 200));
-            menuAccentRail(cardX + 2.0F, cardY + 8.0F, CARD_H - 16.0F, 1.0F);
-         }
+         menuSelection(cardX, cardY, cardW, CARD_H, active, hover);
+         menuRowRule(cardX, cardY + CARD_H, cardW);
 
          float swatchSize = 26.0F;
          float swatchX = cardX + 9.0F;
@@ -423,10 +377,10 @@ public class BackgroundMenuTab extends ClientMenuTab {
             ? "Active backdrop"
             : (item.isScene() ? item.scene.getSubtitle() : (item.shader.isCompiled() ? "Augustus GLSL" : "Shader preset"));
          menuCaptionFont().drawString(menuFit(menuCaptionFont(), subLabel, maxTextW), textX, cardY + 24.0F,
-            active ? UiTheme.accentSoftGlow() : 0x9994A3B8);
+             active ? 0xFF86EFAC : 0xFFCBD5E1);
 
          if (active) {
-            LucideIcon.CIRCLE_CHECK.drawCentered(cardX + cardW - 14.0F, cardY + CARD_H * 0.5F, 13.0F, UiTheme.accentColor());
+            LucideIcon.CIRCLE_CHECK.drawCentered(cardX + cardW - 14.0F, cardY + CARD_H * 0.5F, 13.0F, 0xFF86EFAC);
          }
       }
 
@@ -437,23 +391,10 @@ public class BackgroundMenuTab extends ClientMenuTab {
    private void drawTogglePill(String id, String label, boolean enabled, float x, float y, float w, float h, int mouseX, int mouseY) {
       boolean hovered = menuHovered(x, y, w, h, mouseX, mouseY);
       float hover = this.menuHover(id, hovered);
-      this.menuSurface(x, y, w, h, 6.0F, hover, enabled ? 0.35F : 0.0F, 1.0F);
-      if (enabled) {
-         GlassRenderer.drawRoundedGradientBoxHorizontal(x + 1.0F, y + 1.0F, w - 2.0F, h - 2.0F, 5.0F,
-            UiTheme.withAlpha(UiTheme.accentColor(), 48), UiTheme.withAlpha(UiTheme.accentColor(), 18), 1.0F);
-         GlassRenderer.drawRoundedOutline(x, y, w, h, 6.0F, 1.0F, UiTheme.withAlpha(UiTheme.accentColor(), 150));
-      }
-
-      float dotX = x + 11.0F;
-      float dotY = y + h * 0.5F;
-      int dotColor = enabled ? UiTheme.accentColor() : 0x9964748B;
-      if (enabled) {
-         GlassRenderer.drawCircle(dotX, dotY, 4.2F, UiTheme.withAlpha(dotColor, 75));
-      }
-      GlassRenderer.drawCircle(dotX, dotY, 2.3F, dotColor);
-
-      menuSmallText(menuFit(menuSmallFont(), label, w - 22.0F), x + 19.0F, y + (h - menuSmallHeight()) * 0.5F,
-         enabled ? 0xFFF8FAFC : 0xFFCBD5E1);
+      GlassRenderer.drawRoundedBox(x, y, w, h, 4.0F, UiTheme.withAlpha(0xFF2A1B40, Math.round(120 + 50 * hover)),
+            UiTheme.withAlpha(0xFFFFFFFF, Math.round(55 + 30 * hover)), 1.0F);
+      String value = label + (enabled ? ": On" : ": Off");
+      menuSmallFont().drawCenteredStringInBox(menuFit(menuSmallFont(), value, w - 8.0F), x, y, w, h, TEXT_BASE);
    }
 
    private static LucideIcon iconForName(String name) {
@@ -542,17 +483,7 @@ public class BackgroundMenuTab extends ClientMenuTab {
             return;
          }
 
-         for (int c = 0; c < 3; c++) {
-            if (menuHovered(this.chipX[c], this.chipY, this.chipW[c], this.chipH, mouseX, mouseY)) {
-               this.filterMode = c;
-               this.lastRowCount = -1;
-               this.scrollBar.scrollOffset = 0.0D;
-               ClientSettings.playButtonClickSound();
-               return;
-            }
-         }
-
-         float viewTop = this.gridPanelY + 33.0F;
+         float viewTop = this.gridPanelY + 38.0F;
          float viewBottom = this.gridPanelY + this.gridPanelH - 10.0F;
          float viewLeft = this.gridPanelX + 12.0F;
          float viewW = Math.max(120.0F, this.gridPanelW - 28.0F);
