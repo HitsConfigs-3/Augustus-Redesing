@@ -184,7 +184,6 @@ public class ArrayList extends Module implements GuiScaleListener, RenderListene
    public void onEnable() {
       this.needsAnimationReset = true;
       this.updateSelectedFont();
-      this.recalculateModuleDimensions();
       FontManager.reloadCustomFonts();
       this.refreshFontOptions();
    }
@@ -235,7 +234,11 @@ public class ArrayList extends Module implements GuiScaleListener, RenderListene
          int value2 = (int)this.verticalSpacing.getValue();
          int n2 = (int)Math.max(0.0, this.lineGap.getValue());
          this.needsAnimationReset = false;
-         BlurShadowManager.enableOneShotPass(this.blurShadowSettings.isBlurActive(), this.blurShadowSettings.isShadowActive());
+         if (this.visibleModules.isEmpty()) {
+            return;
+         }
+         boolean blurActive = this.backgound.getValue() && this.blurShadowSettings.isBlurActive();
+         BlurShadowManager.enableOneShotPass(blurActive, this.blurShadowSettings.isShadowActive());
          BlurShadowManager.submitRenderTask(
             false,
             shaderRenderPass -> {
@@ -302,6 +305,57 @@ public class ArrayList extends Module implements GuiScaleListener, RenderListene
                }
 
                if (shaderRenderPass == ShaderRenderPass.NONE || shaderRenderPass == ShaderRenderPass.SHADOW && !this.backgound.getValue()) {
+                  if (this.line.getValue()) {
+                     float lineY = (float)((int)((float)((double)(GuiIngameHook.hudTopOffsetY != 0.0F ? 1 : 0) + (double)GuiIngameHook.hudTopOffsetY * (1.0 / this.scale.getValue()))));
+                     int lineIdx = 0;
+                     this.glStateSaver.setTexture2D(false);
+                     GL11.glBegin(7);
+
+                     for (Module moduleLine : (Iterable<Module>)(this.visibleModules)) {
+                        int lineCol = this.randomColor.getValue() ? moduleLine.getColor().getRGB() : this.customColor.getColorInt(lineIdx);
+                        if (this.customLineColor.getValue()) {
+                           lineCol = this.lineColor.getColorInt(lineIdx);
+                        }
+                        lineCol = this.blurShadowSettings.resolvePassColor(shaderRenderPass, lineCol, lineIdx);
+                        int lx = flag ? 0 : (int)(-((double)moduleLine.getFullDisplayWidth()));
+                        if (this.animationsEnabled) {
+                           if (flag) {
+                              moduleLine.toggleAnimation.setBounds((float)((double)lx - moduleLine.getFullDisplayWidth()), lineY - (float)n4, (float)lx, lineY);
+                           } else {
+                              moduleLine.toggleAnimation.setBounds((float)((double)lx + moduleLine.getFullDisplayWidth()), lineY - (float)n4, (float)lx, lineY);
+                           }
+                           lx = (int)moduleLine.toggleAnimation.updateX();
+                           if (moduleLine.toggleAnimation.getEasedProgress() == 1.0) {
+                              lineY = moduleLine.toggleAnimation.updateY();
+                           }
+                        }
+                        RenderUtil.setGlColor(lineCol);
+                        if (flag) {
+                           RenderUtil.emitQuadVertices2D(
+                              (double)(lx - 3),
+                              (double)((int)lineY - value2 + n2),
+                              (double)(lx + n - 3),
+                              (double)((int)lineY + (int)moduleLine.getDisplayHeight() + value2 - n2)
+                           );
+                        } else {
+                           RenderUtil.emitQuadVertices2D(
+                              (double)(lx + (int)moduleLine.getFullDisplayWidth() - n + 3),
+                              (double)((int)lineY - value2 + n2),
+                              (double)(lx + (int)moduleLine.getFullDisplayWidth() + 3),
+                              (double)((int)lineY + (int)moduleLine.getDisplayHeight() + value2 - n2)
+                           );
+                        }
+                        lineIdx++;
+                        if (this.animationsEnabled) {
+                           lineY = moduleLine.toggleAnimation.updateY();
+                        }
+                        lineY += (float)n4;
+                     }
+
+                     GL11.glEnd();
+                     this.glStateSaver.restoreTexture2D();
+                  }
+
                   f2 = (float)((int)((float)((double)(GuiIngameHook.hudTopOffsetY != 0.0F ? 1 : 0) + (double)GuiIngameHook.hudTopOffsetY * (1.0 / this.scale.getValue()))));
 
                   for (Module module3 : (Iterable<Module>)(this.visibleModules)) {
@@ -326,33 +380,6 @@ public class ArrayList extends Module implements GuiScaleListener, RenderListene
 
                      if (this.randomColor.getValue()) {
                         colorInt2 = module3.getColor().getRGB();
-                     }
-
-                     if (this.line.getValue()) {
-                        GlStateManager.resetColor();
-                        int n8 = colorInt2;
-                        if (this.customLineColor.getValue()) {
-                           n8 = this.lineColor.getColorInt(n3);
-                        }
-
-                        n8 = this.blurShadowSettings.resolvePassColor(shaderRenderPass, n8, n3);
-                        if (flag) {
-                           RenderUtil.drawRect(
-                              n7 - 3,
-                              (int)f2 - value2 + n2,
-                              n7 + n - 3,
-                              (int)f2 + (int)module3.getDisplayHeight() + value2 - n2,
-                              n8
-                           );
-                        } else {
-                           RenderUtil.drawRect(
-                              n7 + (int)module3.getFullDisplayWidth() + 3,
-                              (int)f2 - value2 + n2,
-                              n7 + (int)module3.getFullDisplayWidth() - n + 3,
-                              (int)f2 + (int)module3.getDisplayHeight() + value2 - n2,
-                              n8
-                           );
-                        }
                      }
 
                      int n9 = flag ? n : -n;

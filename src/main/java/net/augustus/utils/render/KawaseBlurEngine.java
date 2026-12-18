@@ -341,7 +341,7 @@ public final class KawaseBlurEngine implements MC {
       }
 
       float radius = Math.max(1.0F, (float)sigma);
-      if (!captureFromFramebuffer(source, radius) || PYRAMID[0] == null) {
+      if (!ensureCaptured(source, radius) || PYRAMID[0] == null) {
          return source;
       }
 

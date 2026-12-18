@@ -16,6 +16,7 @@ public class UnicodeFontRenderer {
    private final Font awtFont;
    private final UnicodeFont unicodeFont;
    private final GlStateSaver glStateSaver = GlStateSaver.create();
+   private final org.newdawn.slick.Color cachedColor = new org.newdawn.slick.Color(1.0F, 1.0F, 1.0F, 1.0F);
    private final float scaleFactor;
 
    public void loadGlyphs() {
@@ -83,7 +84,11 @@ public class UnicodeFontRenderer {
          this.glStateSaver.setAlpha(false);
          f *= this.scaleFactor;
          f2 *= this.scaleFactor;
-         this.unicodeFont.drawString(f, f2, str, new org.newdawn.slick.Color(n));
+         this.cachedColor.a = (float)(n >>> 24 & 255) / 255.0F;
+         this.cachedColor.r = (float)(n >>> 16 & 255) / 255.0F;
+         this.cachedColor.g = (float)(n >>> 8 & 255) / 255.0F;
+         this.cachedColor.b = (float)(n & 255) / 255.0F;
+         this.unicodeFont.drawString(f, f2, str, this.cachedColor);
          GL11.glDisable(3553);
          GL11.glBindTexture(3553, 0);
          GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);

@@ -36,6 +36,7 @@ public class GuiIngameHook extends GuiIngame implements MC {
 
    @Override
    public void renderGameOverlay(float f) {
+      net.augustus.utils.render.KawaseBlurEngine.invalidateFrame();
       ScaledResolution sr = new ScaledResolution(MC.mc);
       MC.mc.entityRenderer.setupOverlayRendering(sr);
       // Optional world blur behind the RSHIFT menu.
@@ -54,7 +55,6 @@ public class GuiIngameHook extends GuiIngame implements MC {
          if (blurStrength > 0.05F && net.augustus.utils.render.KawaseBlurEngine.isAvailable()) {
             // Defensive: make sure we are sampling the world buffer, not a leftover HUD-composition buffer.
             BlurShadowManager.endHudComposition();
-            net.augustus.utils.render.KawaseBlurEngine.invalidateFrame();
             net.augustus.utils.render.KawaseBlurEngine.drawBlur(0.0F, 0.0F,
                (float) sr.getScaledWidth(), (float) sr.getScaledHeight(), blurStrength);
          }
