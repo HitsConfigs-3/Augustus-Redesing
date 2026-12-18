@@ -17,6 +17,8 @@ import net.augustus.font.FontManager;
 import net.augustus.modules.render.ClickGui;
 import net.augustus.modules.render.CustomCape;
 import net.augustus.modules.render.CustomClientColor;
+import net.augustus.performance.PerformanceManager;
+import net.minecraft.client.Minecraft;
 import net.augustus.render.RenderUtil;
 import net.augustus.settings.DoubleValue;
 import net.augustus.settings.StringValue;
@@ -102,9 +104,9 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    private static int persistedPacksTab = 0;
    private static int persistedChatTab = 0;
    private static boolean persistedSidebarCollapsed = false;
-   private final GameSettings game_settings_1;
+   final GameSettings game_settings_1;
    private final OptionsSidebar sidebar = new OptionsSidebar();
-   private final ResourcePacksViewHelper packsHelper = new ResourcePacksViewHelper();
+   final ResourcePacksViewHelper packsHelper = new ResourcePacksViewHelper();
    private TabItem[] videoTabs;
    private TabItem[] clientTabs;
    private TabItem[] controlsTabs;
@@ -121,7 +123,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    private UnderlineTabs languageUnderlineTabs;
    private UnderlineTabs packsUnderlineTabs;
    private UnderlineTabs chatUnderlineTabs;
-   private boolean chatPreviewFocused = true;
+   boolean chatPreviewFocused = true;
    private final Map switchAnim = new HashMap();
    private final Map hoverAnim = new HashMap();
    private final Map collapsedSections = new HashMap();
@@ -223,6 +225,22 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    private float packsApplyX;
    private float packsApplyW;
    private static final int[] CATEGORY_ACTIONS = new int[]{101, 9001, 100, 106, 110, 102, 105, 103};
+   private static final LucideIcon[] CATEGORY_ICONS = {LucideIcon.DEVICE_DESKTOP, LucideIcon.PALETTE,
+         LucideIcon.KEYBOARD, LucideIcon.ACTIVITY, LucideIcon.SHIRT, LucideIcon.GLOBE, LucideIcon.BOXES, LucideIcon.USERS_GROUP};
+   private final OptionsStudio studio = new OptionsStudio();
+   private GridEntry inspected;
+   private boolean compactDetail;
+   private float scrollTarget;
+   private float scrollGrab = -1;
+   private Entry dragPack;
+   private int dragPackY;
+   private boolean draggingPack;
+   private String lastSearch = "";
+   private int currentSection = -1;
+   private long profileErrorUntil;
+   private boolean hasQuery() { return !searchQuery.trim().isEmpty(); }
+   private boolean compact() { return width < 510; }
+   private static String ui(String key) { return I18n.format("augustus.settings." + key, new Object[0]); }
    private String searchQuery = "";
    private boolean searchFocused = false;
    private Options activeVideoSliderDrag = null;
@@ -230,7 +248,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    private SoundCategory activeSoundSliderDrag = null;
    private float dragStartX;
    private float dragWidth;
-   private KeyBinding activeKeybindListen = null;
+   KeyBinding activeKeybindListen = null;
    private int skinStageX;
    private int skinStageY;
    private int skinStageW;
@@ -305,6 +323,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    }
 
    public void initGui() {
+      this.studio.loadFavorites(this.mc);
       this.buttonList.clear();
       this.sidebar.rebuild(persistedSidebarSection);
       this.videoTabs = new TabItem[]{new TabItem("general", OptionsGridCatalog.tabDisplayName(0), "Gen", LucideIcon.SLIDERS_HORIZONTAL), new TabItem("quality", OptionsGridCatalog.tabDisplayName(1), "Qual", LucideIcon.SPARKLES), new TabItem("details", OptionsGridCatalog.tabDisplayName(2), "Det", LucideIcon.LIST), new TabItem("performance", OptionsGridCatalog.tabDisplayName(3), "Perf", LucideIcon.ZAP), new TabItem("animations", OptionsGridCatalog.tabDisplayName(4), "Anim", LucideIcon.WIND), new TabItem("other", OptionsGridCatalog.tabDisplayName(5), "Other", LucideIcon.SETTINGS), new TabItem("shaders", OptionsGridCatalog.tabDisplayName(6), "Shad", LucideIcon.EYE)};
@@ -345,6 +364,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    }
 
    public void onGuiClosed() {
+      studio.close();
       Keyboard.enableRepeatEvents(false);
       if(this.packsHelper.hasPendingChanges()) {
          this.packsHelper.applyAndReload(this.mc);
@@ -389,43 +409,46 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       this.showBentoRow = false;
       this.skinStageW = 0;
       this.sidebarToggleSize = 0;
-      this.pad = Math.round(26.0F * u);
-      int topPad = Math.round(20.0F * u);
+      this.pad = Math.round(20.0F * u);
+      int topPad = Math.round(13.0F * u);
       this.titleY = topPad;
       this.mainTabX = this.pad;
-      this.mainTabY = this.titleY + Math.round(34.0F * u);
-      this.mainTabH = Math.round(28.0F * u);
+      this.mainTabY = this.titleY + Math.max(24, Math.round(32.0F * u));
+      this.mainTabH = Math.max(22, Math.round(29.0F * u));
       this.mainTabRight = this.width - this.pad;
       this.subTabX = this.pad;
-      this.subTabY = this.mainTabY + this.mainTabH + Math.round(9.0F * u);
+      this.subTabY = this.mainTabY + this.mainTabH + Math.round(6.0F * u);
       this.subTabH = Math.round(24.0F * u);
       this.contentTop = this.subTabY + this.subTabH + Math.round(10.0F * u);
-      int bottomReserve = Math.round(42.0F * u);
+      int bottomReserve = Math.round((this.isPacksMode() ? 47.0F : 24.0F) * u);
       this.gridX = this.pad;
-      int listRight = Math.round((float)this.width * 0.545F);
-      this.gridW = Math.max(Math.round(300.0F * u), listRight - this.pad);
-      int gap = Math.round(38.0F * u);
+      int gap = Math.round(25.0F * u);
+      this.gridW = this.width - 2 * this.pad - gap - Math.min(398, Math.max(190, Math.round(this.width * 0.35F)));
       this.detailX = this.gridX + this.gridW + gap;
       this.detailW = this.width - this.pad - this.detailX;
-      int minDetail = Math.round(210.0F * u);
-      if(this.detailW < minDetail) {
-         this.detailW = Math.max(Math.round(150.0F * u), this.width - this.pad - this.detailX);
-         this.gridW = Math.max(Math.round(220.0F * u), this.width - this.pad - gap - minDetail - this.gridX);
-         this.detailX = this.gridX + this.gridW + gap;
-         this.detailW = this.width - this.pad - this.detailX;
+      if (compact()) {
+         this.gridW = this.width - this.pad * 2;
+         this.detailX = this.pad;
+         this.detailW = this.compactDetail ? this.gridW : 0;
       }
 
       this.gridTop = this.contentTop;
       this.gridBottom = this.height - this.pad - bottomReserve;
       this.detailTop = this.contentTop;
       this.detailBottom = this.gridBottom;
-      this.hintY = this.height - this.pad - Math.round(10.0F * u);
+      this.hintY = this.height - Math.round(18.0F * u);
+      if (isSkinMode() && !hasQuery() && detailW > 0) {
+         this.skinStageX = detailX;
+         this.skinStageY = detailTop;
+         this.skinStageW = detailW;
+         this.skinStageH = detailBottom - detailTop;
+      }
       this.subTabW = this.gridW;
       this.tabsY = this.subTabY;
       this.tabsH = this.subTabH;
       int ctrlH = Math.round(24.0F * u);
       this.searchH = ctrlH;
-      this.searchW = Math.min(Math.round(210.0F * u), Math.max(Math.round(110.0F * u), Math.round((float)this.width * 0.17F)));
+      this.searchW = Math.min(238, Math.max(120, this.width / 4));
       this.searchX = this.width - this.pad - this.searchW;
       this.searchY = this.titleY;
       this.doneBtnW = 0;
@@ -443,7 +466,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    }
 
    private String tabLabel(int actionId) {
-      return actionId == 101?"Video":(actionId == 9001?"Cliente":(actionId == 100?"Controles":(actionId == 106?"Sonido":(actionId == 110?"Aspecto":(actionId == 102?"Idioma":(actionId == 105?"Paquetes":"Chat"))))));
+      return ui("tab." + actionId);
    }
 
    private InterFontUtil tabFont() {
@@ -457,24 +480,10 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
    private void buildMainTabs() {
       this.mainTabRects.clear();
-      InterFontUtil font = this.tabFont();
-      float u = this.unit;
-      float padX = (float)Math.round(12.0F * u);
-      float gap = (float)Math.round(2.0F * u);
-      float skew = (float)Math.round(5.0F * u);
-      float x = (float)this.mainTabX;
-      float rightLimit = (float)this.mainTabRight;
-
+      float gap = compact() ? 3 : 6;
+      float w = (mainTabRight - mainTabX - gap * (CATEGORY_ACTIONS.length - 1)) / CATEGORY_ACTIONS.length;
       for(int i = 0; i < CATEGORY_ACTIONS.length; ++i) {
-         String label = this.tabLabel(CATEGORY_ACTIONS[i]).toUpperCase(Locale.ROOT);
-         float tw = font != null?font.getStringWidth(label):(float)this.fontRendererObj.getStringWidth(label);
-         float w = tw + padX * 2.0F;
-         if(i > 0 && x + w + skew > rightLimit) {
-            break;
-         }
-
-         this.mainTabRects.add(new float[]{x, w});
-         x += w + skew + gap;
+         this.mainTabRects.add(new float[]{mainTabX + i * (w + gap), w});
       }
 
    }
@@ -506,6 +515,17 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
       this.renderParentBackdrop(partialTicks);
+      if (!lastSearch.equals(searchQuery) || currentSection != persistedSidebarSection * 10 + activeSubTab()) {
+         currentSection = persistedSidebarSection * 10 + activeSubTab();
+         lastSearch = searchQuery;
+         inspected = null;
+         detailTitle = null;
+         detailLines = null;
+         scrollTarget = gridScrollY = 0;
+         compactDetail = false;
+         dragPack = null;
+         draggingPack = false;
+      }
       this.recomputeLayout(false);
       this.advanceEnvelope();
       if(this.closing && this.reveal <= 0.002F) {
@@ -527,16 +547,28 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             this.drawMainTabs(uiMouseX, uiMouseY);
             this.drawSubTabs(uiMouseX, uiMouseY);
             this.drawTopRightControls(uiMouseX, uiMouseY);
-            this.layoutAndDrawGrid(uiMouseX, uiMouseY);
-            this.drawGridScrollbar();
-            if(this.isPacksMode()) {
-               this.drawPacksActionBar(uiMouseX, uiMouseY);
+            if (!compact() || !compactDetail) {
+               this.layoutAndDrawGrid(uiMouseX, uiMouseY);
+               this.drawGridScrollbar();
+               if(this.isPacksMode()) this.drawPacksActionBar(uiMouseX, uiMouseY);
+               this.drawPackDrag(uiMouseX, uiMouseY);
             }
 
             this.handleActiveSliderDrag(mouseX);
             this.rememberDetail();
-            this.drawDetailPanel();
-            this.drawHints();
+            this.studio.beginFrame();
+            if (skinStageW > 0) {
+               handleActiveSkinDrag(mouseX, mouseY);
+               drawSkinPreviewStage(uiMouseX, uiMouseY);
+            } else if (detailW > 0) {
+               studio.draw(this, persistedSidebarSection, activeSubTab(), hasQuery(), inspected, detailTitle, detailLines,
+                     detailX, detailTop, detailW, detailBottom - detailTop, uiMouseX, uiMouseY);
+            }
+            if (Minecraft.getSystemTime() < profileErrorUntil) {
+               WebOptionWidgets.drawFittedCentered(ui("perf.error"), pad, hintY - 9, width - 2 * pad, 18, 0xFFFFB59F, true);
+            } else {
+               this.drawHints();
+            }
             if(this.guiScalePickerOpen) {
                this.drawGuiScalePicker(mouseX, mouseY);
             } else if(this.hasActivePopover()) {
@@ -627,11 +659,12 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
    private void drawTitle() {
       InterFontUtil title = FontManager.uiTitle();
-      String text = clean(I18n.format("options.title", new Object[0]), "Opciones").toUpperCase(Locale.ROOT);
+      String text = I18n.format("options.title", new Object[0]);
       int col = UiTheme.scaleAlpha(-460036, this.reveal);
       float off = (1.0F - this.reveal) * 16.0F;
-      float x = (float)this.pad - off;
-      float y = (float)this.titleY + off;
+      float x = (float)this.pad - off + 27;
+      float y = (float)this.titleY + off + (this.searchH - 15) / 2F;
+      LucideIcon.ARROW_LEFT.drawCentered(this.pad + 9, this.titleY + this.searchH * 0.5F, 14, col);
       if(title != null) {
          title.drawStringWithShadow(text, (double)x, (double)y, col);
       } else {
@@ -644,8 +677,12 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       InterFontUtil font = this.tabFont();
       float off = (1.0F - this.reveal) * 18.0F;
       float u = this.unit;
-      float skew = (float)Math.round(5.0F * u);
       float h = (float)this.mainTabH;
+      int showLabel = persistedSidebarSection;
+      for (int i = 0; i < mainTabRects.size(); i++) {
+         float[] rect = (float[])mainTabRects.get(i);
+         if (RenderUtil.isHovered(rect[0], mainTabY, rect[1], h, mouseX, mouseY)) showLabel = CATEGORY_ACTIONS[i];
+      }
 
       for(int i = 0; i < this.mainTabRects.size() && i < CATEGORY_ACTIONS.length; ++i) {
          float[] r = (float[])this.mainTabRects.get(i);
@@ -662,20 +699,17 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          int fill = UiTheme.lerpArgb(baseFill, activeFill, aT);
          int baseBorder = UiTheme.withAlpha(UiTheme.lerpArgb(tabTint, -1, 0.55F), Math.round(70.0F + 50.0F * hovT));
          int border = UiTheme.lerpArgb(baseBorder, 0, aT);
-         if((border >>> 24 & 255) > 2) {
-            GlassRenderer.drawSkewedQuad(x - 1.0F, y - 1.0F, w + 2.0F, h + 2.0F, skew, border);
-         }
-
-         GlassRenderer.drawSkewedQuad(x, y, w, h, skew, fill);
-         String label = this.tabLabel(CATEGORY_ACTIONS[i]).toUpperCase(Locale.ROOT);
+         GlassRenderer.drawRoundedBox(x, y, w, h, 5, UiTheme.scaleAlpha(fill, reveal), UiTheme.scaleAlpha(border, reveal), 0.8F);
+         String label = this.tabLabel(CATEGORY_ACTIONS[i]);
          int inCol = UiTheme.lerpArgb(-1513232, -1, hovT);
          int col = UiTheme.scaleAlpha(UiTheme.lerpArgb(inCol, -15396066, aT), this.reveal);
-         float cx = x + skew * 0.5F;
-         if(font != null) {
-            String fit = font.getStringWidth(label) > w - 6.0F?font.trimToWidth(label, w - 6.0F):label;
-            font.drawCenteredStringInBox(fit, (double)cx, (double)y, (double)w, (double)h, col);
-         } else {
-            this.fontRendererObj.drawStringWithShadow(label, cx + 4.0F, y + (h - 8.0F) * 0.5F, col);
+         float textW = font.getStringWidth(label);
+         boolean showText = w >= textW + 24;
+         float iconX = x + w * 0.5F - (showText ? (textW + 5) * 0.5F : 0);
+         CATEGORY_ICONS[i].drawCentered(iconX, y + h * 0.5F, 12, col);
+         if (showText) font.drawCenteredStringInBox(label, x + 16, y, w - 16, h, col);
+         if (!showText && CATEGORY_ACTIONS[i] == showLabel) {
+            WebOptionWidgets.drawFittedLeft(label, pad + 98, titleY, searchX - pad - 103, searchH, -1, true);
          }
       }
 
@@ -691,8 +725,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       if(items != null && items.length != 0) {
          InterFontUtil font = FontManager.uiSmall();
          float off = (1.0F - this.reveal) * 18.0F;
-         float gap = (float)Math.round(6.0F * this.unit);
-         float padX = (float)Math.round(12.0F * this.unit);
+         float gap = 3;
          float h = (float)this.subTabH;
          float y = (float)this.subTabY + off;
          float x = (float)this.subTabX - off;
@@ -700,9 +733,9 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          int safeActive = Math.max(0, Math.min(items.length - 1, active));
 
          for(int i = 0; i < items.length; ++i) {
-            String label = items[i].label.toUpperCase(Locale.ROOT);
-            float tw = font != null?font.getStringWidth(label):(float)this.fontRendererObj.getStringWidth(label);
-            float w = tw + padX * 2.0F;
+            String label = persistedSidebarSection == 101 ? ui("video." + i) : OptionsStudio.localized(items[i].label);
+            float w = Math.min(120, (width - pad * 2 - gap * (items.length - 1)) / items.length);
+            if (font.getStringWidth(label) > w - 4) label = OptionsStudio.localized(items[i].shortLabel);
             this.subTabRects.add(new float[]{x, w});
             boolean hov = RenderUtil.isHovered(x, y, w, h, mouseX, mouseY);
             float hovT = this.smoothHover("stab_" + i, hov);
@@ -710,13 +743,14 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             int fill = UiTheme.lerpArgb(UiTheme.withAlpha(-1, Math.round(14.0F + 30.0F * hovT)), UiTheme.withAlpha(-920841, 224), aT);
             int border = UiTheme.lerpArgb(UiTheme.withAlpha(-1, Math.round(24.0F + 44.0F * hovT)), 0, aT);
             if(aT > 0.02F || hovT > 0.02F) {
-               GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, fill, border, 1.0F);
+               GlassRenderer.drawRoundedBox(x, y, w, h, 4, UiTheme.withAlpha(UiTheme.accentColor(), (int)(aT * 70 + hovT * 25)), 0, 0);
+               if (i == safeActive) GlassRenderer.drawRoundedRect(x + 5, y + h - 2, w - 10, 1.5F, 0.75F, UiTheme.accentSoftGlow());
             }
 
-            int col = UiTheme.lerpArgb(UiTheme.lerpArgb(-7035976, -460036, hovT), -15396066, aT);
+            int col = UiTheme.lerpArgb(0xFFCDD0DC, -1, Math.max(aT, hovT));
             col = UiTheme.scaleAlpha(col, this.reveal);
             if(font != null) {
-               font.drawCenteredStringInBox(label, (double)x, (double)y, (double)w, (double)h, col);
+               font.drawCenteredStringInBox(FontManager.uiFit(font, label, w - 3), (double)x, (double)y, (double)w, (double)h, col);
             } else {
                this.fontRendererObj.drawStringWithShadow(label, x + 6.0F, y + (h - 8.0F) * 0.5F, col);
             }
@@ -729,7 +763,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
    private void drawTopRightControls(int mouseX, int mouseY) {
       boolean searchHov = RenderUtil.isHovered((float)this.searchX, (float)this.searchY, (float)this.searchW, (float)this.searchH, mouseX, mouseY);
-      WebOptionWidgets.drawSearchField((float)this.searchX, (float)this.searchY, (float)this.searchW, (float)this.searchH, this.searchQuery, "Search...", this.searchFocused, this.smoothHover("search_field", searchHov));
+      WebOptionWidgets.drawSearchField(searchX, searchY, searchW, searchH, searchQuery, ui("search"), searchFocused, smoothHover("search_field", searchHov));
    }
 
    private void rememberDetail() {
@@ -996,11 +1030,14 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       InterFontUtil cap = FontManager.uiCaption();
       float cy = (float)this.hintY;
       float right = (float)this.width - (float)this.pad;
-      float x = this.drawHint(right, cy, "ESC", "VOLVER", cap);
-      x = x - 20.0F;
-      x = this.drawHint(x, cy, "SCROLL", "NAVEGAR", cap);
-      x = x - 20.0F;
-      this.drawHint(x, cy, "LMB", "SELECCIONAR", cap);
+      float x = this.drawHint(right, cy, "ESC", ui("back"), cap);
+      if (compact()) {
+         WebOptionWidgets.drawButton(variantButtonX(), cy - 9, 105, 18, ui(compactDetail ? "list" : "preview"),
+               LucideIcon.EYE, false, 0, true, -1, -1);
+      } else {
+         x = this.drawHint(x - 14, cy, "CTRL F", ui("find"), cap);
+         this.drawHint(x - 14, cy, "RMB", ui("reset"), cap);
+      }
       String counter = this.pageCounterText();
       if(cap != null) {
          cap.drawStringSpaced(counter, (float)this.pad, cy - cap.getFontHeight() * 0.5F, 1.4F, UiTheme.scaleAlpha(-7035976, this.reveal));
@@ -1009,6 +1046,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       }
 
    }
+
+   private int variantButtonX() { return this.width / 2 - 52; }
 
    private String pageCounterText() {
       TabItem[] items = this.subTabItems();
@@ -1040,11 +1079,11 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       float t = this.smoothHover(e.id, hovered);
       int col = UiTheme.lerpArgb(-1578254, -1, 0.4F + 0.6F * t);
       col = UiTheme.scaleAlpha(col, this.reveal * UiAnimation.clamp01(this.listReveal));
-      String title = InterFontUtil.stripFormatting(e.title).toUpperCase(Locale.ROOT);
+      String title = OptionsStudio.localized(InterFontUtil.stripFormatting(e.title));
       float x = e.x + 2.0F;
       float cy = e.y + e.h * 0.5F;
       if(font != null) {
-         String fitted = font.getStringWidth(title) > e.w?font.trimToWidth(title, e.w):title;
+         String fitted = FontManager.uiFit(font, title, e.w - 24);
          font.drawStringWithShadow(fitted, (double)x, (double)(cy - font.getFontHeight() * 0.5F), col);
       } else {
          this.fontRendererObj.drawStringWithShadow(title, x, cy - 4.0F, col);
@@ -1650,8 +1689,26 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
    private void layoutAndDrawGrid(int mouseX, int mouseY) {
       this.laidOutEntries.clear();
-      boolean searching = !this.searchQuery.trim().isEmpty();
-      if(this.isClientSettingsMode()) {
+      if (hasQuery()) {
+         for (int id : CATEGORY_ACTIONS) {
+            int start = laidOutEntries.size();
+            collectEntries(id, true);
+            for (int j = laidOutEntries.size() - 1; j >= start; j--) {
+               if (((GridEntry)laidOutEntries.get(j)).isSectionHeader) laidOutEntries.remove(j);
+            }
+            if (laidOutEntries.size() > start) {
+               laidOutEntries.add(start, GridEntry.section("results_" + id, tabLabel(id), Integer.toString(laidOutEntries.size() - start)));
+            }
+         }
+         if (laidOutEntries.isEmpty()) laidOutEntries.add(GridEntry.section("empty", ui("empty"), ""));
+      } else {
+         collectEntries(persistedSidebarSection, false);
+      }
+      drawEntries(mouseX, mouseY);
+   }
+
+   private void collectEntries(int section, boolean searching) {
+      if(section == 9001) {
          if(searching) {
             List<ClientItem> results = ClientSettingsCatalog.searchAll(this.searchQuery);
             this.laidOutEntries.add(GuiOptions.GridEntry.section("c_search", "Search Results", results.size() + " found"));
@@ -1669,21 +1726,27 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
                }
             }
          }
-      } else if(this.isControlsMode()) {
+      } else if(section == 100) {
+         if (searching || persistedControlsTab == 0) {
+            if (!searching) this.laidOutEntries.add(GridEntry.section("mouse", ui("mouse"), "3"));
+            for (Options opt : new Options[]{Options.SENSITIVITY, Options.INVERT_MOUSE, Options.TOUCHSCREEN}) {
+               if (!searching || matches(VideoOptionAdapter.getLabel(game_settings_1, opt))) laidOutEntries.add(GridEntry.videoCard(opt));
+            }
+         }
          List<KeySection> sections = ControlsViewHelper.buildSections(this.game_settings_1, persistedControlsTab, this.searchQuery);
          if(sections.isEmpty()) {
             this.laidOutEntries.add(GuiOptions.GridEntry.section("ctrl_empty", persistedControlsTab == 3 && !searching?"No Keybind Conflicts":"No Matching Keybinds", "0"));
          } else {
             for(KeySection sec : sections) {
                this.laidOutEntries.add(GuiOptions.GridEntry.section(sec.id, sec.title, String.valueOf(sec.bindings.size())));
-               if(!Boolean.TRUE.equals(this.collapsedSections.get(sec.id))) {
+               if(searching || !Boolean.TRUE.equals(this.collapsedSections.get(sec.id))) {
                   for(KeyBinding kb : sec.bindings) {
                      this.laidOutEntries.add(GuiOptions.GridEntry.keybindCard(kb));
                   }
                }
             }
          }
-      } else if(this.isSoundsMode()) {
+      } else if(section == 106) {
          if(persistedSoundsTab == 1 && !searching) {
             this.laidOutEntries.add(GuiOptions.GridEntry.section("snd_presets", "One-Click Mix Presets", "4"));
             if(!Boolean.TRUE.equals(this.collapsedSections.get("snd_presets"))) {
@@ -1703,7 +1766,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             for(SoundSection sec : SoundsViewHelper.buildSections(persistedSoundsTab, this.searchQuery)) {
                int count = sec.categories.size() + sec.clientItems.size();
                this.laidOutEntries.add(GuiOptions.GridEntry.section(sec.id, sec.title, String.valueOf(count)));
-               if(!Boolean.TRUE.equals(this.collapsedSections.get(sec.id))) {
+               if(searching || !Boolean.TRUE.equals(this.collapsedSections.get(sec.id))) {
                   for(SoundCategory cat : sec.categories) {
                      this.laidOutEntries.add(GuiOptions.GridEntry.soundCategoryCard(cat));
                   }
@@ -1714,25 +1777,30 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
                }
             }
          }
-      } else if(this.isSkinMode()) {
+      } else if(section == 110) {
          for(SkinSection sec : SkinViewHelper.buildSections(persistedSkinTab, this.searchQuery)) {
             this.laidOutEntries.add(GuiOptions.GridEntry.section(sec.id, sec.title, String.valueOf(sec.items.size())));
-            if(!Boolean.TRUE.equals(this.collapsedSections.get(sec.id))) {
+            if(searching || !Boolean.TRUE.equals(this.collapsedSections.get(sec.id))) {
                for(SkinItem item : sec.items) {
                   this.laidOutEntries.add(GuiOptions.GridEntry.skinCard(item));
                }
             }
          }
-      } else if(this.isLanguageMode()) {
+      } else if(section == 102) {
          List<Language> langs = LanguageViewHelper.getLanguages(this.mc, persistedLanguageTab, this.searchQuery);
+         if (searching || persistedLanguageTab == 0) {
+            if (!searching || matches(VideoOptionAdapter.getLabel(game_settings_1, Options.FORCE_UNICODE_FONT)))
+               this.laidOutEntries.add(GridEntry.videoCard(Options.FORCE_UNICODE_FONT));
+            langs.sort(java.util.Comparator.comparing(lang -> !studio.favorite(lang)));
+         }
          String title = !searching && persistedLanguageTab == 1?"Popular & Regional Locales":"Available Languages";
          this.laidOutEntries.add(GuiOptions.GridEntry.section("lang_list", title, String.valueOf(langs.size())));
-         if(!Boolean.TRUE.equals(this.collapsedSections.get("lang_list"))) {
+         if(searching || !Boolean.TRUE.equals(this.collapsedSections.get("lang_list"))) {
             for(Language lang : langs) {
                this.laidOutEntries.add(GuiOptions.GridEntry.languageCard(lang));
             }
          }
-      } else if(this.isPacksMode()) {
+      } else if(section == 105) {
          this.packsHelper.ensureSynced(this.mc);
          String needle = this.searchQuery == null?"":this.searchQuery.trim().toLowerCase();
          boolean packSearching = !needle.isEmpty();
@@ -1747,7 +1815,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             }
 
             this.laidOutEntries.add(GuiOptions.GridEntry.section("rp_active", "Selected Resource Packs (Top = Highest Priority)", String.valueOf(filteredActive.size() + 1)));
-            if(!Boolean.TRUE.equals(this.collapsedSections.get("rp_active"))) {
+            if(searching || !Boolean.TRUE.equals(this.collapsedSections.get("rp_active"))) {
                for(int idx = 0; idx < active.size(); ++idx) {
                   Entry entry = (Entry)active.get(idx);
                   if(filteredActive.contains(entry)) {
@@ -1772,7 +1840,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             }
 
             this.laidOutEntries.add(GuiOptions.GridEntry.section("rp_avail", "Available Resource Packs", String.valueOf(filteredAvail.size())));
-            if(!Boolean.TRUE.equals(this.collapsedSections.get("rp_avail"))) {
+            if(searching || !Boolean.TRUE.equals(this.collapsedSections.get("rp_avail"))) {
                for(int idx = 0; idx < avail.size(); ++idx) {
                   Entry entry = (Entry)avail.get(idx);
                   if(filteredAvail.contains(entry)) {
@@ -1781,8 +1849,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
                }
             }
          }
-      } else if(this.isChatMode()) {
-         if(!searching && persistedChatTab == 0) {
+      } else if(section == 103) {
+         if(compact() && !searching && persistedChatTab == 0) {
             this.laidOutEntries.add(GuiOptions.GridEntry.section("chat_prev_sec", "Live Chat Box Preview", this.chatPreviewFocused?"Focused":"Unfocused"));
             if(!Boolean.TRUE.equals(this.collapsedSections.get("chat_prev_sec"))) {
                this.laidOutEntries.add(GuiOptions.GridEntry.chatPreviewCard());
@@ -1791,7 +1859,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
          for(ChatSection sec : ChatViewHelper.buildSections(this.game_settings_1, persistedChatTab, this.searchQuery)) {
             this.laidOutEntries.add(GuiOptions.GridEntry.section(sec.id, sec.title, String.valueOf(sec.options.size())));
-            if(!Boolean.TRUE.equals(this.collapsedSections.get(sec.id))) {
+            if(searching || !Boolean.TRUE.equals(this.collapsedSections.get(sec.id))) {
                for(Options opt : sec.options) {
                   this.laidOutEntries.add(GuiOptions.GridEntry.videoCard(opt));
                }
@@ -1809,9 +1877,19 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       } else if(searching) {
          List<Options> results = OptionsGridCatalog.searchAll(this.game_settings_1, this.searchQuery);
          this.laidOutEntries.add(GuiOptions.GridEntry.section("search_res", "Search Results", results.size() + " found"));
+         if (matches(ui("perf.title") + " " + ui("profiles") + " " + ui("perf.benchmark")
+            + " FPS 1% low " + String.join(" ", performanceProfiles()))) {
+            addPerformanceEntries(true);
+         }
 
          for(Options opt : results) {
             this.laidOutEntries.add(GuiOptions.GridEntry.videoCard(opt));
+         }
+         if (shaderBlockerMessage() == null) {
+            for (int i = 0; i < shaderPackNames.size(); i++) {
+               String name = String.valueOf(shaderPackNames.get(i));
+               if (matches("Shaders " + name)) laidOutEntries.add(GridEntry.shaderRow(i, name));
+            }
          }
       } else if(persistedVideoTab == 6) {
          String blocker = this.shaderBlockerMessage();
@@ -1829,6 +1907,9 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             this.laidOutEntries.add(GuiOptions.GridEntry.shaderActions());
          }
       } else {
+         if (persistedVideoTab == OptionsGridCatalog.TAB_PERFORMANCE) {
+            addPerformanceEntries(false);
+         }
          if(persistedVideoTab == 4) {
             this.laidOutEntries.add(GuiOptions.GridEntry.actionPair());
          }
@@ -1847,7 +1928,91 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          }
       }
 
-      float rowH = (float)Math.round(40.0F * this.unit);
+   }
+
+   private String[] performanceProfiles() {
+      return new String[]{ui("profile.0"), ui("profile.1"), ui("profile.2"), ui("profile.3")};
+   }
+
+   private void addPerformanceEntries(boolean searching) {
+      PerformanceManager manager = mc.performance;
+      if (!searching) {
+         laidOutEntries.add(GridEntry.section("perf_manager", ui("perf.title"), ""));
+         if (Boolean.TRUE.equals(collapsedSections.get("perf_manager"))) return;
+      }
+      laidOutEntries.add(GridEntry.performance("pm_profiles", ui("profiles"), ui("perf.info")));
+      String test = manager.running() ? "perf.cancel" : "perf.start";
+      String hint = mc.theWorld == null ? "perf.world" : manager.running() ? "perf.paused" : "perf.hint";
+      laidOutEntries.add(GridEntry.performance("pm_test", ui(test), ui(hint)));
+      addPerformanceResult("latest", manager.latest());
+      addPerformanceResult("previous", manager.previous());
+   }
+
+   private void addPerformanceResult(String key, PerformanceManager.Result result) {
+      if (result != null) {
+         String title = ui("perf." + key) + " · " + ui("profile." + result.profile);
+         laidOutEntries.add(GridEntry.performance("pm_" + key, title, result.summary));
+      }
+   }
+
+   void applyPerformanceProfile(int index) {
+      profileErrorUntil = mc.performance.select(game_settings_1, index) ? 0 : Minecraft.getSystemTime() + 6000L;
+   }
+
+   private void drawPerformanceRow(GridEntry e, int mouseX, int mouseY) {
+      boolean hovered = RenderUtil.isHovered(e.x, e.y, e.w, e.h, mouseX, mouseY);
+      if (e.id.equals("pm_profiles")) {
+         int active = mc.performance.profile(game_settings_1);
+         int hover = hitSegment(e.x, e.y + 3, e.w, e.h - 6, 4, mouseX, mouseY);
+         String[] profiles = performanceProfiles();
+         WebOptionWidgets.drawButtonGroup(e.x, e.y + 3, e.w, e.h - 6, profiles, active, hover);
+         if (hover >= 0) {
+            String hint = hover == PerformanceManager.CUSTOM && !mc.performance.canRestore()
+               ? "perf.custom" : "perf.desc." + hover;
+            setClientTooltip(profiles[hover], ui(hint));
+         }
+         return;
+      }
+      float t = drawRowSurface(e, hovered, false);
+      if (hovered) setClientTooltip(e.title, e.badge);
+      if (e.id.equals("pm_test")) {
+         boolean running = mc.performance.running();
+         boolean enabled = running || mc.theWorld != null && mc.thePlayer != null;
+         float button = Math.min(118, e.w * 0.38F);
+         WebOptionWidgets.drawFittedLeft(e.badge, e.x + 8, e.y, e.w - button - 20, e.h, rowLabelColor(t), true);
+         WebOptionWidgets.drawButton(e.x + e.w - button - 4, e.y + 5, button, e.h - 10,
+            e.title, running ? LucideIcon.CLOSE : LucideIcon.PLAYER_PLAY, running, t, enabled, mouseX, mouseY);
+      } else {
+         WebOptionWidgets.drawFittedLeft(e.title, e.x + 8, e.y + 2, e.w - 16, 15, UiTheme.TEXT_SECONDARY, true);
+         WebOptionWidgets.drawFittedLeft(e.badge, e.x + 8, e.y + 17, e.w - 16, 18, rowLabelColor(t), true);
+      }
+   }
+
+   private void clickPerformanceRow(GridEntry e, int mouseX, int mouseY) {
+      if (e.id.equals("pm_profiles")) {
+         int index = hitSegment(e.x, e.y + 3, e.w, e.h - 6, 4, mouseX, mouseY);
+         if (index >= 0) {
+            playClickSound();
+            applyPerformanceProfile(index);
+         }
+      } else if (e.id.equals("pm_test")) {
+         if (mc.performance.running()) {
+            playClickSound();
+            mc.performance.cancel();
+         } else if (mc.theWorld != null && mc.thePlayer != null) {
+            playClickSound();
+            mc.performance.start(mc);
+            mc.displayGuiScreen(null);
+         }
+      }
+   }
+
+   private boolean matches(String value) {
+      return value.toLowerCase(Locale.ROOT).contains(searchQuery.trim().toLowerCase(Locale.ROOT));
+   }
+
+   private void drawEntries(int mouseX, int mouseY) {
+      float rowH = Math.max(29, Math.round(36.0F * this.unit));
       float sectionH = (float)Math.round(30.0F * this.unit);
       float curY = (float)this.gridTop + 2.0F;
 
@@ -1863,6 +2028,10 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             e.y = curY;
             e.h = sectionH;
             curY += sectionH;
+         } else if (e.isPerformance()) {
+            e.y = curY;
+            e.h = Math.max(38, rowH);
+            curY += e.h;
          } else if(e.isChatPreview) {
             e.y = curY;
             e.h = (float)Math.round(86.0F * this.unit);
@@ -1870,6 +2039,10 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          } else if(e.isShaderBlocker) {
             e.y = curY;
             e.h = (float)Math.round(70.0F * this.unit);
+            curY += e.h;
+         } else if (e.isShaderRow || e.packEntry != null || e.isDefaultPack || e.soundCategory != null) {
+            e.y = curY;
+            e.h = e.isShaderRow ? 58 : e.soundCategory != null ? 40 : 52;
             curY += e.h;
          } else {
             e.y = curY;
@@ -1879,6 +2052,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       }
 
       this.gridTotalHeight = Math.max(0.0F, curY - (float)this.gridTop);
+      scrollTarget = MathHelper.clamp_float(scrollTarget, 0, Math.max(0, gridTotalHeight - (gridBottom - gridTop)));
+      gridScrollY = UiAnimation.smooth(gridScrollY, scrollTarget, 24);
       this.clampGridScroll();
       boolean inGrid = this.inGridViewport(mouseX, mouseY);
       int gMouseX = inGrid?mouseX:-9999;
@@ -1895,9 +2070,18 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
                float rowT = UiAnimation.clamp01((rev - delay) / Math.max(1.0E-4F, 1.0F - delay));
                float baseX = e.x;
                e.x = baseX - (1.0F - rowT) * 26.0F;
+               if (!e.isSectionHeader && RenderUtil.isHovered(e.x, e.y, e.w, e.h, gMouseX, gMouseY)) {
+                  if (inspected == null || !inspected.id.equals(e.id)) {
+                     detailTitle = null;
+                     detailLines = null;
+                  }
+                  inspected = e;
+               }
                if(e.isSectionHeader) {
                   boolean hov = inGrid && RenderUtil.isHovered(e.x, e.y, e.w, e.h, gMouseX, gMouseY);
                   this.drawSectionHeader(e, hov);
+               } else if (e.isPerformance()) {
+                  drawPerformanceRow(e, gMouseX, gMouseY);
                } else if(e.isActionPair) {
                   float hw = (e.w - 8.0F) * 0.5F;
                   boolean hOn = RenderUtil.isHovered(e.x, e.y, hw, e.h, gMouseX, gMouseY);
@@ -1939,6 +2123,9 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
                   this.drawPackGridCard(e, gMouseX, gMouseY);
                }
 
+               if (studio.modified(game_settings_1, e)) {
+                  GlassRenderer.drawCircle(e.x + 3, e.y + e.h / 2, 1.7F, UiTheme.accentSoftGlow());
+               }
                e.x = baseX;
             }
          }
@@ -1951,7 +2138,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    private float drawRowSurface(GuiOptions.GridEntry e, boolean hovered, boolean selected) {
       float t = UiAnimation.clamp01(this.smoothHover("row_" + e.id, hovered || selected));
       if(t > 0.01F) {
-         GlassRenderer.drawRoundedGradientBoxHorizontal(e.x, e.y, e.w * 0.72F, e.h, 0.0F, UiTheme.withAlpha(-723462, Math.round(206.0F * t)), UiTheme.withAlpha(-723462, 0), 1.0F);
+         GlassRenderer.drawRoundedBox(e.x, e.y + 1, e.w, e.h - 2, 5, UiTheme.withAlpha(UiTheme.accentColor(), Math.round(50 * t)),
+               UiTheme.withAlpha(UiTheme.accentSoftGlow(), Math.round(95 * t)), 0.7F);
       }
 
       GlassRenderer.drawSeparator(e.x, e.y + e.h, e.x + e.w, e.y + e.h, 1.0F, UiTheme.withAlpha(-1, 22));
@@ -1959,7 +2147,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    }
 
    private int rowLabelColor(float t) {
-      return UiTheme.lerpArgb(-460036, -15396066, UiAnimation.clamp01(t));
+      return UiTheme.lerpArgb(0xFFE7E9F2, -1, UiAnimation.clamp01(t));
    }
 
    private void drawChoiceStepper(float x, float y, float w, float h, String value, int index, int count, float hoverT) {
@@ -2033,7 +2221,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          WebOptionWidgets.drawFittedLeft(label, e.x + 9.0F, e.y, e.w * 0.56F, e.h, this.rowLabelColor(rowT), true);
          WebOptionWidgets.drawFittedRight(value, e.x + e.w * 0.52F, e.y, valueRight, e.h, this.rowLabelColor(rowT), true);
          if(LucideIcon.CHEVRON_RIGHT.isAvailable()) {
-            int cCol = UiTheme.lerpArgb(-1906448, -15396066, rowT);
+            int cCol = UiTheme.lerpArgb(-1906448, -1, rowT);
             LucideIcon.CHEVRON_RIGHT.draw(right - chev, e.y + (e.h - 11.0F) * 0.5F, 11.0F, cCol, false);
          }
 
@@ -2203,7 +2391,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       boolean isMuted = vol <= 0.001F;
       GlassRenderer.drawRoundedBox(muteBtnX, e.y + 3.0F, muteBtnW, 13.0F, 0.0F, UiTheme.withAlpha(-1, 16), UiTheme.withAlpha(isMuted?-1096636:-1, isMuted?120:30), 1.0F);
       WebOptionWidgets.drawFittedCentered(valText, muteBtnX, e.y + 3.0F, muteBtnW, 13.0F, isMuted?-79158:-460036, true);
-      float stepW = Math.min(56.0F, e.w * 0.34F);
+      float stepW = Math.min(82.0F, e.w * 0.36F);
       float sliderW = Math.max(36.0F, e.w - padX * 2.0F - stepW - 8.0F);
       WebOptionWidgets.drawSlider(e.x + padX, ctrlY, sliderW, rowH, vol, (String)null, this.smoothHover(e.id + "_sl", RenderUtil.isHovered(e.x + padX, ctrlY, sliderW, rowH, mouseX, mouseY)));
       float stX = e.x + padX + sliderW + 8.0F;
@@ -2362,7 +2550,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       boolean sel = e.shaderIndex == this.shaderSelectedIndex;
       boolean hov = RenderUtil.isHovered(e.x, e.y, e.w, e.h, mouseX, mouseY);
       float rowT = this.drawRowSurface(e, hov, sel);
-      WebOptionWidgets.drawFittedLeft(e.title, e.x + 12.0F, e.y, e.w - 24.0F, e.h, this.rowLabelColor(rowT), true);
+      studio.shaderRow(this, e, sel, String.valueOf(shaderPackNames.get(e.shaderIndex)));
    }
 
    private void drawShaderActionBar(GuiOptions.GridEntry e, int mouseX, int mouseY) {
@@ -2387,14 +2575,16 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       float badgeW = 44.0F;
       float badgeX = e.x + e.w - 8.0F - badgeW;
       String nameStr = lang.toString();
-      float textMaxW = Math.max(40.0F, badgeX - e.x - 14.0F);
+      studio.flag(this.mc, lang, (int)e.x + 8, (int)(e.y + e.h / 2 - 6));
+      LucideIcon.STAR.drawCentered(badgeX - 14, e.y + e.h / 2, 12, studio.favorite(lang) ? 0xFFFFD275 : 0xFFB7BDCD);
+      float textMaxW = Math.max(40.0F, badgeX - e.x - 58.0F);
       if(LanguageViewHelper.canSafeUseInterFont(nameStr)) {
-         WebOptionWidgets.drawFittedLeft(nameStr, e.x + 9.0F, e.y, textMaxW, e.h, this.rowLabelColor(rowT), true);
+         WebOptionWidgets.drawFittedLeft(nameStr, e.x + 31.0F, e.y, textMaxW, e.h, this.rowLabelColor(rowT), true);
       } else {
          boolean prevBidi = this.fontRendererObj.getBidiFlag();
-         this.fontRendererObj.setBidiFlag(true);
+         this.fontRendererObj.setBidiFlag(lang.isBidirectional());
          String fit = this.fontRendererObj.trimStringToWidth(nameStr, Math.round(textMaxW));
-         this.fontRendererObj.drawStringWithShadow(fit, e.x + 9.0F, e.y + (e.h - 8.0F) * 0.5F, this.rowLabelColor(rowT));
+         this.fontRendererObj.drawStringWithShadow(fit, e.x + 31.0F, e.y + (e.h - 8.0F) * 0.5F, this.rowLabelColor(rowT));
          this.fontRendererObj.setBidiFlag(prevBidi);
       }
 
@@ -2402,13 +2592,13 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       int badgeFill = UiTheme.lerpArgb(UiTheme.withAlpha(-1, 16), UiTheme.withAlpha(-15396066, 46), rowT);
       int badgeBorder = UiTheme.lerpArgb(UiTheme.withAlpha(-1, 34), UiTheme.withAlpha(-15396066, 90), rowT);
       GlassRenderer.drawRoundedBox(badgeX, badgeY, badgeW, 15.0F, 0.0F, badgeFill, badgeBorder, 1.0F);
-      WebOptionWidgets.drawFittedCentered(lang.getLanguageCode().toUpperCase(Locale.ROOT), badgeX + 2.0F, badgeY, badgeW - 4.0F, 15.0F, UiTheme.lerpArgb(-1906448, -15396066, rowT), true);
+      WebOptionWidgets.drawFittedCentered(lang.getLanguageCode().toUpperCase(Locale.ROOT), badgeX + 2.0F, badgeY, badgeW - 4.0F, 15.0F, 0xFFF4F5FC, true);
    }
 
    private void drawPackGridCard(GuiOptions.GridEntry e, int mouseX, int mouseY) {
       boolean hovered = RenderUtil.isHovered(e.x, e.y, e.w, e.h, mouseX, mouseY);
       float rowT = this.drawRowSurface(e, hovered, false);
-      int iconSize = 28;
+      int iconSize = 38;
       float iconX = e.x + 6.0F;
       float iconY = e.y + (e.h - (float)iconSize) * 0.5F;
       GlStateManager.enableTexture2D();
@@ -2467,8 +2657,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
       float textX = iconX + (float)iconSize + 9.0F;
       float textW = Math.max(40.0F, controlsLeft - textX);
-      WebOptionWidgets.drawFittedLeft(title, textX, e.y + 4.0F, textW, 14.0F, incompat?-139193:this.rowLabelColor(rowT), true);
-      WebOptionWidgets.drawFittedLeft(cleanDesc, textX, e.y + 19.0F, textW, 14.0F, -7035976, true);
+      WebOptionWidgets.drawFittedLeft(title, textX, e.y + 10, textW, 14, incompat ? 0xFFFFCE90 : this.rowLabelColor(rowT), true);
+      WebOptionWidgets.drawFittedLeft(incompat ? ui("incompatible") : cleanDesc, textX, e.y + 26, textW, 14, 0xFFCCD0DC, true);
    }
 
    private void drawChatPreviewCard(GuiOptions.GridEntry e, int mouseX, int mouseY) {
@@ -2494,8 +2684,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    }
 
    private void drawPacksActionBar(int mouseX, int mouseY) {
-      float u = this.unit;
-      float barH = (float)Math.round(18.0F * u);
+      float u = Math.min(this.unit, this.gridW / 344.0F);
+      float barH = Math.max(16, Math.round(19.0F * u));
       float barY = (float)this.gridBottom + (float)Math.round(4.0F * u);
       float gap = (float)Math.round(6.0F * u);
       int active = this.packsHelper.getSelectedPacks().size();
@@ -2531,13 +2721,13 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       if(this.gridTotalHeight > viewH) {
          float trackX = (float)(this.gridX + this.gridW + 5);
          float trackY = (float)this.gridTop;
-         float trackW = 3.0F;
+         float trackW = 2.0F;
          GlassRenderer.drawRoundedBox(trackX, trackY, trackW, viewH, 1.5F, UiTheme.withAlpha(-1, 18), 0, 0.0F);
          float maxScroll = this.gridTotalHeight - viewH;
          float ratio = Math.min(1.0F, viewH / this.gridTotalHeight);
          float thumbH = Math.max(18.0F, viewH * ratio);
          float thumbY = trackY + (viewH - thumbH) * (maxScroll > 0.0F?this.gridScrollY / maxScroll:0.0F);
-         GlassRenderer.drawRoundedBox(trackX, thumbY, trackW, thumbH, 1.5F, UiTheme.withAlpha(-1907218, Math.round(205.0F * this.reveal)), 0, 0.0F);
+         GlassRenderer.drawRoundedBox(trackX, thumbY, trackW, thumbH, 1, UiTheme.scaleAlpha(UiTheme.accentSoftGlow(), this.reveal), 0, 0);
       }
    }
 
@@ -2641,10 +2831,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
    private void setVideoTooltip(Options opt) {
       String[] lines = TooltipProviderOptions.getTooltipLines(opt.getEnumString());
-      if(lines != null && lines.length > 0) {
-         this.hoveredTooltipTitle = null;
-         this.hoveredTooltipLines = lines;
-      }
+      this.hoveredTooltipTitle = VideoOptionAdapter.getLabel(this.game_settings_1, opt);
+      this.hoveredTooltipLines = lines != null && lines.length > 0 ? lines : new String[]{""};
 
    }
 
@@ -2717,8 +2905,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
                this.skinZoom = MathHelper.clamp_float(this.skinZoom + (float)wheel * 8.0E-4F, 0.7F, 1.45F);
                this.skinStatusHint = "Zoom: " + Math.round(this.skinZoom * 100.0F) + "%";
             } else if(this.inGridViewport(mx, my)) {
-               this.gridScrollY -= (float)wheel * 0.24F;
-               this.clampGridScroll();
+               this.scrollTarget -= (float)wheel * 0.30F;
             }
 
          }
@@ -2726,6 +2913,42 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    }
 
    public void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
+      if (!guiScalePickerOpen && !hasActivePopover()) {
+         if (mouseButton == 0 && studio.click(mouseX, mouseY)) {
+            playClickSound();
+            return;
+         }
+         if (activeKeybindListen == null) {
+            if (mouseButton == 0 && RenderUtil.isHovered(pad, titleY, 24, searchH, mouseX, mouseY)) {
+               beginClose();
+               return;
+            }
+            if (compact() && mouseButton == 0 && RenderUtil.isHovered(variantButtonX(), hintY - 9, 105, 18, mouseX, mouseY)) {
+               compactDetail = !compactDetail;
+               return;
+            }
+            if (!compact() || !compactDetail) {
+               if (mouseButton == 1 && inGridViewport(mouseX, mouseY)) {
+                  for (Object obj : laidOutEntries) {
+                     GridEntry row = (GridEntry)obj;
+                     if (RenderUtil.isHovered(row.x, row.y, row.w, row.h, mouseX, mouseY)) {
+                        resetRow(row);
+                        return;
+                     }
+                  }
+               }
+               if (mouseButton == 0 && gridTotalHeight > gridBottom - gridTop
+                     && RenderUtil.isHovered(gridX + gridW + 1, gridTop, 11, gridBottom - gridTop, mouseX, mouseY)) {
+                  float view = gridBottom - gridTop;
+                  float thumb = Math.max(18, view * view / gridTotalHeight);
+                  float offset = mouseY - gridTop - (view - thumb) * gridScrollY / (gridTotalHeight - view);
+                  scrollGrab = offset < 0 || offset > thumb ? thumb / 2 : offset;
+                  mouseClickMove(mouseX, mouseY, 0, 0);
+                  return;
+               }
+            }
+         }
+      }
       if(this.guiScalePickerOpen) {
          if(mouseButton == 0) {
             this.handleGuiScalePickerClick(mouseX, mouseY);
@@ -2867,7 +3090,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
                   this.searchQuery = "";
                   this.gridScrollY = 0.0F;
                } else if(!this.isPacksMode() || !this.handlePacksActionClick(mouseX, mouseY)) {
-                  if(this.inGridViewport(mouseX, mouseY)) {
+                  if((!compact() || !compactDetail) && this.inGridViewport(mouseX, mouseY)) {
                      this.handleGridClick(mouseX, mouseY);
                   }
 
@@ -3394,9 +3617,15 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          GuiOptions.GridEntry e = (GuiOptions.GridEntry)this.laidOutEntries.get(i);
          if(RenderUtil.isHovered(e.x, e.y, e.w, e.h, mouseX, mouseY)) {
             if(e.isSectionHeader) {
+               if (hasQuery()) return;
                this.playClickSound();
                boolean wasCollapsed = Boolean.TRUE.equals(this.collapsedSections.get(e.id));
                this.collapsedSections.put(e.id, Boolean.valueOf(!wasCollapsed));
+               return;
+            }
+
+            if (e.isPerformance()) {
+               clickPerformanceRow(e, mouseX, mouseY);
                return;
             }
 
@@ -3495,12 +3724,22 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
             if(e.languageEntry != null) {
                this.playClickSound();
+               if (Math.abs(mouseX - (e.x + e.w - 66)) <= 11) {
+                  studio.toggleFavorite(e.languageEntry);
+                  return;
+               }
                LanguageViewHelper.selectLanguage(this.mc, this.game_settings_1, e.languageEntry);
                this.rebuildLocalizedChrome();
                return;
             }
 
             if(e.packEntry != null) {
+               if (mouseX < e.x + e.w - (e.packActiveSide ? 79 : 101)) {
+                  dragPack = e.packEntry;
+                  dragPackY = mouseY;
+                  draggingPack = false;
+                  return;
+               }
                this.handlePackEntryClick(e, mouseX, mouseY);
                return;
             }
@@ -3610,7 +3849,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          SoundsViewHelper.toggleCategoryMute(this.game_settings_1, cat);
          this.playClickSound();
       } else {
-         float stepW = Math.min(56.0F, e.w * 0.34F);
+         float stepW = Math.min(82.0F, e.w * 0.36F);
          float sliderW = Math.max(36.0F, e.w - padX * 2.0F - stepW - 8.0F);
          if(RenderUtil.isHovered(e.x + padX - 4.0F, ctrlY, sliderW + 8.0F, rowH, mouseX, mouseY)) {
             this.beginSoundSliderDrag(cat, e.x + padX, sliderW, mouseX);
@@ -4103,7 +4342,66 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
    }
 
+   @Override
+   public void mouseClickMove(int x, int y, int button, long time) {
+      if (button != 0) return;
+      if (scrollGrab >= 0) {
+         float view = gridBottom - gridTop;
+         float thumb = Math.max(18, view * view / Math.max(1, gridTotalHeight));
+         gridScrollY = (y - gridTop - scrollGrab) * (gridTotalHeight - view) / Math.max(1, view - thumb);
+         clampGridScroll();
+         scrollTarget = gridScrollY;
+      }
+      if (dragPack != null && Math.abs(y - dragPackY) >= 4) draggingPack = true;
+   }
+
+   private GridEntry packTarget(int x, int y) {
+      if (!inGridViewport(x, y)) return null;
+      for (Object obj : laidOutEntries) {
+         GridEntry row = (GridEntry)obj;
+         if ((row.packEntry != null || row.isDefaultPack) && y >= row.y && y < row.y + row.h) return row;
+      }
+      return null;
+   }
+
+   private void drawPackDrag(int x, int y) {
+      if (!draggingPack || dragPack == null) return;
+      if (y < gridTop + 12) scrollTarget -= 180 * UiAnimation.dt();
+      if (y > gridBottom - 12) scrollTarget += 180 * UiAnimation.dt();
+      GridEntry target = packTarget(x, y);
+      if (target != null) {
+         float line = target.y + (y > target.y + target.h / 2 && !target.isDefaultPack ? target.h : 0);
+         GlassRenderer.drawRoundedRect(gridX, line - 1, gridW, 2, 1, UiTheme.accentSoftGlow());
+      }
+      GlassRenderer.drawRoundedBox(gridX + 5, y - 10, gridW - 10, 20, 4, 0xEE121123, UiTheme.accentColor(), 1);
+      WebOptionWidgets.drawFittedCentered(dragPack.getResourcePackName(), gridX + 8, y - 10, gridW - 16, 20, -1, true);
+   }
+
+   @Override
    public void mouseReleased(int mouseX, int mouseY, int state) {
+      if (state == 0) {
+         scrollGrab = -1;
+         if (dragPack != null) {
+            GridEntry target = packTarget(mouseX, mouseY);
+            if (draggingPack && target != null) {
+               if (target.packActiveSide || target.isDefaultPack) {
+                  List<Entry> active = packsHelper.getSelectedPacks();
+                  int slot = target.isDefaultPack ? active.size() : target.packIndex + (mouseY > target.y + target.h / 2 ? 1 : 0);
+                  int from = active.indexOf(dragPack);
+                  if (from >= 0 && from < slot) slot--;
+                  if (from < 0) {
+                     packsHelper.addPack(dragPack, false);
+                     from = active.indexOf(dragPack);
+                  }
+                  if (from >= 0 && slot != from) packsHelper.moveSelected(from, slot - from);
+               } else packsHelper.removePack(dragPack);
+            } else if (!draggingPack && target != null && target.packEntry == dragPack && !target.packActiveSide) {
+               packsHelper.addPack(dragPack, true);
+            }
+            draggingPack = false;
+            dragPack = null;
+         }
+      }
       if(state == 0 && (this.activeVideoSliderDrag != null || this.activeClientSliderDrag != null || this.activeSoundSliderDrag != null)) {
          if(this.activeSoundSliderDrag != null) {
             this.playClickSound();
@@ -4127,6 +4425,31 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    }
 
    public void keyTyped(char typedChar, int keyCode) throws IOException {
+      if (!guiScalePickerOpen && activeKeybindListen == null && !hasActivePopover()) {
+         if (keyCode == Keyboard.KEY_F && isCtrlKeyDown()) {
+            searchFocused = true;
+            compactDetail = false;
+            return;
+         }
+         if (keyCode == Keyboard.KEY_ESCAPE && compactDetail) {
+            compactDetail = false;
+            return;
+         }
+         if (searchFocused && keyCode == Keyboard.KEY_V && isCtrlKeyDown()) {
+            String next = searchQuery + net.minecraft.util.ChatAllowedCharacters.filterAllowedCharacters(getClipboardString());
+            searchQuery = next.substring(0, Math.min(80, next.length()));
+            return;
+         }
+         if (searchFocused && keyCode == Keyboard.KEY_RETURN) {
+            searchFocused = false;
+            return;
+         }
+         if (keyCode == Keyboard.KEY_ESCAPE && hasQuery()) {
+            searchFocused = false;
+            searchQuery = "";
+            return;
+         }
+      }
       if(this.guiScalePickerOpen) {
          if(keyCode == 1) {
             this.closeGuiScalePicker(true);
@@ -4134,7 +4457,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
       } else if(this.activeKeybindListen != null) {
          if(keyCode == 1) {
-            this.game_settings_1.setOptionKeyBinding(this.activeKeybindListen, 0);
+            this.activeKeybindListen = null;
+            return;
          } else if(keyCode != 0) {
             this.game_settings_1.setOptionKeyBinding(this.activeKeybindListen, keyCode);
          } else if(typedChar > 0) {
@@ -4195,7 +4519,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             }
 
             if(Character.isLetterOrDigit(typedChar) || typedChar == 32 || typedChar == 45 || typedChar == 95) {
-               this.searchQuery = this.searchQuery + typedChar;
+               if (searchQuery.length() < 80) this.searchQuery = this.searchQuery + typedChar;
                this.gridScrollY = 0.0F;
                return;
             }
@@ -4229,11 +4553,48 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          this.activeKeybindListen = null;
          if(id == 100) {
             this.rebuildControlsTabs();
-         } else if(id == 105) {
+         } else if(id == 105 && !this.packsHelper.hasPendingChanges()) {
             this.packsHelper.refreshFromRepository(this.mc);
          }
 
          this.closePopover();
+      }
+   }
+
+   void resetRow(GridEntry row) {
+      if (!studio.modified(game_settings_1, row)) return;
+      if (row.videoOption != null) {
+         OptionDefaults.reset(game_settings_1, row.videoOption);
+         if (row.videoOption == Options.GUI_SCALE || row.videoOption == Options.FORCE_UNICODE_FONT) applyGuiScaleReload();
+      } else if (row.clientItem != null && row.clientItem.setting != null) {
+         row.clientItem.setting.resetToDefault();
+         if (row.clientItem.colorModule != null) row.clientItem.colorModule.applyThemePresetNow();
+      } else if (row.soundCategory != null) {
+         game_settings_1.setSoundLevel(row.soundCategory, 1);
+      } else if (row.keyBinding != null) {
+         bind(row.keyBinding, row.keyBinding.getKeyCodeDefault());
+      }
+      playClickSound();
+   }
+
+   void bind(KeyBinding key, int code) {
+      game_settings_1.setOptionKeyBinding(key, code);
+      activeKeybindListen = null;
+      KeyBinding.resetKeyBindingArrayAndHash();
+      rebuildControlsTabs();
+      game_settings_1.saveOptions();
+   }
+
+   void inspectBinding(KeyBinding binding) {
+      if (activeKeybindListen != null) return;
+      for (Object obj : laidOutEntries) {
+         GridEntry row = (GridEntry)obj;
+         if (row.keyBinding == binding) {
+            inspected = row;
+            scrollTarget = gridScrollY + row.y - gridTop - 8;
+            activeKeybindListen = binding;
+            return;
+         }
       }
    }
 
@@ -4356,7 +4717,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       return raw != null && !raw.trim().isEmpty()?(raw.endsWith("...")?raw.substring(0, raw.length() - 3):raw):fallback;
    }
 
-   private static final class GridEntry {
+   static final class GridEntry {
       final boolean isSectionHeader;
       final boolean isActionPair;
       final boolean isResetButton;
@@ -4419,6 +4780,15 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
       static GuiOptions.GridEntry videoCard(Options opt) {
          return new GuiOptions.GridEntry(false, false, false, false, false, false, "v_" + opt.name(), "", "", opt, (ClientItem)null, (KeyBinding)null, (SoundCategory)null, -1, -1, (SkinItem)null, (Language)null, (Entry)null, false, -1, false, false, -1, -1);
+      }
+
+      boolean isPerformance() {
+         return id.startsWith("pm_");
+      }
+
+      static GridEntry performance(String id, String title, String description) {
+         return new GridEntry(false, false, false, false, false, false, id, title, description,
+            null, null, null, null, -1, -1, null, null, null, false, -1, false, false, -1, -1);
       }
 
       static GuiOptions.GridEntry clientCard(ClientItem item) {

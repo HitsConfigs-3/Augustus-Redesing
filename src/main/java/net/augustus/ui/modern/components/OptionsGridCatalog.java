@@ -36,6 +36,9 @@ public final class OptionsGridCatalog {
          "Core Display & Frame",
          new GameSettings.Options[]{
             GameSettings.Options.GRAPHICS,
+            GameSettings.Options.RENDER_DISTANCE,
+            GameSettings.Options.FOV,
+            GameSettings.Options.USE_FULLSCREEN,
             GameSettings.Options.FRAMERATE_LIMIT,
             GameSettings.Options.GUI_SCALE,
             GameSettings.Options.USE_VBO,

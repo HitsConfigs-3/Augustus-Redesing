@@ -91,6 +91,7 @@ import net.augustus.events.BlockPlaceStage;
 import net.augustus.utils.render.BlurShadowManager;
 import net.augustus.events.listeners.DropItemListener;
 import net.augustus.Augustus;
+import net.augustus.performance.PerformanceManager;
 import net.augustus.utils.player.PlayerUtil;
 import net.augustus.ui.GuiIngameHook;
 import net.augustus.utils.WorldLoadWarmup;
@@ -113,6 +114,7 @@ import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiControls;
 import net.minecraft.client.gui.GuiGameOver;
 import net.minecraft.client.gui.GuiIngameMenu;
+import net.minecraft.client.gui.SidebarIngameMenu;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiMemoryErrorScreen;
 import net.minecraft.client.gui.GuiScreen;
@@ -308,6 +310,7 @@ public class Minecraft implements IThreadListener {
    public long systemTime;
    private int joinPlayerCounter;
    public final FrameTimer frameTimer;
+   public final PerformanceManager performance;
    public long startNanoTime;
    private final boolean java64bit;
    private final boolean isDemo;
@@ -3160,6 +3163,7 @@ flag8 = false;
       this.isGamePaused = flag8;
       long l10 = System.nanoTime();
       this.frameTimer.addFrame(l10 - this.startNanoTime);
+      this.performance.onFrame(this, l10 - this.startNanoTime);
       this.startNanoTime = l10;
 
       while (true) {
@@ -3367,6 +3371,7 @@ continue;
          this.tickHistory = new ArrayList();
          theMinecraft = this;
          this.mcDataDir = gameConfiguration.folderInfo.mcDataDir;
+         this.performance = new PerformanceManager(this.mcDataDir);
          this.fileAssets = gameConfiguration.folderInfo.assetsDir;
          this.fileResourcepacks = gameConfiguration.folderInfo.resourcePacksDir;
          this.version = gameConfiguration.gameInfo.version;
@@ -4139,7 +4144,12 @@ n2 = this.leftClickCounter;
             return;
          }
 
-         this.displayGuiScreen(new GuiIngameMenu());
+         GuiIngameMenu pauseScreen = ClientManagers.moduleManager != null
+               && ClientManagers.moduleManager.clientSettings != null
+               && ClientManagers.moduleManager.clientSettings.useSidebarPauseMenu()
+            ? new SidebarIngameMenu()
+            : new GuiIngameMenu();
+         this.displayGuiScreen(pauseScreen);
          mc = this;
 
       boolean isSingleplayer = mc.isSingleplayer();

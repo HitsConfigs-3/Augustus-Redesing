@@ -123,6 +123,10 @@ public class BooleanValue extends Setting {
       booleanProperty.setDefaultValue(bool);
    }
 
+   public boolean isModified() {
+      return getValue() != (Boolean)this.b.getDefaultValue();
+   }
+
    public boolean getValue() {
       return (Boolean)this.b.getValue();
    }

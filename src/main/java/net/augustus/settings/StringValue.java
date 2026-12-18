@@ -63,6 +63,10 @@ public class StringValue extends Setting {
       }
    };
 
+   public boolean isModified() {
+      return !java.util.Objects.equals(getSelectedValue(), this.s.getDefaultValue());
+   }
+
    public String getSelectedValue() {
       return (String)this.s.getValue();
    }

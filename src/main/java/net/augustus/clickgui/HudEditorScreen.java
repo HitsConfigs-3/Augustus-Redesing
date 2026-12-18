@@ -23,6 +23,17 @@ import net.minecraft.client.gui.GuiScreen;
  * Esc returns to the ClickGUI.</p>
  */
 public class HudEditorScreen extends GuiScreen {
+   public HudEditorScreen() {
+      this(null);
+   }
+
+   public HudEditorScreen(GuiScreen parent) {
+      super(parent);
+   }
+
+   private void returnToMenu() {
+      this.mc.displayGuiScreen(this.parentScreen != null ? this.parentScreen : Augustus.getInstance().getClickGui());
+   }
 
    private static final float RADIUS = 9.0F;
 
@@ -165,7 +176,7 @@ public class HudEditorScreen extends GuiScreen {
       float pillX = ((float)this.width - pillW) * 0.5F;
       float pillY = (float)this.height - 38.0F;
       if (mouseButton == 0 && mouseX >= pillX && mouseX <= pillX + pillW && mouseY >= pillY && mouseY <= pillY + pillH) {
-         this.mc.displayGuiScreen(Augustus.getInstance().getClickGui());
+         this.returnToMenu();
          return;
       }
 
@@ -279,7 +290,7 @@ public class HudEditorScreen extends GuiScreen {
    @Override
    public void keyTyped(char typedChar, int keyCode) throws IOException {
       if (keyCode == 1) {
-         this.mc.displayGuiScreen(Augustus.getInstance().getClickGui());
+         this.returnToMenu();
          return;
       }
       super.keyTyped(typedChar, keyCode);

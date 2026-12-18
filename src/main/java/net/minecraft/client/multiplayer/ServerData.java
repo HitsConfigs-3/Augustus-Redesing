@@ -9,7 +9,7 @@ public class ServerData {
    public String serverIP;
    public String populationInfo;
    public String serverMOTD;
-   public long pingToServer;
+   public volatile long pingToServer;
    public int version = 47;
    public String gameVersion;
    public boolean pinged;

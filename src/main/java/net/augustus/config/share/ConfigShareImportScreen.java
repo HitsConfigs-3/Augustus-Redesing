@@ -57,6 +57,7 @@ public class ConfigShareImportScreen extends GuiScreen {
    private final ModernButton cancelButton = new ModernButton();
 
    private boolean busy;
+   private String previewJson;
    private boolean clipboardOffered;
    private String statusText;
    private int statusColor = UiTheme.secondaryTextColor();
@@ -70,7 +71,7 @@ public class ConfigShareImportScreen extends GuiScreen {
    public void initGui() {
       super.initGui();
       Keyboard.enableRepeatEvents(true);
-      this.input.setFocused(true);
+      this.input.setFocused(!this.busy && this.previewJson == null);
       // initGui also runs on a window resize, so the clipboard may only be read once: a second pass would
       // wipe whatever the user had already typed (or pasted) into the field.
       if (this.clipboardOffered) {
@@ -86,7 +87,7 @@ public class ConfigShareImportScreen extends GuiScreen {
             && trimmed.length() <= CLIPBOARD_PREFILL_LIMIT
             && (ConfigShareCodec.isShareCode(trimmed) || ConfigShareCodec.looksLikeUrl(trimmed) || trimmed.charAt(0) == '{')) {
             this.input.setText(trimmed);
-            this.setStatus("Portapapeles detectado · pulsa Importar o Enter", UiTheme.secondaryTextColor());
+            this.setStatus("Pulsa Vista previa o Enter para revisar la config", UiTheme.secondaryTextColor());
          }
       }
    }
@@ -153,7 +154,7 @@ public class ConfigShareImportScreen extends GuiScreen {
          buttonY,
          buttonWidth,
          26.0F,
-         this.busy ? "Importando…" : "Importar",
+          this.busy ? "Leyendo…" : this.previewJson == null ? "Vista previa" : "Importar y cargar",
          this.busy ? LucideIcon.REFRESH_CW : LucideIcon.DOWNLOAD,
          ModernButton.Variant.PRIMARY,
          mouseX,
@@ -175,7 +176,7 @@ public class ConfigShareImportScreen extends GuiScreen {
          this.confirm();
          return;
       }
-      this.input.keyTyped(typedChar, keyCode);
+      if (!this.busy && this.previewJson == null) this.input.keyTyped(typedChar, keyCode);
    }
 
    @Override
@@ -192,6 +193,9 @@ public class ConfigShareImportScreen extends GuiScreen {
          return;
       }
       if (this.inputSkin.isHovered(mouseX, mouseY)) {
+         if (this.busy) return;
+         this.previewJson = null;
+         this.statusText = null;
          this.input.setFocused(true);
          // The field's own click handling only moves the caret when the click lands on the text itself; the
          // explicit setFocused above is what makes "click anywhere in the well and paste" work.
@@ -216,12 +220,17 @@ public class ConfigShareImportScreen extends GuiScreen {
       if (this.busy) {
          return;
       }
+      if (this.previewJson != null) {
+         this.importPreview();
+         return;
+      }
       String text = this.input.getText().trim();
       if (text.isEmpty()) {
          this.setStatus("Pega un código o un enlace primero", UiTheme.DANGER_ACCENT);
          return;
       }
       this.busy = true;
+      this.input.setFocused(false);
       this.setStatus(
          ConfigShareCodec.looksLikeUrl(text) ? "Descargando el enlace…" : "Leyendo el código…",
          UiTheme.secondaryTextColor()
@@ -242,7 +251,16 @@ public class ConfigShareImportScreen extends GuiScreen {
          return;
       }
       try {
-         String name = this.configPanel.importSharedConfigJson(json);
+         this.setStatus(this.configPanel.previewSharedConfig(json), UiTheme.TEXT_PRIMARY);
+         this.previewJson = json;
+      } catch (RuntimeException invalid) {
+         this.onFailed("No se encontraron módulos válidos en esta config.");
+      }
+   }
+
+   private void importPreview() {
+      try {
+         String name = this.configPanel.importSharedConfigJson(this.previewJson);
          ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
          ConfigSystemPanel.notifyConfigStatus("Config importada: §d" + name, NotificationLevel.INFO);
          this.configPanel.onShareImported(name);

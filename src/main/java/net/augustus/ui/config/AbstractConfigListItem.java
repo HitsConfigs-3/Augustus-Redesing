@@ -121,6 +121,14 @@ public abstract class AbstractConfigListItem {
       return this.configName;
    }
 
+   public String getAuthor() {
+      return author == null || "No_Author".equals(author) ? "" : author;
+   }
+
+   public String getUpdated() {
+      return (updatedDate + " " + updatedTime).trim();
+   }
+
    public void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
    }
 

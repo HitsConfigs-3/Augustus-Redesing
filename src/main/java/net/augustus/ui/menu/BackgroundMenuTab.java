@@ -274,6 +274,9 @@ public class BackgroundMenuTab extends ClientMenuTab {
          LucideIcon.PHOTO.drawCentered(previewX + previewW * 0.5F, previewY + previewH * 0.5F - 3.0F, 18.0F, 0xB8E2E8F0);
       }
 
+      if (liveRendered) {
+         MenuBackdrop.getShared().drawTransition(previewX + 2, previewY + 2, previewW - 4, previewH - 4, true);
+      }
       // Vignette + frame outline around live preview
       GlassRenderer.drawRoundedGradientBox(previewX, previewY + previewH * 0.48F, previewW, previewH * 0.52F, 6.0F,
          0x00090612, 0xB8090612, 0, 0.0F, 0.0F);
@@ -500,6 +503,12 @@ public class BackgroundMenuTab extends ClientMenuTab {
                if (menuHovered(cardX, cardY, cardW, CARD_H, mouseX, mouseY)) {
                   GalleryItem item = filteredItems.get(i);
                   BackgroundShaderManager bsm = Augustus.getInstance().getBackgroundShaderManager();
+                  boolean wasShader = bsm.isShaderBackdropActive();
+                  boolean changed = item.isScene() ? wasShader || !item.scene.getId().equals(bsm.getSelectedSceneId())
+                        : !wasShader || item.shader != bsm.getCurrentShader();
+                  if (changed && bsm.isCustomBackgroundEnabled()) {
+                     MenuBackdrop.getShared().beginTransition(wasShader ? bsm.getCurrentShader() : null);
+                  }
                   if (item.isScene()) {
                      bsm.selectAnimatedScene(item.scene.getId());
                   } else {

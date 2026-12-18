@@ -45,32 +45,8 @@ import net.minecraft.world.storage.SaveFormatComparator;
 import org.lwjgl.opengl.GL11;
 
 /**
- * The redesigned Augustus home screen, laid out to the supplied reference mockup.
- *
- * <h2>The composition</h2>
- * The reference is a 16:9 still (1000x562) of an open landscape with three thin columns of translucent
- * pills standing on it and nothing else: no glass panels, no plate, no rail. Copying it faithfully is
- * therefore mostly a question of <i>restraint</i> - the previous revision framed the same actions in
- * three large glass cards, and most constants here exist to undo exactly that.
- *
- * <p>Two deliberate departures from the mockup. Its backdrop is a blurred warm landscape; this screen
- * plays the clip the redesign shipped with instead (Earth over a lunar horizon), kept <em>sharp</em>,
- * because a blurred frame reads as a rendering bug rather than as art direction. And its right column
- * offers actions that mean nothing in this client (Host World, Social, Wardrobe), so that column carries
- * the client's own pages plus one stock Minecraft one instead.
- *
- * <pre>
- *   left   column x=26  w=117 : Quickplay, then up to four saved servers, each with its favicon
- *   centre column  centred    : brand mark over the wordmark, then four actions in a 2 + 2 grid
- *   right  column x=858 w=116 : the player figure, the account row, then Proxies / Resource Packs / Changelog
- *   top-right strip           : five 18x18 controls, 8 px from the corner
- *   footer                    : brand + version bottom-left, the authors bottom-right
- * </pre>
- *
- * <p>Every pill is a near-black veil of the ClickGUI's own background over the blurred backdrop, ringed with
- * one accent hairline and lit by the ClickGUI's hover spotlight - see {@link #drawPillBox}. The accent is
- * spent on the ring and the glyph and nowhere else, so a column of options reads as the overlay's palette
- * rather than as a wash of the accent.
+ * Three floating columns: Quickplay, play and settings, and the player's account.
+ * Each control uses the ClickGUI glass palette; the wallpaper stays sharp between controls.
  *
  * <h2>Design space, and why the side columns are edge-anchored</h2>
  * Every number in this file is a <b>reference pixel</b>: the layout was measured off the mockup, so the
@@ -99,31 +75,31 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
    /** Distance from the top-right corner to the window control strip. */
    private static final float STRIP_MARGIN = 8.0F;
    /** The one corner radius every pill in the reference shares. */
-   private static final float RADIUS = 4.5F;
+   private static final float RADIUS = 5.5F;
 
-   private static final float LEFT_W = 117.0F;
-   private static final float RIGHT_W = 116.0F;
-   private static final float CENTER_W = 171.0F;
+   private static final float LEFT_W = 137.0F;
+   private static final float RIGHT_W = 126.0F;
+   private static final float CENTER_W = 182.0F;
    private static final float CENTER_SPLIT = 7.0F;
 
    /** Height of a one-line pill (Quickplay, every centre action, the account row). */
-   private static final float PILL_H = 18.0F;
+   private static final float PILL_H = 21.0F;
 
    private static final float QUICK_Y = 194.0F;
-   private static final float ROW_TOP = 217.0F;
-   private static final float ROW_H = 24.0F;
-   private static final float ROW_PITCH = 29.5F;
+   private static final float ROW_TOP = 221.0F;
+   private static final float ROW_H = 27.0F;
+   private static final float ROW_PITCH = 33.0F;
 
    /** Vertical pitch of the stacked action pills, measured between their top edges. */
-   private static final float PITCH = 23.0F;
+   private static final float PITCH = 27.0F;
 
-   private static final float MARK_TOP = 223.0F;
-   private static final float MARK_H = 31.0F;
-   private static final float WORD_TOP = 266.0F;
+   private static final float MARK_TOP = 212.0F;
+   private static final float MARK_H = 37.2F;
+   private static final float WORD_TOP = 260.0F;
 
-   private static final float ACTION_TOP = 305.0F;
+   private static final float ACTION_TOP = 301.0F;
    private static final float ACCOUNT_TOP = 281.0F;
-   private static final float SIDE_TOP = 304.0F;
+   private static final float SIDE_TOP = ACCOUNT_TOP + PITCH;
 
    private static final float BUST_TOP = 199.0F;
    private static final float BUST_H = 66.0F;
@@ -150,24 +126,23 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
 
    private static final float FOOTER_TOP = 539.0F;
 
-   private static final float STRIP_SIZE = 18.0F;
-   private static final float STRIP_PITCH = 21.5F;
+   private static final float STRIP_SIZE = 20.0F;
+   private static final float STRIP_PITCH = 24.0F;
    private static final int STRIP_COUNT = 5;
 
-   // Type scale, in reference pixels. The mockup sets its labels at a ~5.5 px cap height, which is
-   // 7.8 px of Inter; the wordmark's cap height measures 12 px (~15.5 px of Inter Bold).
-   private static final float FS_PILL = 7.5F;
-   private static final float FS_SERVER = 7.1F;
-   private static final float FS_SUB = 6.4F;
-   private static final float FS_WORD = 15.5F;
+   // Type scale in reference pixels.
+   private static final float FS_PILL = 8.6F;
+   private static final float FS_SERVER = 8.1F;
+   private static final float FS_SUB = 7.0F;
+   private static final float FS_WORD = 17.5F;
    private static final float FS_FOOT = 7.0F;
    private static final float WORD_TRACK = 1.5F;
-   private static final float LABEL_TRACK = 0.35F;
+   private static final float LABEL_TRACK = 0.16F;
 
    /** Icon edge inside a one-line pill, the gap between glyph and label, and the strip's own glyph. */
-   private static final float ICON = 7.0F;
+   private static final float ICON = 8.1F;
    private static final float ICON_GAP = 4.0F;
-   private static final float ICON_STRIP = 8.2F;
+   private static final float ICON_STRIP = 9.5F;
 
    // Palette. A pill's body, ring and hover light are all derived in drawPillBox from the ClickGUI's own
    // background colour and the user's accent, so what is left here is the type: the neutral ramp every
@@ -175,12 +150,12 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
    // this list because they are not neutral - they carry the accent, which is the one decoration a pill is
    // allowed this round.
    private static final int TEXT_HOT = 0xFFFFFFFF;
-   private static final int TEXT_BASE = 0xE6F1F5F9;
-   private static final int TEXT_SUB = 0xB3B4BED0;
+   private static final int TEXT_BASE = 0xF7F5F7FF;
+   private static final int TEXT_SUB = 0xE0D2D7E6;
    private static final int TEXT_STRIP_ICON = 0xF2F2F4FA;
    private static final int TEXT_CHEVRON = 0x99B4BED0;
-   private static final int TEXT_FOOT = 0xF2FFFFFF;
-   private static final int TEXT_FOOT_DIM = 0x8CD6DEE8;
+   private static final int TEXT_FOOT = 0xDAF1F3FF;
+   private static final int TEXT_FOOT_DIM = 0xB5D6DEE8;
    private static final MaskedTexture BRAND_MARK = MaskedTexture.of("/assets/augustus/textures/menu/logo_mark.png");
 
    /**
@@ -236,9 +211,8 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
     * build estan mal: quitalas del todo". So the pill carries one ring, of one colour, all the way round,
     * and no horizontal segment of it is brighter than any other.
     */
-   private static final float PILL_EDGE_MIX = 0.58F;
-   private static final int PILL_EDGE_ALPHA = 236;
-   private static final int PILL_EDGE_HOVER_ALPHA = 255;
+   private static final int PILL_EDGE_ALPHA = 114;
+   private static final int PILL_EDGE_HOVER_ALPHA = 225;
 
    /**
     * The hover light: a radial glow that follows the pointer, clipped to the pill by the fill's own rounded
@@ -251,7 +225,7 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
     * control and not like a second, local invention. {@code PILL_LIGHT_LIFT} is how far the light's colour
     * leaves the accent towards white: at 0 the spotlight is the accent itself, at 1 it is neutral.
     */
-   private static final float PILL_LIGHT_PEAK = 0.16F;
+   private static final float PILL_LIGHT_PEAK = 0.22F;
    private static final float PILL_LIGHT_RADIUS = 0.34F;
    private static final float PILL_LIGHT_LIFT = 0.55F;
 
@@ -272,6 +246,7 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
    private final MenuBackdrop backdrop = MenuBackdrop.getShared();
    private final List<Spot> spots = new ArrayList<Spot>();
    private final List<ServerData> servers = new ArrayList<ServerData>();
+   private final HomeServerStatus status = new HomeServerStatus();
    private final Map<String, DynamicTexture> serverIcons = new HashMap<String, DynamicTexture>();
    private final List<String> iconAttempted = new ArrayList<String>();
 
@@ -285,7 +260,11 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
    private float mouseDesignX = -9999.0F;
    private float mouseDesignY = -9999.0F;
    private String hoverId;
-   private boolean mouseDown;
+   private String pendingAction;
+   private long exitStart;
+   private float exit;
+   private float lookX;
+   private float lookY;
 
    /** Screen-wide entrance envelope, advanced exactly once per frame in {@link #drawBackground(int)}. */
    private float open;
@@ -296,6 +275,8 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
    private ResourceLocation bustLocation;
    private boolean bustRequested;
    private float tooltipAlpha;
+   private Spot tooltipSpot;
+   private long hoverSince;
 
    // -------------------------------------------------------------------------------------------
    // Layout
@@ -307,16 +288,33 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       this.showCornerInfo = false;
       this.loadQuickPlay();
       this.loadServers();
+      this.status.refresh(this.servers);
       this.avatarRequested = false;
       this.avatarLocation = null;
       this.bustRequested = false;
       this.bustLocation = null;
       this.scale = 0.0F;
       this.layout();
-      this.backdrop.restart();
-      // Replay the entrance envelope so every visit assembles itself once instead of appearing whole.
-      UiAnimation.setState("home.open", 0.0F);
+      this.tooltipSpot = null;
+      this.tooltipAlpha = 0.0F;
+      this.hoverId = null;
+      this.pendingAction = null;
+      this.exit = 0.0F;
       this.open = 0.0F;
+   }
+
+   @Override
+   public void updateScreen() {
+      super.updateScreen();
+      this.status.tick(this.servers);
+   }
+
+   @Override
+   public void onGuiClosed() {
+      this.status.close();
+      this.releaseServerIcons();
+      this.pendingAction = null;
+      super.onGuiClosed();
    }
 
    private void layout() {
@@ -371,7 +369,7 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
    private void layoutLeft(float leftX) {
       String quickTip = this.quickPlay != null ? this.quickPlay.getDisplayName() : "Elegir un mundo";
       this.spots.add(new Spot("quickplay", KIND_PILL, COLUMN_LEFT, leftX, QUICK_Y, LEFT_W, PILL_H, "Quickplay",
-            quickTip, LucideIcon.PLAYER_PLAY, null));
+            null, LucideIcon.PLAYER_PLAY, quickTip));
 
       if (this.servers.isEmpty()) {
          this.spots.add(new Spot("manage", KIND_PILL, COLUMN_LEFT, leftX, ROW_TOP, LEFT_W, PILL_H,
@@ -382,7 +380,7 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       for (int i = 0; i < this.servers.size() && i < 4; i++) {
          ServerData data = this.servers.get(i);
          this.spots.add(new Spot("server:" + i, KIND_SERVER, COLUMN_LEFT, leftX, ROW_TOP + (float)i * ROW_PITCH,
-               LEFT_W, ROW_H, data.serverName, data.serverIP, null, null));
+               LEFT_W, ROW_H, HomeServerStatus.displayName(data), data.serverIP, null, data.serverIP));
       }
    }
 
@@ -436,7 +434,7 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
 
    /** Entrance progress of one element, staggered so the screen assembles from the top down. */
    private float appear(int order) {
-      return UiAnimation.easeOutCubic(UiAnimation.clamp01((this.open - (float)order * 0.05F) / 0.7F));
+      return UiAnimation.easeOutCubic(UiAnimation.clamp01((this.open - order * 0.055F) / 0.66F));
    }
 
    // -------------------------------------------------------------------------------------------
@@ -450,16 +448,13 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
     * background first and the screen's content after it, and the pills are translucent - they have to be
     * composited over the frame, not over a plate painted on top of it.
     *
-    * <p>Two faint scrims only, and both of them cool: a wash behind the corner strip, which stands on the
-    * brightest part of the planet limb, and a floor gradient that carries the footer. They used to be a
-    * warm wash solved against a warm landscape; the backdrop is now a night-side Earth over the Moon, so a
-    * warm grade would read as a colour cast - and the frames are already graded at bake time, so nothing
-    * here needs to tint the picture. The remaining passes only buy legibility.
+    * <p>Corner gradients and localized scrims keep the text legible on bright scenes.
     */
    @Override
    public void drawBackground(int tint) {
-      this.open = UiAnimation.smoothState("home.open", 0.0F, 1.0F, 7.5F);
-      float fade = UiAnimation.easeOutCubic(UiAnimation.clamp01(this.open * 1.35F));
+      this.open = UiAnimation.moveTowards(this.open, 1.0F, 3.2F);
+      this.exit = this.pendingAction == null ? 0.0F : UiAnimation.clamp01((System.nanoTime() - this.exitStart) / 115000000.0F);
+      float fade = this.appear(0);
       float width = (float)this.width;
       float height = (float)this.height;
 
@@ -470,15 +465,25 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       } else if (bsm != null && bsm.isShaderBackdropActive() && bsm.renderActiveShaderFullscreen()) {
          this.backdrop.invalidateDraw();
       } else if (this.backdrop.isAvailable()) {
-         this.backdrop.draw(0.0F, 0.0F, width, height, fade);
+         this.backdrop.draw(0.0F, 0.0F, width, height, 1.0F);
       } else {
          this.backdrop.invalidateDraw();
          this.fillGradient(0.0F, 0.0F, width, height, 0xFF22304C, 0xFF0B1020);
       }
 
+      this.backdrop.drawTransition(0, 0, width, height, false);
       this.fillGradient(0.0F, 0.0F, width, height * 0.30F, UiTheme.scaleAlpha(0x4D070A16, fade), 0x00000000);
       float floor = height * 0.40F;
-      this.fillGradient(0.0F, height - floor, width, floor, 0x00000000, UiTheme.scaleAlpha(0x4A05080F, fade));
+      this.fillGradient(0.0F, height - floor, width, floor, 0x00000000, UiTheme.scaleAlpha(0x6905080F, fade));
+      this.glow(this.designW * 0.5F, 272, 172, 150, UiTheme.scaleAlpha(0xAB070819, fade));
+      this.glow(MARGIN + LEFT_W * 0.5F, 266, 126, 140, UiTheme.scaleAlpha(0x67050711, fade));
+      this.glow(this.designW - MARGIN - RIGHT_W * 0.5F, 290, 126, 144, UiTheme.scaleAlpha(0x73050711, fade));
+   }
+
+   private void glow(float cx, float cy, float rx, float ry, int color) {
+      // The Gaussian still has 37% intensity at one radius. Clip only beyond 2.5 radii.
+      GlassRenderer.drawRadialGlow(this.X(cx - rx * 1.5F), this.Y(cy - ry * 1.5F), this.S(rx * 3), this.S(ry * 3), 0,
+            this.X(cx), this.Y(cy), this.S(rx * 0.6F), this.S(ry * 0.6F), 2, 2, color);
    }
 
    // -------------------------------------------------------------------------------------------
@@ -489,58 +494,85 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
    public void drawContent(int mouseX, int mouseY, float partialTicks) {
       this.mouseDesignX = this.toDesignX((float)mouseX);
       this.mouseDesignY = this.toDesignY((float)mouseY);
-      this.mouseDown = UiAnimation.isPrimaryMouseDown();
-      this.hoverId = this.hitTest(this.mouseDesignX, this.mouseDesignY);
-
-      // One Kawase capture per frame, taken here because this is the first moment the framebuffer holds
-      // the backdrop and nothing else; every pill below samples that same capture. Capturing per pill
-      // would blur each pill over the pills already painted behind it.
-      float chrome = this.appear(0);
-      this.drawStrip(chrome);
-      this.drawColumn(COLUMN_LEFT, chrome, 1);
+      String hovered = this.hitTest(this.mouseDesignX, this.mouseDesignY);
+      if (!java.util.Objects.equals(this.hoverId, hovered)) {
+         this.hoverSince = System.nanoTime();
+         this.hoverId = hovered;
+      }
+      float chrome = this.appear(0) * (1.0F - this.exit * this.exit);
       this.drawHero(chrome);
-      this.drawRight(chrome);
+      this.drawFigure(this.designW - MARGIN - RIGHT_W, chrome * this.appear(1));
+      for (Spot spot : this.spots) {
+         this.drawSpot(spot, chrome);
+      }
       this.drawFooter(chrome);
       this.drawTooltip();
 
       super.drawContent(mouseX, mouseY, partialTicks);
    }
 
-   // -------------------------------------------------------------------------------------------
-   // Columns
-   // -------------------------------------------------------------------------------------------
+   @Override
+   public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+      super.drawScreen(mouseX, mouseY, partialTicks);
+      if (this.pendingAction != null && this.exit >= 1.0F && this.mc.currentScreen == this) {
+         String action = this.pendingAction;
+         this.pendingAction = null;
+         this.activate(action);
+      }
+   }
 
-   /** Draws one side column's pills; the centre column is drawn by {@link #drawHero(float)}. */
-   private void drawColumn(int column, float alpha, int order) {
-      for (Spot spot : this.spots) {
-         if (spot.column != column) {
-            continue;
+   /** Move the surface, icon and label together, leaving the hit area at its settled position. */
+   private void drawSpot(Spot spot, float chrome) {
+      int order = spot.column == COLUMN_STRIP ? 0 : spot.column == COLUMN_LEFT
+            ? 1 + Math.round((spot.y - QUICK_Y) / ROW_PITCH)
+            : 2 + Math.round((spot.y - (spot.column == COLUMN_RIGHT ? ACCOUNT_TOP : ACTION_TOP)) / PITCH);
+      float progress = this.appear(order);
+      float alpha = chrome * progress;
+      if (alpha <= 0.004F) return;
+      boolean active = spot.id.equals(this.pendingAction);
+      spot.hover = UiAnimation.smooth(spot.hover, active || spot.id.equals(this.hoverId) ? 1 : 0, 17);
+      spot.press = active ? UiAnimation.easeOutCubic(Math.min(1, this.exit * 2.5F)) : 0;
+      float factor = 1.0F - 0.02F * spot.press;
+      float cx = this.X(spot.x + spot.width * 0.5F);
+      float cy = this.Y(spot.y + spot.height * 0.5F);
+      GlStateManager.pushMatrix();
+      try {
+         GlStateManager.translate(cx, cy + this.S(6 * (1 - progress) - 2 * this.exit), 0);
+         GlStateManager.scale(factor, factor, 1);
+         GlStateManager.translate(-cx, -cy, 0);
+         this.drawPillBox(spot, alpha);
+         switch (spot.kind) {
+            case KIND_STRIP: this.drawStripIcon(spot, alpha); break;
+            case KIND_SERVER: this.drawServerRow(spot, alpha); break;
+            case KIND_ACCOUNT: this.drawAccountPill(spot, alpha); break;
+            default: this.drawLabelPill(spot, alpha);
          }
-         if (spot.kind == KIND_SERVER) {
-            this.drawServerRow(spot, alpha, order + 1);
-         } else {
-            this.drawLabelPill(spot, alpha, order);
-         }
+      } finally {
+         GlStateManager.popMatrix();
       }
    }
 
    private void drawHero(float alpha) {
-      float lift = (1.0F - alpha) * 12.0F;
+      float lift = (1.0F - this.appear(0)) * 6.0F;
+      float breath = (float)Math.sin((System.nanoTime() % 5400000000L) * (2.0 * Math.PI / 5400000000.0));
+      float markH = MARK_H * (1.0F + 0.012F * breath);
       float aspect = BRAND_MARK.isReady() && BRAND_MARK.getAspect() > 0.0F ? BRAND_MARK.getAspect() : (510.0F / 560.0F);
-      float markW = MARK_H * aspect;
+      float markW = markH * aspect;
       float markAlpha = UiAnimation.clamp01(alpha * 1.1F);
       int accent = UiTheme.accentColor();
-      float cycle = (float)(System.currentTimeMillis() % 2400L) / 2400.0F;
+      float cycle = (float)(System.currentTimeMillis() % 5400L) / 5400.0F;
       float beamCenter = -0.35F + cycle * 1.70F;
 
       float markGlow = shinyIntensityAt(0.5F, beamCenter, 0.42F);
-      int markBaseColor = UiTheme.lerpArgb(accent, 0xFF8B95A8, 0.25F);
+      int markBaseColor = UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.52F);
       int markBrightColor = UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.72F);
-      int markTint = UiTheme.scaleAlpha(UiTheme.lerpArgb(0xFFDCE2EC, markBrightColor, markGlow), markAlpha);
+      int markTint = UiTheme.scaleAlpha(0xFFFFFFFF, markAlpha);
+      this.glow(this.designW * 0.5F, MARK_TOP + MARK_H * 0.5F + lift, 58, 53,
+            UiTheme.withAlpha(accent, Math.round((66 + breath * 14) * alpha)));
       float mx = this.X((this.designW - markW) * 0.5F);
-      float my = this.Y(MARK_TOP + lift);
+      float my = this.Y(MARK_TOP + lift + (MARK_H - markH) * 0.5F);
       float mw = this.S(markW);
-      float mh = this.S(MARK_H);
+      float mh = this.S(markH);
       BRAND_MARK.draw(mx, my, mw, mh, markBaseColor, markTint, markTint);
       if (markGlow > 0.02F) {
          net.minecraft.client.renderer.GlStateManager.enableBlend();
@@ -552,48 +584,13 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
 
       this.trackedCentreShiny(FontManager.interBold, this.brandWordmark(), this.designW * 0.5F, WORD_TOP + lift, FS_WORD,
             WORD_TRACK, accent, alpha, beamCenter);
-
-      this.drawColumn(COLUMN_CENTER, alpha, 3);
    }
 
-   private void drawRight(float alpha) {
-      float appear = this.appear(2);
-      float content = alpha * appear;
-      if (content <= 0.004F) {
-         return;
-      }
-      float rightX = this.designW - MARGIN - RIGHT_W;
-      this.drawFigure(rightX, content);
-
-      for (Spot spot : this.spots) {
-         if (spot.column != COLUMN_RIGHT) {
-            continue;
-         }
-         if (spot.kind == KIND_ACCOUNT) {
-            this.drawAccountPill(spot, content);
-         } else {
-            this.drawLabelPill(spot, alpha, 4);
-         }
-      }
-   }
-
-   private void drawStrip(float alpha) {
-      for (Spot spot : this.spots) {
-         if (spot.kind != KIND_STRIP) {
-            continue;
-         }
-         float hover = this.hover(spot);
-         float press = this.press(spot);
-         float x = this.X(spot.x);
-         float y = this.Y(spot.y);
-         float size = this.S(spot.width);
-         this.drawPillBox(x, y, size, size, this.S(RADIUS), hover, press, alpha);
-
-         if (spot.icon != null) {
-            spot.icon.drawCentered(x + size * 0.5F, y + size * 0.5F, this.S(ICON_STRIP),
-                  UiTheme.scaleAlpha(mix(TEXT_STRIP_ICON, TEXT_HOT, hover), alpha));
-         }
-      }
+   private void drawStripIcon(Spot spot, float alpha) {
+      float cx = this.X(spot.x + spot.width * 0.5F);
+      float cy = this.Y(spot.y + spot.height * 0.5F);
+      float size = this.S(ICON_STRIP * (1.0F + 0.07F * spot.hover));
+      spot.icon.drawCentered(cx, cy, size, UiTheme.scaleAlpha(mix(TEXT_STRIP_ICON, TEXT_HOT, spot.hover), alpha));
    }
 
    // -------------------------------------------------------------------------------------------
@@ -621,22 +618,24 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
     * <p>{@code hover} and {@code press} stay the animated 0..1 amounts this screen keeps per spot; they no
     * longer reach a veil, they reach the light and the contour's alpha.
     */
-   private void drawPillBox(float x, float y, float width, float height, float radius, float hover, float press,
-         float alpha) {
-      if (width <= 0.0F || height <= 0.0F) {
-         return;
-      }
-      float h = UiAnimation.clamp01(hover);
-      float p = UiAnimation.clamp01(press);
-      float a = UiAnimation.clamp01(alpha);
-      if (a <= 0.004F) {
-         return;
-      }
+   private void drawPillBox(Spot spot, float a) {
+      float x = this.X(spot.x);
+      float y = this.Y(spot.y);
+      float width = this.S(spot.width);
+      float height = this.S(spot.height);
+      float radius = this.S(RADIUS);
+      float h = spot.hover;
+      float p = spot.press;
+      GlassRenderer.drawSoftShadow(x, y, width, height, radius, this.S(4), this.S(1.5F),
+            UiTheme.scaleAlpha(0x5703050D, a));
       this.drawFrostPill(x, y, width, height, radius, a);
 
-      int accent = UiTheme.accentColor();
-      int pillFillTop = UiTheme.menuPillFillTopArgb();
+      int accent = "quit".equals(spot.id) ? 0xFFFF5866 : UiTheme.accentColor();
+      boolean primary = spot.column == COLUMN_CENTER && spot.width == CENTER_W;
+      float tint = (primary ? 0.13F : 0.0F) + h * 0.15F;
+      int pillFillTop = UiTheme.lerpArgb(UiTheme.menuPillFillTopArgb(), accent, tint);
       int pillFillBottom = UiTheme.menuPillFillBottomArgb();
+      float veil = PILL_VEIL + (UiTheme.glassOpacity() - 0.5F) * 0.12F;
       // The light follows the pointer, but stays inside the pill: on a 117 px capsule a cursor that has
       // already left it, or a caller forwarding the raw mouse position, must still light it from within
       // rather than from beyond its edge.
@@ -645,8 +644,8 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       float r = Math.min(radius, Math.min(width, height) * 0.5F);
 
       GlassRenderer.drawRoundedGradientBox(x, y, width, height, r, r, r, r,
-            UiTheme.scaleAlpha(pillFillTop, PILL_VEIL * a * (1.0F - 0.06F * p)),
-            UiTheme.scaleAlpha(pillFillBottom, PILL_VEIL * a * (1.0F - 0.06F * p)),
+            UiTheme.scaleAlpha(pillFillTop, veil * a * (1.0F - 0.06F * p)),
+            UiTheme.scaleAlpha(pillFillBottom, (veil + 0.06F) * a),
             0,
             UiTheme.BORDER_THICKNESS,
             0.0F,
@@ -657,9 +656,10 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
             Math.max(width, height) * PILL_LIGHT_RADIUS,
             UiTheme.scaleAlpha(UiTheme.lerpArgb(accent, 0xFFFFFFFF, PILL_LIGHT_LIFT), a));
 
-      int edgeRgb = UiTheme.lerpArgb(accent, pillFillTop, PILL_EDGE_MIX);
-      int edgeAlpha = Math.round(PILL_EDGE_ALPHA + (PILL_EDGE_HOVER_ALPHA - PILL_EDGE_ALPHA) * h);
-      GlassRenderer.drawRoundedOutline(x, y, width, height, r, UiTheme.BORDER_THICKNESS,
+      int edgeRgb = UiTheme.lerpArgb(UiTheme.lerpArgb(UiTheme.accentColor(), 0xFFFFFFFF, 0.38F), accent, h);
+      int rest = spot.kind == KIND_STRIP ? 76 : primary ? 160 : PILL_EDGE_ALPHA;
+      int edgeAlpha = Math.round(rest + (PILL_EDGE_HOVER_ALPHA - rest) * h);
+      GlassRenderer.drawRoundedOutline(x, y, width, height, r, this.S(0.65F),
             UiTheme.scaleAlpha(UiTheme.withAlpha(edgeRgb, edgeAlpha), a));
    }
 
@@ -750,19 +750,11 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
    }
 
    /** A one-line action pill: glyph and label as one group, centred in the pill. */
-   private void drawLabelPill(Spot spot, float alpha, int order) {
-      float appear = this.appear(order);
-      float opacity = alpha * appear;
-      if (opacity <= 0.004F) {
-         return;
-      }
-      float hover = this.hover(spot);
-      float press = this.press(spot);
+   private void drawLabelPill(Spot spot, float opacity) {
       float x = this.X(spot.x);
-      float y = this.Y(spot.y) + this.S(press * 0.6F);
+      float y = this.Y(spot.y);
       float w = this.S(spot.width);
       float h = this.S(spot.height);
-      this.drawPillBox(x, y, w, h, this.S(RADIUS), hover, press, opacity);
 
       InterFontUtil face = FontManager.interSemiBold;
       float iconPx = this.S(ICON);
@@ -772,7 +764,7 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       // is a button, so the button is what answers the pointer. That answer is the accent ring brightening
       // and the light that follows the cursor inside the fill, both in drawPillBox; recolouring the parts
       // reads as a selection state on a widget that has none, and it made a row flicker in two pieces.
-      int tint = UiTheme.lerpArgb(UiTheme.accentColor(), 0xFFFFFFFF, 0.14F);
+      int tint = UiTheme.lerpArgb(UiTheme.accentColor(), 0xFFFFFFFF, 0.44F);
       int labelColor = UiTheme.scaleAlpha(TEXT_BASE, opacity);
       float textY = y + (h - this.textHeight(face, FS_PILL)) * 0.5F - this.S(0.5F);
 
@@ -791,33 +783,27 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
          return;
       }
 
-      float textW = this.textWidth(face, spot.label, FS_PILL);
+      float textW = this.trackedWidth(face, spot.label, FS_PILL, LABEL_TRACK);
+      float fit = Math.min(1, (w - iconPx - gap - this.S(10)) / Math.max(1, textW));
+      textW *= fit;
+      textY += this.textHeight(face, FS_PILL) * (1 - fit) * 0.5F;
       float total = iconPx + gap + textW;
       float startX = x + (w - total) * 0.5F;
 
       if (spot.icon != null) {
          spot.icon.draw(startX, y + (h - iconPx) * 0.5F, iconPx, UiTheme.scaleAlpha(tint, opacity), false);
       }
-      this.trackedLeft(face, spot.label, this.toDesignX(startX + iconPx + gap), this.toDesignY(textY), FS_PILL,
-            LABEL_TRACK, labelColor);
+      this.trackedLeft(face, spot.label, this.toDesignX(startX + iconPx + gap), this.toDesignY(textY), FS_PILL * fit,
+            LABEL_TRACK * fit, labelColor);
    }
 
-   /** Saved-server row: favicon, name, address, and a chevron once hovered. */
-   private void drawServerRow(Spot spot, float alpha, int order) {
-      float appear = this.appear(order);
-      float opacity = alpha * appear;
-      if (opacity <= 0.004F) {
-         return;
-      }
-      float hover = this.hover(spot);
-      float press = this.press(spot);
+   /** The address gets its own line, leaving room for a right-aligned ping on the title line. */
+   private void drawServerRow(Spot spot, float opacity) {
       float x = this.X(spot.x);
       float y = this.Y(spot.y);
-      float w = this.S(spot.width);
       float h = this.S(spot.height);
-      this.drawPillBox(x, y, w, h, this.S(RADIUS), hover, press, opacity);
 
-      float box = this.S(15.0F);
+      float box = this.S(17.0F);
       float bx = x + this.S(5.0F);
       float by = y + (h - box) * 0.5F;
       GlassRenderer.drawRoundedRect(bx, by, box, box, this.S(3.5F), UiTheme.scaleAlpha(0x33FFFFFF, opacity));
@@ -830,37 +816,39 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
                UiTheme.scaleAlpha(TEXT_SUB, opacity));
       }
 
-      float textX = spot.x + 24.0F;
-      String name = this.trimToWidth(FontManager.interSemiBold, spot.label, FS_SERVER, LEFT_W - 42.0F);
-      this.trackedLeft(FontManager.interSemiBold, name, textX, this.toDesignY(y + h * 0.20F), FS_SERVER, 0.1F,
+      long ping = this.status.latency(spot.detail);
+      String state = ping == -2 ? "..." : ping < 0 ? "Offline" : ping + " ms";
+      int color = ping == -2 ? TEXT_SUB : ping < 0 ? 0xFFFFADB5 : ping < 150 ? 0xFF83E4BE : 0xFFFFD28B;
+      float textX = spot.x + 26.0F;
+      float right = spot.x + spot.width - 6;
+      float statusX = right - this.textWidth(FontManager.body(), state, FS_SUB) / this.scale;
+      float titleY = spot.y + 4;
+      String name = this.trimToWidth(FontManager.interSemiBold, spot.label, FS_SERVER, statusX - textX - 10);
+      this.text(FontManager.interSemiBold, name, textX, titleY, FS_SERVER,
             UiTheme.scaleAlpha(TEXT_BASE, opacity));
-
-      String detail = this.trimToWidth(FontManager.body(), spot.detail, FS_SUB, LEFT_W - 42.0F);
-      this.text(FontManager.body(), detail, textX, this.toDesignY(y + h * 0.57F), FS_SUB,
+      GlassRenderer.drawRoundedRect(this.X(statusX - 5.5F), this.Y(titleY + 3), this.S(3), this.S(3), this.S(1.5F),
+            UiTheme.scaleAlpha(color, opacity));
+      this.text(FontManager.body(), state, statusX, titleY + 0.6F, FS_SUB, UiTheme.scaleAlpha(color, opacity));
+      String detail = this.trimToWidth(FontManager.body(), spot.detail, FS_SUB, right - textX);
+      this.text(FontManager.body(), detail, textX, spot.y + 15, FS_SUB,
             UiTheme.scaleAlpha(TEXT_SUB, opacity));
-
-      // The mockup keeps the caret visible on every row; like the pill glyphs it does not recolour on hover.
-      this.drawChevron(LucideIcon.CHEVRON_RIGHT, x + w - this.S(11.0F), y + h * 0.5F, 0.0F, opacity);
    }
 
    /** Account row: head, name, chevron - the mockup draws the head as a small framed face. */
    private void drawAccountPill(Spot spot, float alpha) {
-      float hover = this.hover(spot);
-      float press = this.press(spot);
       float x = this.X(spot.x);
       float y = this.Y(spot.y);
       float w = this.S(spot.width);
       float h = this.S(spot.height);
-      this.drawPillBox(x, y, w, h, this.S(RADIUS), hover, press, alpha);
-
-      float head = this.S(13.0F);
-      float hx = x + this.S(3.0F);
+      float head = this.S(14.0F);
+      float hx = x + this.S(4.0F);
       float hy = y + (h - head) * 0.5F;
       int texture = this.headTextureId();
       if (texture > 0) {
          this.drawTextureQuad(texture, hx, hy, head, head, alpha);
       } else {
-         GlassRenderer.drawRoundedRect(hx, hy, head, head, this.S(2.5F), UiTheme.scaleAlpha(0x33FFFFFF, alpha));
+         LucideIcon.USER.drawCentered(hx + head * 0.5F, hy + head * 0.5F, this.S(10),
+               UiTheme.scaleAlpha(TEXT_SUB, alpha));
       }
 
       String name = this.trimToWidth(FontManager.interSemiBold, spot.label, FS_PILL, RIGHT_W - 48.0F);
@@ -887,17 +875,22 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
     * once it has actually bound a skin, and until then the flat bust keeps the column from having a hole.
     */
    private void drawFigure(float rightX, float alpha) {
+      if (alpha <= 0.01F) return;
       float centre = rightX + RIGHT_W * 0.5F;
+      float feet = FIGURE_FEET + 6 * (1 - this.appear(1));
+      this.lookX = UiAnimation.smooth(this.lookX, (float)Math.tanh((this.mouseDesignX - centre) / 180), 8);
+      this.lookY = UiAnimation.smooth(this.lookY, (float)Math.tanh((this.mouseDesignY - feet + FIGURE_H * 0.86F) / 115), 8);
+      this.glow(centre, feet - FIGURE_H * 0.70F, 60, 56, UiTheme.withAlpha(UiTheme.accentColor(), Math.round(88 * alpha)));
       // The bust ends at the waist now - the torso dissolves from the shoulders down - so the shadow that
       // grounds it follows the last drawn pixel instead of the soles, which sit a torso below it.
-      float bottom = MenuPlayerFigure.bustBottomY(this.Y(FIGURE_FEET), this.S(FIGURE_H));
+      float bottom = MenuPlayerFigure.bustBottomY(this.Y(feet), this.S(FIGURE_H));
       float shadowW = FIGURE_H * 0.56F;
       float shadowH = 7.0F;
       GlassRenderer.drawSoftShadow(this.X(centre - shadowW * 0.5F), bottom - this.S(shadowH * 0.5F),
             this.S(shadowW), this.S(shadowH), this.S(2.5F), this.S(9.0F), 0.0F,
             UiTheme.scaleAlpha(0x59000000, alpha));
 
-      MenuPlayerFigure.draw(this.X(centre), this.Y(FIGURE_FEET), this.S(FIGURE_H), 0.0F, alpha);
+      MenuPlayerFigure.draw(this.X(centre), this.Y(feet), this.S(FIGURE_H), this.lookX, this.lookY, alpha);
       if (!MenuPlayerFigure.isReady()) {
          this.drawBust(rightX, alpha);
       }
@@ -943,37 +936,41 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       if (opacity <= 0.004F) {
          return;
       }
-      float y = FOOTER_TOP;
-      float markH = 9.0F;
+      float y = FOOTER_TOP + 6 * (1 - this.appear(5));
+      float markH = 10.0F;
       float aspect = BRAND_MARK.isReady() && BRAND_MARK.getAspect() > 0.0F ? BRAND_MARK.getAspect() : (510.0F / 560.0F);
       float markW = markH * aspect;
       int footerMarkTint = UiTheme.scaleAlpha(0xFFFFFFFF, opacity);
-      BRAND_MARK.draw(this.X(MARGIN - 1.0F), this.Y(y + 0.3F), this.S(markW), this.S(markH),
+      BRAND_MARK.draw(this.X(MARGIN), this.Y(y - 1.0F), this.S(markW), this.S(markH),
             UiTheme.accentColor(), footerMarkTint, footerMarkTint);
 
       float textX = MARGIN + markW + 4.0F;
       this.trackedLeft(FontManager.interBold, this.brandWordmark(), textX, y, FS_FOOT, 0.8F,
             UiTheme.scaleAlpha(TEXT_FOOT, opacity));
       float wordW = this.trackedWidth(FontManager.interBold, this.brandWordmark(), FS_FOOT, 0.8F) / this.scale;
-      this.text(FontManager.body(), Augustus.getInstance().getVersion(), textX + wordW + 5.0F, y + 0.1F, FS_FOOT,
+      this.text(FontManager.body(), "\u00b7  " + Augustus.getInstance().getVersion(), textX + wordW + 5.0F, y, FS_FOOT,
             UiTheme.scaleAlpha(TEXT_FOOT_DIM, opacity));
 
-      String authors = "Created by " + Augustus.getInstance().getAuthors();
+      String authors = Augustus.getInstance().getAuthors();
       float width = this.textWidth(FontManager.body(), authors, FS_FOOT);
-      this.text(FontManager.body(), authors, this.designW - MARGIN - width / this.scale, y + 0.1F, FS_FOOT,
+      this.text(FontManager.body(), authors, this.designW - MARGIN - width / this.scale, y, FS_FOOT,
             UiTheme.scaleAlpha(TEXT_FOOT_DIM, opacity));
    }
 
    private void drawTooltip() {
-      String label = null;
-      for (Spot spot : this.spots) {
-         if (spot.id != null && spot.id.equals(this.hoverId) && spot.tooltip != null) {
-            label = spot.tooltip;
+      boolean show = this.pendingAction == null && this.open >= 0.9F && this.hoverId != null
+            && System.nanoTime() - this.hoverSince >= 350000000L;
+      if (show && this.tooltipSpot == null) {
+         for (Spot spot : this.spots) {
+            if (spot.id.equals(this.hoverId) && spot.tooltip != null) this.tooltipSpot = spot;
          }
       }
-      boolean show = label != null && this.open > 0.9F;
-      this.tooltipAlpha = UiAnimation.smoothState("home.tip", show ? 1.0F : 0.0F, 18.0F);
-      if (!show || this.tooltipAlpha <= 0.02F || label == null) {
+      Spot spot = this.tooltipSpot;
+      if (spot == null) return;
+      show &= spot.id.equals(this.hoverId);
+      this.tooltipAlpha = UiAnimation.moveTowards(this.tooltipAlpha, show ? 1 : 0, show ? 7.5F : 10);
+      if (this.tooltipAlpha <= 0.004F) {
+         this.tooltipSpot = null;
          return;
       }
       InterFontUtil face = FontManager.body();
@@ -982,6 +979,7 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       }
       float padX = this.S(7.0F);
       float padY = this.S(4.0F);
+      String label = this.trimToWidth(face, spot.tooltip, FS_PILL, 168);
       float boxW = this.textWidth(face, label, FS_PILL) + padX * 2.0F;
       // The badge is sized from the face's own line box rather than from a multiple of the font size. The
       // old 1.55x guess was an estimate of the ascent/descent split, so wherever it was wrong the label sat
@@ -989,11 +987,19 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       // padding above and below is a property of the construction rather than a number that has to be tuned.
       float textH = this.textHeight(face, FS_PILL);
       float boxH = textH + padY * 2.0F;
-      float x = this.X(this.mouseDesignX) + this.S(11.0F);
-      float y = this.Y(this.mouseDesignY) + this.S(15.0F);
-      if (x + boxW > (float)this.width - this.S(4.0F)) {
-         x -= boxW + this.S(22.0F);
+      float x = this.X(spot.x + spot.width * 0.5F) - boxW * 0.5F;
+      float y = this.Y(spot.y + spot.height * 0.5F) - boxH * 0.5F;
+      if (spot.column == COLUMN_RIGHT) {
+         x = this.X(spot.x - 7) - boxW;
+      } else if (spot.column == COLUMN_LEFT) {
+         x = this.X(spot.x + spot.width + 7);
+      } else if (spot.column == COLUMN_CENTER) {
+         y = this.Y(ACTION_TOP + PITCH * 2 + PILL_H + 8);
+      } else {
+         y = this.Y(STRIP_MARGIN + STRIP_SIZE + 6);
       }
+      x = Math.max(this.S(6), Math.min(x, this.width - boxW - this.S(6)));
+      y += this.S(2 * (1 - this.tooltipAlpha));
       float radius = this.S(4.0F);
       // The ClickGUI tooltip material, plus one dark scrim underneath: the pill glass is meant to sit on the
       // overlay's captured backdrop, and out here it can land on the sunlit limb of the planet, where a
@@ -1014,16 +1020,13 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
    @Override
    public void mouseClicked(int mouseX, int mouseY, int mouseButton) throws java.io.IOException {
       super.mouseClicked(mouseX, mouseY, mouseButton);
-      if (mouseButton != 0 || this.open < 0.8F) {
+      if (mouseButton != 0 || this.open < 0.65F || this.pendingAction != null) {
          return;
       }
       String id = this.hitTest(this.toDesignX((float)mouseX), this.toDesignY((float)mouseY));
       if (id != null) {
-         try {
-            this.activate(id);
-         } catch (Throwable t) {
-            t.printStackTrace();
-         }
+         this.pendingAction = id;
+         this.exitStart = System.nanoTime();
       }
    }
 
@@ -1092,16 +1095,6 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       }
    }
 
-   private float hover(Spot spot) {
-      boolean active = spot.id != null && spot.id.equals(this.hoverId);
-      return UiAnimation.smoothState("home.hover." + spot.id, active ? 1.0F : 0.0F, 15.0F);
-   }
-
-   private float press(Spot spot) {
-      boolean active = spot.id != null && spot.id.equals(this.hoverId) && this.mouseDown;
-      return UiAnimation.smoothState("home.press." + spot.id, active ? 1.0F : 0.0F, 22.0F);
-   }
-
    // -------------------------------------------------------------------------------------------
    // Data
    // -------------------------------------------------------------------------------------------
@@ -1124,10 +1117,15 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       }
    }
 
-   private void loadServers() {
-      this.servers.clear();
+   private void releaseServerIcons() {
+      for (DynamicTexture icon : this.serverIcons.values()) icon.deleteGlTexture();
       this.serverIcons.clear();
       this.iconAttempted.clear();
+   }
+
+   private void loadServers() {
+      this.servers.clear();
+      this.releaseServerIcons();
       try {
          File file = new File(this.mc.mcDataDir, "servers.dat");
          if (!file.isFile()) {
@@ -1139,7 +1137,8 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
          }
          NBTTagList list = tag.getTagList("servers", 10);
          for (int i = 0; i < list.tagCount() && this.servers.size() < 4; i++) {
-            this.servers.add(ServerData.getServerDataFromNBTCompound(list.getCompoundTagAt(i)));
+            ServerData data = ServerData.getServerDataFromNBTCompound(list.getCompoundTagAt(i));
+            if (!data.serverIP.trim().isEmpty()) this.servers.add(data);
          }
          for (ServerData data : this.servers) {
             this.ensureServerIcon(data);
@@ -1319,8 +1318,8 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       float pen = startPen;
       float y = this.Y(designY);
 
-      int baseColor = UiTheme.lerpArgb(0xFF9AA3B5, accentColor, 0.42F);
-      int shineColor = UiTheme.lerpArgb(accentColor, 0xFFFFFFFF, 0.78F);
+      int baseColor = UiTheme.lerpArgb(0xFFF5F6FF, accentColor, 0.22F);
+      int shineColor = 0xFFFFFFFF;
 
       for (int i = 0; i < value.length(); i++) {
          String glyph = value.substring(i, i + 1);
@@ -1405,6 +1404,9 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       if (topA <= 0.002F && bottomA <= 0.002F) {
          return;
       }
+      // The vanilla 0.1 alpha cutoff otherwise leaves horizontal lines at both ends of the screen.
+      boolean wasAlpha = GlStateManager.isAlphaEnabled();
+      GlStateManager.disableAlpha();
       GlStateManager.disableTexture2D();
       GlStateManager.enableBlend();
       GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
@@ -1430,6 +1432,7 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       tessellator.draw();
       GlStateManager.shadeModel(prevShade);
       GlStateManager.enableTexture2D();
+      if (wasAlpha) GlStateManager.enableAlpha();
    }
 
    /** Straight two-colour mix, so the screen's whole palette stays in the constants above. */
@@ -1455,6 +1458,8 @@ public final class HomeMainMenuScreen extends AbstractMainMenuScreen {
       private final String detail;
       private final LucideIcon icon;
       private final String tooltip;
+      private float hover;
+      private float press;
 
       private Spot(String id, int kind, int column, float x, float y, float width, float height, String label,
             String detail, LucideIcon icon, String tooltip) {

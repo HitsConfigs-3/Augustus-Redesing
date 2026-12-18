@@ -256,6 +256,10 @@ public class DoubleValue extends Setting {
       }
    }
 
+   public boolean isModified() {
+      return Math.abs(getValue() - ((Number)this.v.getDefaultValue()).doubleValue()) > 0.00001;
+   }
+
    public double getValue() {
       return (Double)this.v.getValue();
    }

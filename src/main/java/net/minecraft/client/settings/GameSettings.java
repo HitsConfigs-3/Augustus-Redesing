@@ -1720,7 +1720,7 @@ public class GameSettings {
       }
    }
 
-   private void updateRenderClouds() {
+   public void updateRenderClouds() {
       switch (this.ofClouds) {
          case 1:
             this.clouds = 1;

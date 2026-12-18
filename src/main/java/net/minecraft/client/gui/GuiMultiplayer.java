@@ -5,7 +5,6 @@ import net.minecraft.client.network.LanServerDetector;
 import com.google.common.base.Splitter;
 import com.google.common.collect.Lists;
 import java.io.IOException;
-import java.util.List;
 import net.augustus.viaversion.MultiplayerProtocolMenu;
 import net.augustus.ui.multiplayer.ServerListHost;
 import net.augustus.discord.DiscordRpcManager;
@@ -44,15 +43,10 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
    private LanServerDetector.LanServerList lanServerList;
    private LanServerDetector.ThreadLanServerFind lanServerDetector;
    private boolean initialized;
+   private int layoutCount;
 
    public void moveServerUp(ServerListEntryNormal serverListEntryNormal, int n, boolean flag) {
-      int n2 = flag ? 0 : n - 1;
-      this.savedServerList.swapServers(n, n2);
-      if (this.serverListSelector.getSelectedSlotIndex() == n) {
-         this.selectServer(n2);
-      }
-
-      this.serverListSelector.loadInternetServers(this.savedServerList);
+      this.moveServer(n, flag ? 0 : n - 1);
    }
 
    public void connectToSelected() {
@@ -73,55 +67,58 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
 
    @Override
    public void initGui() {
-      this.layout = new PlaySelectionLayout(this.width, this.height, 18);
       MultiplayerProtocolMenu.getSidebar().initSidebar();
       DiscordRpcManager discordRpcManager = Augustus.getInstance().getDiscordRpcManager();
       discordRpcManager.updatePresence("Dream Visuals - Menu", DiscordRpcManager.DEFAULT_STATE);
       Keyboard.enableRepeatEvents(true);
-      this.buttonList.clear();
+      // Esc in an edit or direct-connect form can return without a confirmation callback.
+      this.deletingServer = this.addingServer = this.editingServer = this.directConnect = false;
       if (!this.initialized) {
          this.initialized = true;
          this.savedServerList = new ServerList(this.mc);
-         this.savedServerList.loadServerList();
          this.lanServerList = new LanServerDetector.LanServerList();
-
+         this.serverListSelector = new ServerSelectionList(this, this.mc, this.width, this.height, 0, this.height, PlaySelectionLayout.ROW);
+         this.serverListSelector.loadInternetServers(this.savedServerList);
+      }
+      if (this.lanServerDetector == null || !this.lanServerDetector.isAlive()) {
          try {
             this.lanServerDetector = new LanServerDetector.ThreadLanServerFind(this.lanServerList);
             this.lanServerDetector.start();
-         } catch (Exception e) {
+         } catch (IOException e) {
             LOGGER2.warn("Unable to start LAN server detection: " + e.getMessage());
          }
-
-         this.serverListSelector = new ServerSelectionList(this, this.mc, this.width, this.height, 42, this.height - 66, 40);
-         this.serverListSelector.loadInternetServers(this.savedServerList);
-      } else {
-         this.serverListSelector.setDimensions(this.width, this.height, 42, this.height - 66);
       }
+      this.layoutList();
+   }
 
+   private void layoutList() {
+      this.layoutCount = this.serverListSelector.getSize();
+      this.layout = new PlaySelectionLayout(this.width, this.height, true, this.layoutCount);
       this.layout.position(this.serverListSelector);
+      this.buttonList.clear();
       this.createButtons();
+      PlaySelectionLayout.reveal(this.serverListSelector, this.getSelectedSlotIndex());
    }
 
    public void selectServer(int n) {
+      if (n < 0 || n >= this.serverListSelector.getSize()) n = -1;
       this.serverListSelector.setSelectedSlotIndex(n);
       GuiListExtended.IGuiListEntry guiListEntry = n < 0 ? null : this.serverListSelector.getEntry(n);
-      this.btnSelectServer.enabled = false;
-      this.btnEditServer.enabled = false;
-      this.btnDeleteServer.enabled = false;
-      if (guiListEntry != null && !(guiListEntry instanceof ServerListEntryLanScan)) {
-         this.btnSelectServer.enabled = true;
-         if (guiListEntry instanceof ServerListEntryNormal) {
-            this.btnEditServer.enabled = true;
-            this.btnDeleteServer.enabled = true;
-         }
-      }
+      boolean saved = guiListEntry instanceof ServerListEntryNormal;
+      this.btnSelectServer.enabled = guiListEntry != null;
+      this.btnEditServer.enabled = this.btnDeleteServer.enabled = saved;
+      this.markBanned.visible = this.markBanned.enabled = saved && this.hasAccount();
+   }
+
+   private boolean hasAccount() {
+      return this.mc.getSession() != null && this.mc.getSession().getAccountEntry() != null;
    }
 
    @Override
    public void handleMouseInput() throws IOException {
       super.handleMouseInput();
       if (!MultiplayerProtocolMenu.getSidebar().handleMouseWheel()) {
-         this.serverListSelector.handleMouseInput();
+         this.serverListSelector.handleMouseInput(false);
       }
    }
 
@@ -135,28 +132,32 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
    public void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
       if (!MultiplayerProtocolMenu.getSidebar().mouseClicked(mouseX, mouseY, mouseButton)) {
          super.mouseClicked(mouseX, mouseY, mouseButton);
-         this.serverListSelector.mouseClicked(mouseX, mouseY, mouseButton);
+         if (mouseButton == 0) this.serverListSelector.mouseClicked(mouseX, mouseY, mouseButton);
       }
    }
 
    public void moveServerDown(ServerListEntryNormal serverListEntryNormal, int n, boolean flag) {
-      int n2 = flag ? this.savedServerList.countServers() - 1 : n + 1;
-      this.savedServerList.swapServers(n, n2);
-      if (this.serverListSelector.getSelectedSlotIndex() == n) {
-         this.selectServer(n2);
-      }
+      this.moveServer(n, flag ? this.savedServerList.countServers() - 1 : n + 1);
+   }
 
+   private void moveServer(int from, int to) {
+      if (from < 0 || to < 0 || from >= this.savedServerList.countServers() || to >= this.savedServerList.countServers()) return;
+      this.savedServerList.swapServers(from, to);
       this.serverListSelector.loadInternetServers(this.savedServerList);
+      this.selectServer(to);
+      PlaySelectionLayout.reveal(this.serverListSelector, to);
    }
 
    @Override
    public void updateScreen() {
       super.updateScreen();
-      if (this.lanServerList.getWasUpdated()) {
-         List lanServers = this.lanServerList.getLanServers();
-         this.lanServerList.setWasNotUpdated();
-         this.serverListSelector.setLanServerList(lanServers);
+      synchronized (this.lanServerList) {
+         if (this.lanServerList.getWasUpdated()) {
+            this.serverListSelector.setLanServerList(this.lanServerList.getLanServers());
+            this.lanServerList.setWasNotUpdated();
+         }
       }
+      if (this.layoutCount != this.serverListSelector.getSize()) this.layoutList();
 
       this.oldServerPinger.pingPendingNetworks();
    }
@@ -177,8 +178,8 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
          if (flag && guiListEntry instanceof ServerListEntryNormal) {
             this.savedServerList.removeServerData(this.serverListSelector.getSelectedSlotIndex());
             this.savedServerList.saveServerList();
-            this.serverListSelector.setSelectedSlotIndex(-1);
             this.serverListSelector.loadInternetServers(this.savedServerList);
+            this.serverListSelector.setSelectedSlotIndex(Math.min(n, this.serverListSelector.getSize() - 1));
          }
 
          this.mc.displayGuiScreen(this);
@@ -194,8 +195,8 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
          if (flag) {
             this.savedServerList.addServerData(this.selectedServer);
             this.savedServerList.saveServerList();
-            this.serverListSelector.setSelectedSlotIndex(-1);
             this.serverListSelector.loadInternetServers(this.savedServerList);
+            this.serverListSelector.setSelectedSlotIndex(this.savedServerList.countServers() - 1);
          }
 
          this.mc.displayGuiScreen(this);
@@ -203,9 +204,12 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
          this.editingServer = false;
          if (flag && guiListEntry instanceof ServerListEntryNormal) {
             ServerData serverData = ((ServerListEntryNormal)guiListEntry).getServerData();
-            serverData.serverName = this.selectedServer.serverName;
-            serverData.serverIP = this.selectedServer.serverIP;
-            serverData.copyFrom(this.selectedServer);
+            if (!serverData.serverIP.equals(this.selectedServer.serverIP)) {
+               this.selectedServer.setBase64EncodedIconData(null);
+               this.savedServerList.setServerData(this.getSelectedSlotIndex(), this.selectedServer);
+            } else {
+               serverData.copyFrom(this.selectedServer);
+            }
             this.savedServerList.saveServerList();
             this.serverListSelector.loadInternetServers(this.savedServerList);
          }
@@ -215,42 +219,21 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
    }
 
    public void createButtons() {
-      this.btnSelectServer = this.addAction(1, "selectServer.select", LucideIcon.LOGIN, 0, -1);
-      this.btnEditServer = this.addAction(7, "selectServer.edit", LucideIcon.FILE_TEXT, 1, 0);
-      this.btnDeleteServer = this.addAction(2, "selectServer.delete", LucideIcon.TRASH_2, 1, 1);
-      this.addAction(4, "selectServer.direct", LucideIcon.LINK, 2, 0);
-      this.addAction(3, "selectServer.add", LucideIcon.PLUS, 2, 1);
-      this.addAction(8, "selectServer.refresh", LucideIcon.REFRESH_CW, 3, 0);
-      this.markBanned = this.addAction(-1338, "Mark banned", LucideIcon.ALERT_TRIANGLE, 3, 1);
-      this.buttonList.add(this.layout.back(I18n.format("gui.cancel", new Object[0])));
-      this.selectServer(this.serverListSelector.getSelectedSlotIndex());
+      this.buttonList.add(this.layout.back());
+      this.buttonList.add(this.layout.tool(3, "selectServer.add", LucideIcon.PLUS));
+      this.buttonList.add(this.layout.tool(4, "selectServer.direct", LucideIcon.LINK));
+      this.buttonList.add(this.layout.tool(8, "selectServer.refresh", LucideIcon.REFRESH_CW));
+      this.btnSelectServer = this.addAction(1, "selectServer.select", LucideIcon.LOGIN);
+      this.btnEditServer = this.addAction(7, "selectServer.edit", LucideIcon.FILE_TEXT);
+      this.btnDeleteServer = this.addAction(2, "selectServer.delete", LucideIcon.TRASH_2);
+      this.markBanned = this.addAction(-1338, "augustus.play.markBanned", LucideIcon.ALERT_TRIANGLE);
+      this.selectServer(Math.max(0, Math.min(this.getSelectedSlotIndex(), this.layoutCount - 1)));
    }
 
-   private GuiButton addAction(int id, String label, LucideIcon icon, int row, int column) {
-      GuiButton button = this.layout.action(id, I18n.format(label, new Object[0]), icon, row, column);
+   private GuiButton addAction(int id, String label, LucideIcon icon) {
+      GuiButton button = this.layout.action(id, label, icon);
       this.buttonList.add(button);
       return button;
-   }
-
-   private void drawSelectionDetails() {
-      int index = this.getSelectedSlotIndex();
-      GuiListExtended.IGuiListEntry entry = index >= 0 && index < this.serverListSelector.getSize()
-            ? this.serverListSelector.getEntry(index) : null;
-      this.markBanned.enabled = entry instanceof ServerListEntryNormal && this.mc.getSession() != null
-            && this.mc.getSession().getAccountEntry() != null;
-      if (entry instanceof ServerListEntryNormal) {
-         ServerData server = ((ServerListEntryNormal)entry).getServerData();
-         long ping = server.pingToServer;
-         String status = !server.pinged || ping == -2 ? "Checking connection..."
-               : ping < 0 ? "Server unavailable" : ping + " ms";
-         this.layout.selection(server.serverName, this.mc.gameSettings.hideServerAddress ? I18n.format("selectServer.hiddenAddress", new Object[0])
-               : server.serverIP, status, server.pinged && ping == -1 ? 0xFFFCA5A5 : 0xFFD2D6E2);
-      } else if (entry instanceof ServerListEntryLanDetected) {
-         this.layout.selection(((ServerListEntryLanDetected)entry).getLanServer().getServerMotd(),
-               I18n.format("lanServer.title", new Object[0]), "", 0xFFD2D6E2);
-      } else {
-         this.layout.selection("No server selected", "Select a server, or add one below.", "", 0xFFD2D6E2);
-      }
    }
 
    private void connectToServer(ServerData serverData) {
@@ -266,26 +249,37 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
       }
 
       this.oldServerPinger.clearPendingNetworks();
+      if (this.savedServerList == null) return;
+      for (int i = 0; i < this.savedServerList.countServers(); i++) {
+         ServerData server = this.savedServerList.getServerData(i);
+         if (server.pingToServer == -2 || "Pinging...".equals(server.serverMOTD)) server.pinged = false;
+      }
    }
 
    @Override
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
       this.hoveringText = null;
-      this.layout.draw(this, I18n.format("multiplayer.title", new Object[0]), "Servers", this.serverListSelector.getSize() - 1);
+      this.layout.draw(this, I18n.format("multiplayer.title", new Object[0]), this.layoutCount,
+            this.lanServerDetector != null && this.lanServerDetector.isAlive());
       this.serverListSelector.drawScreen(mouseX, mouseY, partialTicks);
-      this.drawSelectionDetails();
       super.drawScreen(mouseX, mouseY, partialTicks);
+      this.layout.tooltips(this, mouseX, mouseY);
       this.renderHoveringText(this, mouseX, mouseY);
       MultiplayerProtocolMenu.getSidebar().drawSidebar(mouseX, mouseY, partialTicks);
    }
 
    private void refreshServerList() {
-      this.mc.displayGuiScreen(new GuiMultiplayer(this.parentScreen));
+      int index = this.getSelectedSlotIndex();
+      this.oldServerPinger.clearPendingNetworks();
+      this.savedServerList.loadServerList();
+      this.serverListSelector.loadInternetServers(this.savedServerList);
+      this.serverListSelector.setSelectedSlotIndex(index);
+      this.layoutList();
    }
 
    @Override
    public void actionPerformed(GuiButton button) throws IOException {
-      if (button.enabled) {
+      if (button.enabled && button.visible) {
          GuiListExtended.IGuiListEntry guiListEntry = this.serverListSelector.getSelectedSlotIndex() < 0 ? null : this.serverListSelector.getEntry(this.serverListSelector.getSelectedSlotIndex());
          if (button.id == 2 && guiListEntry instanceof ServerListEntryNormal) {
             String serverName = ((ServerListEntryNormal)guiListEntry).getServerData().serverName;
@@ -342,57 +336,24 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
 
    @Override
    public void keyTyped(char typedChar, int keyCode) throws IOException {
-      int selectedSlotIndex = this.serverListSelector.getSelectedSlotIndex();
-      GuiListExtended.IGuiListEntry guiListEntry = selectedSlotIndex < 0 ? null : this.serverListSelector.getEntry(selectedSlotIndex);
-      if (keyCode >= 2 && keyCode <= 10) {
-         int n = keyCode - 2;
-         if (n < this.serverListSelector.getSize()) {
-            this.selectServer(n);
-         }
-      }
-
-      if (keyCode == 63) {
+      int current = this.getSelectedSlotIndex();
+      int next = PlaySelectionLayout.navigation(keyCode, this.serverListSelector, current);
+      if (keyCode >= Keyboard.KEY_1 && keyCode <= Keyboard.KEY_9) next = keyCode - Keyboard.KEY_1;
+      if (keyCode == Keyboard.KEY_F5) {
          this.refreshServerList();
-      } else if (selectedSlotIndex >= 0) {
-         if (keyCode == 200) {
-            if (isShiftKeyDown()) {
-               if (selectedSlotIndex > 0 && guiListEntry instanceof ServerListEntryNormal) {
-                  this.savedServerList.swapServers(selectedSlotIndex, selectedSlotIndex - 1);
-                  this.selectServer(this.serverListSelector.getSelectedSlotIndex() - 1);
-                  this.serverListSelector.scrollBy(-this.serverListSelector.getSlotHeight());
-                  this.serverListSelector.loadInternetServers(this.savedServerList);
-               }
-            } else if (selectedSlotIndex > 0) {
-               this.selectServer(this.serverListSelector.getSelectedSlotIndex() - 1);
-               this.serverListSelector.scrollBy(-this.serverListSelector.getSlotHeight());
-               if (this.serverListSelector.getEntry(this.serverListSelector.getSelectedSlotIndex()) instanceof ServerListEntryLanScan
-                  && this.serverListSelector.getSelectedSlotIndex() > 0) {
-                  this.selectServer(this.serverListSelector.getSize() - 1);
-                  this.serverListSelector.scrollBy(-this.serverListSelector.getSlotHeight());
-               }
-            }
-         } else if (keyCode == 208) {
-            if (isShiftKeyDown()) {
-               if (selectedSlotIndex < this.savedServerList.countServers() - 1) {
-                  this.savedServerList.swapServers(selectedSlotIndex, selectedSlotIndex + 1);
-                  this.selectServer(selectedSlotIndex + 1);
-                  this.serverListSelector.scrollBy(this.serverListSelector.getSlotHeight());
-                  this.serverListSelector.loadInternetServers(this.savedServerList);
-               }
-            } else if (selectedSlotIndex < this.serverListSelector.getSize() - 1) {
-               this.selectServer(this.serverListSelector.getSelectedSlotIndex() + 1);
-               this.serverListSelector.scrollBy(this.serverListSelector.getSlotHeight());
-               if (this.serverListSelector.getEntry(this.serverListSelector.getSelectedSlotIndex()) instanceof ServerListEntryLanScan
-                  && this.serverListSelector.getSelectedSlotIndex() < this.serverListSelector.getSize() - 1) {
-                  this.selectServer(this.serverListSelector.getSelectedSlotIndex() + 1);
-                  this.serverListSelector.scrollBy(this.serverListSelector.getSlotHeight());
-               }
-            }
-         } else if (keyCode != 28 && keyCode != 156) {
-            super.keyTyped(typedChar, keyCode);
+      } else if (next >= 0 && next < this.serverListSelector.getSize()) {
+         if (isShiftKeyDown() && (keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN)) {
+            if (next != current) this.moveServer(current, next);
          } else {
-            this.actionPerformed(this.btnSelectServer);
+            this.selectServer(next);
+            PlaySelectionLayout.reveal(this.serverListSelector, next);
          }
+      } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+         this.actionPerformed(this.btnSelectServer);
+      } else if (keyCode == Keyboard.KEY_F2) {
+         this.actionPerformed(this.btnEditServer);
+      } else if (keyCode == Keyboard.KEY_DELETE) {
+         this.actionPerformed(this.btnDeleteServer);
       } else {
          super.keyTyped(typedChar, keyCode);
       }

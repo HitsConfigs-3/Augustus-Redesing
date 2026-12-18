@@ -48,7 +48,7 @@ import net.minecraft.network.PacketThreadUtil;
 import org.lwjgl.opengl.GL11;
 
 public class ConfigSystemPanel extends ClickGuiWindow {
-   private static final String CONFIGS_DIRECTORY = ClientPaths.CLIENT_DIR + File.separator + "configs";
+   static final String CONFIGS_DIRECTORY = ClientPaths.CLIENT_DIR + File.separator + "configs";
    private static final float MY_CONFIGS_HEADER_WIDTH = FontManager.consolas32.getStringWidth("Local Configs");
    private static final float CREATE_BUTTON_WIDTH = FontManager.consolas32.getStringWidth("Create");
    private static final float LOAD_BUTTON_WIDTH = FontManager.consolas32.getStringWidth("Load");
@@ -91,7 +91,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    private final ModernButton shareButton = new ModernButton();
    private final ModernButton importButton = new ModernButton();
    private int userConfigsScrollOffset = 0;
-   private AbstractConfigListItem selectedConfig;
+   private volatile AbstractConfigListItem selectedConfig;
    public CompletableFuture refreshFuture;
    private boolean initialLoadTriggered = false;
 
@@ -498,8 +498,9 @@ public class ConfigSystemPanel extends ClickGuiWindow {
 
    private void reloadAllConfigs() {
       this.scanLocalConfigDirectory();
-      if (this.selectedConfig != null) {
-         String name = this.selectedConfig.getConfigName();
+      AbstractConfigListItem selection = this.selectedConfig;
+      if (selection != null) {
+         String name = selection.getConfigName();
          this.selectedConfig = this.userConfigs.stream().filter(item -> item.getConfigName().equals(name)).findFirst().orElse(null);
       }
    }
@@ -546,14 +547,24 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    }
 
    public void loadSelectedConfig() {
-      if (this.selectedConfig != null) {
+      AbstractConfigListItem selected = this.selectedConfig;
+      if (selected != null && ConfigAutosave.flush(false)) {
          Augustus.getInstance().getConfigManager().snapshotAll();
-         Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(this.selectedConfig.getConfigName(), "configs");
+         Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(selected.getConfigName(), "configs");
+      } else if (selected != null) {
+         notifyConfigStatus("Could not save the current profile.", NotificationLevel.ERROR);
       }
    }
 
    public void unloadCurrentConfig() {
-      String unloadedName = this.selectedConfig != null ? this.selectedConfig.getConfigName() : "";
+      String unloadedName = ConfigAutosave.getActiveName();
+      if (unloadedName == null) return;
+      if (!ConfigAutosave.flush(false)) {
+         notifyConfigStatus("Could not save the current profile.", NotificationLevel.ERROR);
+         return;
+      }
+      // Stop autosave before disabling modules, or unloading rewrites the profile with everything off.
+      ConfigAutosave.clearActive();
       if (Augustus.getInstance() != null && Augustus.getInstance().getModuleManager() != null) {
          net.augustus.modules.ModuleManager mm = Augustus.getInstance().getModuleManager();
          for (Object obj : mm.getModules()) {
@@ -568,9 +579,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
                m.setToggled(false, false);
             }
          }
-         // Leaving the config: keep what is pending on disk first, then stop writing to that file.
-         Augustus.getInstance().getConfigManager().moduleConfigStorage.unloadActiveConfig();
-         Augustus.getInstance().getConfigManager().saveAllAsync();
+          Augustus.getInstance().getConfigManager().saveAllAsync();
       }
       this.selectedConfig = null;
       ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
@@ -609,20 +618,23 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    }
 
    public void deleteSelectedConfig() {
-      if (this.selectedConfig != null) {
-         String configName = this.selectedConfig.getConfigName();
-         if (this.refreshFuture == null || this.refreshFuture.isDone()) {
-            this.refreshFuture = CompletableFuture.runAsync(() -> {
-               if (this.selectedConfig != null) {
-                  ClientFileUtil.moveToTrashOrDelete(new File(CONFIGS_DIRECTORY + File.separator + this.selectedConfig.getConfigName() + ".json"));
-                  this.selectedConfig = null;
-               }
-               this.reloadAllConfigs();
-            });
-            ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
-            notifyConfigStatus("Config moved to trash bin: §c" + configName, NotificationLevel.ERROR);
-         }
+      AbstractConfigListItem selected = selectedConfig;
+      if (selected == null || refreshFuture != null && !refreshFuture.isDone()) return;
+      String name = selected.getConfigName();
+      if (name.equalsIgnoreCase(ConfigAutosave.getActiveName())) {
+         notifyConfigStatus("Unload this profile before deleting it.", NotificationLevel.WARNING);
+         return;
       }
+      File file = new File(CONFIGS_DIRECTORY, name + ".json");
+      ClientFileUtil.moveToTrashOrDelete(file);
+      if (file.exists()) {
+         notifyConfigStatus("Could not delete " + name, NotificationLevel.ERROR);
+         return;
+      }
+      selectedConfig = null;
+      removeConfigEntryForFile(file);
+      ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
+      notifyConfigStatus("Deleted: " + name, NotificationLevel.INFO);
    }
 
    // ---------------------------------------------------------------------------------------------
@@ -636,42 +648,36 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       return this.selectedConfig != null;
    }
 
-   /**
-    * Serializes the selected config through the same serializer the Save button uses, encodes it as a
-    * self-contained share code, and hands out a <b>link</b> to it: the code is uploaded and the URL that
-    * comes back is copied to the clipboard.
-    *
-    * <p>WHY {@code buildConfigJson} and not a fresh serializer: that call is exactly what
-    * {@code ModuleConfigStorage.saveConfig} writes to disk, so a shared code carries the same JSON a saved
-    * config file would - the share feature never invents a format of its own and can never drift from Save.
-    * It also encodes the live state rather than whatever was last written to disk, which is what a user
-    * means by "share the config I have selected".
-    *
-    * <p>Threading: the serialization below runs on the caller (render) thread - it touches no file and no
-    * network, only Gson, and costs one Save. The upload that follows is off-thread
-    * ({@link ConfigShareLink}) and answers on the Minecraft thread; if it cannot reach a host, the raw code
-    * is copied instead, so sharing still works with the network down.
-    */
    public void shareSelectedConfig() {
+      shareSelectedConfig(true);
+   }
+
+   /** Sharing a selection must never serialize an unrelated, currently active profile. */
+   public void shareSelectedConfig(boolean online) {
       AbstractConfigListItem selected = this.selectedConfig;
       if (selected == null) {
          notifyConfigStatus("Selecciona una config para compartirla", NotificationLevel.WARNING);
          return;
       }
 
-      String code;
-      try {
-         ModuleConfigStorage storage = Augustus.getInstance().getConfigManager().moduleConfigStorage;
-         JsonObject json = storage.buildConfigJson(selected.getConfigName(), selected.isEditable());
-         if (json == null) {
-            throw new IllegalStateException("el serializador devolvió null");
-         }
-         code = ConfigShareCodec.encode(json.toString());
-      } catch (Throwable failure) {
-         notifyConfigStatus("No se pudo generar el código de la config: §c" + describe(failure), NotificationLevel.ERROR);
-         return;
-      }
+      String name = selected.getConfigName();
+      ModuleConfigStorage storage = Augustus.getInstance().getConfigManager().moduleConfigStorage;
+      notifyConfigStatus("Reading " + name + "…", NotificationLevel.INFO);
+      CompletableFuture.supplyAsync(() -> ConfigShareCodec.encode(ConfigHubData.read(storage, name, null).toString()))
+         .whenComplete((code, failure) -> PacketThreadUtil.runOnMainThreadImmediate(() -> {
+            if (failure != null) {
+               notifyConfigStatus("Cannot share " + name + ": " + describe(failure), NotificationLevel.ERROR);
+            } else if (online) {
+               this.shareLink(code);
+            } else if (copyToClipboard(code)) {
+               notifyConfigStatus("Code copied: " + name, NotificationLevel.INFO);
+            } else {
+               notifyConfigStatus("Clipboard unavailable", NotificationLevel.ERROR);
+            }
+         }));
+   }
 
+   private void shareLink(String code) {
       ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
       // The thing that gets copied is a LINK, not the code: a real config is ~250 000 characters of Base64 and
       // no chat client survives that (see ConfigShareLink for the full reasoning and the hosts involved).
@@ -739,10 +745,28 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          throw new IllegalArgumentException("El JSON de la config no se pudo leer (está incompleto o dañado)");
       }
 
-      String name = this.uniqueImportedConfigName(sanitizeImportedConfigName(suggestedImportedConfigName(json)));
+      return writeNewProfile(json, suggestedImportedConfigName(json));
+   }
+
+   public String previewSharedConfig(String text) {
+      JsonObject json = new JsonParser().parse(text).getAsJsonObject();
+      int count = ConfigHubData.modules(json).entrySet().size();
+      String name = sanitizeImportedConfigName(suggestedImportedConfigName(json));
+      String version = "2";
       if (json.has("Config_Header") && json.get("Config_Header").isJsonObject()) {
-         json.getAsJsonObject("Config_Header").addProperty("Config_Name", name);
+         JsonObject header = json.getAsJsonObject("Config_Header");
+         if (header.has("Config_Version")) version = header.get("Config_Version").getAsString();
       }
+      return ("2".equals(version) ? "" : "Formato distinto · ") + name + " · " + count + " módulos · v" + version;
+   }
+
+   synchronized String writeNewProfile(JsonObject json, String suggestedName) {
+      ConfigHubData.modules(json);
+      String name = this.uniqueImportedConfigName(sanitizeImportedConfigName(suggestedName));
+      if (!json.has("Config_Header") || !json.get("Config_Header").isJsonObject()) {
+         json.add("Config_Header", new JsonObject());
+      }
+      json.getAsJsonObject("Config_Header").addProperty("Config_Name", name);
 
       File target = new File(CONFIGS_DIRECTORY, name + ".json");
       try {

@@ -188,6 +188,10 @@ public final class SoundsViewHelper {
       boolean searching = !needle.isEmpty();
 
       if (tab == TAB_MIXER || searching) {
+         SoundSection master = new SoundSection("snd_master", "Master & client");
+         addIfMatches(master.categories, SoundCategory.MASTER, needle);
+         addIfMatches(master.categories, SoundCategory.AUGUSTUS, needle);
+         if (!master.categories.isEmpty()) out.add(master);
          SoundSection env = new SoundSection("snd_env", "Music & Environment");
          addIfMatches(env.categories, SoundCategory.MUSIC, needle);
          addIfMatches(env.categories, SoundCategory.RECORDS, needle);

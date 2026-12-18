@@ -1,15 +1,15 @@
 package net.minecraft.client.gui;
 
 import java.io.IOException;
-import net.augustus.ui.VanillaScreenText;
-import net.minecraft.client.resources.I18n;
-import net.minecraft.world.storage.ISaveFormat;
+import net.augustus.ui.modern.render.LucideIcon;
 import net.minecraft.world.storage.WorldInfo;
 import org.lwjgl.input.Keyboard;
 
 public class GuiRenameWorld extends GuiScreen {
    private GuiTextField nameEdit;
    private final String saveName;
+   private PlayFormLayout form;
+   private GuiButton submit;
 
    @Override
    public void onGuiClosed() {
@@ -20,12 +20,18 @@ public class GuiRenameWorld extends GuiScreen {
    public void initGui() {
       Keyboard.enableRepeatEvents(true);
       this.buttonList.clear();
-      this.buttonList.add(new GuiButton(0, this.width / 2 - 100, this.height / 4 + 96 + 12, I18n.format("selectWorld.renameButton", new Object[0])));
-      this.buttonList.add(new GuiButton(1, this.width / 2 - 100, this.height / 4 + 120 + 12, I18n.format("gui.cancel", new Object[0])));
-      String worldName = this.mc.getSaveLoader().getWorldInfo(this.saveName).getWorldName();
-      this.nameEdit = new GuiTextField(2, this.fontRendererObj, this.width / 2 - 100, 60, 200, 20);
+      WorldInfo info = this.mc.getSaveLoader().getWorldInfo(this.saveName);
+      if (info == null) {
+         this.mc.displayGuiScreen(new GuiErrorScreen(PlaySelectionLayout.label("loadError"), this.saveName));
+         return;
+      }
+      this.form = new PlayFormLayout(this, 58, 48);
+      this.submit = form.footer("selectWorld.renameButton", LucideIcon.CHECK);
+      boolean firstVisit = this.nameEdit == null;
+      this.nameEdit = form.field(2, form.firstY, info.getWorldName(), 64, this.nameEdit);
       this.nameEdit.setFocused(true);
-      this.nameEdit.setText(worldName);
+      if (firstVisit) this.nameEdit.setSelectionPos(0);
+      this.submit.enabled = !this.nameEdit.getText().trim().isEmpty();
    }
 
    @Override
@@ -60,20 +66,23 @@ public class GuiRenameWorld extends GuiScreen {
 
    @Override
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-      this.drawDefaultBackground();
-      VanillaScreenText.drawCenteredOnScreen(this.width, I18n.format("selectWorld.renameTitle", new Object[0]), 20, 16777215);
-      // Field caption in the client face; anchor and the 10526880 grey are unchanged.
-      VanillaScreenText.drawString(I18n.format("selectWorld.enterName", new Object[0]), this.width / 2 - 100, 47, 10526880);
-      this.nameEdit.drawTextBox();
+      this.form.draw("selectWorld.renameTitle");
+      this.form.label("selectWorld.enterName", form.firstY);
+      this.nameEdit.drawTextBoxWithShadowOption(false);
+      this.form.hint(submit.enabled ? PlayFormLayout.text("selectWorld.resultFolder") + " " + saveName
+            : PlaySelectionLayout.label("nameRequired"), form.firstY + form.controlH + 4, !submit.enabled);
       super.drawScreen(mouseX, mouseY, partialTicks);
    }
 
    @Override
    public void keyTyped(char typedChar, int keyCode) throws IOException {
-      this.nameEdit.textboxKeyTyped(typedChar, keyCode);
-      ((GuiButton)this.buttonList.get(0)).enabled = this.nameEdit.getText().trim().length() > 0;
-      if (keyCode == 28 || keyCode == 156) {
-         this.actionPerformed((GuiButton)this.buttonList.get(0));
+      if (keyCode == Keyboard.KEY_ESCAPE) {
+         super.keyTyped(typedChar, keyCode);
+      } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+         this.actionPerformed(this.submit);
+      } else {
+         this.nameEdit.textboxKeyTyped(typedChar, keyCode);
+         this.submit.enabled = !this.nameEdit.getText().trim().isEmpty();
       }
    }
 

@@ -84,10 +84,11 @@ public final class ClientSettingsCatalog {
       ClientSettings cs = ClientManagers.moduleManager.clientSettings;
 
       if (tab == TAB_THEME_GLASS) {
-         // Theme Preset, Blur Intensity, and Glass Opacity live in the top Bento Cards
-         // so they are always reachable without duplicating controls in this section.
          ClientSection themeSec = new ClientSection("cs_theme", "Glass Material & Style");
+         if (cc != null) themeSec.items.add(item("theme_preset", "Theme preset", cc.themePreset, ItemKind.DROPDOWN, cc));
          if (cg != null) {
+            themeSec.items.add(item("cg_blur", "Blur intensity", cg.blurIntensity, ItemKind.SLIDER_STEPPER, null));
+            themeSec.items.add(item("cg_opacity", "Glass opacity", cg.glassOpacity, ItemKind.SLIDER_STEPPER, null));
             themeSec.items.add(item("cg_darkness", "Glass Darkness", cg.glassDarkness, ItemKind.SLIDER_STEPPER, null));
             themeSec.items.add(item("cg_radius", "Corner Radius", cg.cornerRadius, ItemKind.SLIDER_STEPPER, null));
             themeSec.items.add(item("cg_outline", "Crystal Outline", cg.outline, ItemKind.SWITCH, null));
@@ -127,6 +128,7 @@ public final class ClientSettingsCatalog {
          ClientSection menuSec = new ClientSection("cs_menu", "Menu & Background");
          if (cs != null) {
             menuSec.items.add(item("cs_side_menu", "Modern Side Menu", cs.sideMainMenu, ItemKind.SWITCH, null));
+            menuSec.items.add(item("cs_pause_menu", "Pause Menu Style", cs.pauseMenuStyle, ItemKind.BUTTON_GROUP, null));
             menuSec.items.add(item("cs_custom_bg", "Custom Background", cs.customBackground, ItemKind.SWITCH, null));
             menuSec.items.add(item("cs_mouse_bg", "Mouse Input on BG", cs.mouseInputsOnBackgrounds, ItemKind.SWITCH, null));
             menuSec.items.add(item("cs_hide_acc", "Hide Account Info", cs.hideMainMenuAccountInfos, ItemKind.SWITCH, null));

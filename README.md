@@ -47,8 +47,8 @@ sistema de configuración, gestión de eventos, hacks) es de su autor y colabora
 - **Origen original del cliente Augustus:** [yxzeroo/openaugustus](https://github.com/yxzeroo/openaugustus) (así lo acredita el README de OpenAugustus)
 - Comunidad del cliente: https://discord.gg/skidsolutions
 
-Este repositorio es un **derivado** de OpenAugustus. El rediseño es **exclusivamente visual**: no se ha
-alterado la lógica de ningún módulo, ni los ajustes, ni el formato de configuración.
+Este repositorio es un **derivado** de OpenAugustus. La beta incluye el rediseño visual, perfiles
+de vídeo, una prueba de rendimiento y ajustes de sonido para bloqueos.
 
 Minecraft es una marca de Mojang Studios. Este proyecto no está afiliado ni respaldado por Mojang.
 
@@ -127,6 +127,22 @@ Ejecuta directamente `src/main/java/Start.java` (o `StartMinecraftDirectory.java
 
 ---
 
+## Comparar perfiles de vídeo
+
+En **Opciones → Vídeo → Rendimiento** puedes elegir Ligero (4 chunks), Equilibrado
+(8) o Alta calidad (12). **Personalizado** recupera la distancia, los gráficos,
+las partículas, las sombras de entidades y la oclusión ambiental que tenías antes
+del primer cambio. La copia se guarda en `augustus/settings/custom-video.properties`
+dentro de la carpeta del juego hasta que la restaures.
+
+En un mundo, pulsa **Probar 30 s**. Tras 3 segundos de preparación se miden 30
+segundos de juego activo. Los menús y la pérdida de foco pausan la prueba.
+Puedes cancelarla en la misma pestaña. Allí verás las dos últimas mediciones
+de la sesión: FPS medios, `1% low` y tiempo medio por fotograma en milisegundos.
+El `1% low` se calcula a partir del tiempo medio del 1% de fotogramas más lentos.
+Repite el mismo recorrido con la misma resolución, límite de FPS y sincronización
+vertical para comparar perfiles.
+
 ## Cómo compilar
 
 ```powershell
@@ -140,7 +156,7 @@ Ejecuta directamente `src/main/java/Start.java` (o `StartMinecraftDirectory.java
 
 ## Qué cambia respecto al cliente original
 
-Solo la capa de presentación. En concreto:
+En la capa de presentación:
 
 - **Cristal sólido**: superficies oscuras con desenfoque **gaussiano multipaso real** (pirámide Kawase)
   sobre *framebuffers*, no una transparencia falsa.
@@ -151,8 +167,7 @@ Solo la capa de presentación. En concreto:
 - **Animaciones de apertura y cierre** con envolvente exponencial, sin saltos ni parpadeos.
 - **Escala de GUI** como zoom interno del contenido, con recorte y scroll correctos.
 
-Lo que **no** cambia: la lógica de los módulos, los valores y nombres de los ajustes, los keybinds, el
-formato de los ficheros de configuración y las claves persistidas (`X`, `Y`, `Width`, `Height`,
+El rediseño mantiene las claves de posición y tamaño persistidas (`X`, `Y`, `Width`, `Height`,
 `WindowX`, `WindowY`, `WindowWidth`, `WindowHeight`, `Visible`, `FullScreen`).
 
 ---

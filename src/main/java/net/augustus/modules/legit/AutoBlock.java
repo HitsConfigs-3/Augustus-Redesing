@@ -4,6 +4,7 @@ import java.awt.Color;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.augustus.modules.Categorys;
 import net.augustus.modules.Module;
+import net.augustus.modules.combat.helper.BlockhitSound;
 import net.augustus.events.listeners.ClickListener;
 import net.augustus.settings.RandomizedRangeSettings;
 import net.augustus.ClientManagers;
@@ -42,6 +43,7 @@ public class AutoBlock extends Module implements ClickListener, PacketDelayListe
    private final BooleanValue onlyOnRightClick;
    private final BooleanValue forceHit;
    private final BooleanValue interactAutoBlock;
+   public final BlockhitSound.Settings blockhitSound;
    private final TargetSelectionSettings targetSelectionSettings;
    private final AtomicBoolean active;
    private EntityLivingBase target;
@@ -64,6 +66,7 @@ public class AutoBlock extends Module implements ClickListener, PacketDelayListe
       this.onlyOnRightClick = (BooleanValue)(new BooleanValue(this, "OnlyOnRightClick", true)).markVisualOnly();
       this.forceHit = new BooleanValue(this, "ForceHit", true);
       this.interactAutoBlock = new BooleanValue(this, "InteractAutoBlock", true);
+      this.blockhitSound = new BlockhitSound.Settings(this, null);
       this.targetSelectionSettings = new TargetSelectionSettings(this, TargetFilterPresets.createCombatFilter());
       this.active = new AtomicBoolean(false);
       this.targetResetTimer = new TimeHelper();
@@ -209,7 +212,7 @@ public class AutoBlock extends Module implements ClickListener, PacketDelayListe
       return this.isRightClickSatisfied() && this.isHoldingSword() && this.target != null && this.isKillAuraNotBlocking();
    }
 
-   private boolean isKillAuraNotBlocking() {
+   public boolean isKillAuraNotBlocking() {
       return !ClientManagers.moduleManager.killAura.isToggled() || ClientManagers.moduleManager.killAura.target == null || ClientManagers.moduleManager.killAura.blockMode.getSelectedValue().equals("None");
    }
 

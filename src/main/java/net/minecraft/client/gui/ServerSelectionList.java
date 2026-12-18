@@ -11,7 +11,6 @@ public class ServerSelectionList extends GuiListExtended {
    private final GuiMultiplayer owner;
    private final List serverListInternet = Lists.newArrayList();
    private final CopyOnWriteArrayList serverListLan = new CopyOnWriteArrayList();
-   private final GuiListExtended.IGuiListEntry lanScanEntry = new ServerListEntryLanScan();
    private int selectedSlotIndex = -1;
 
    public void loadInternetServers(ServerList serverList) {
@@ -29,7 +28,7 @@ public class ServerSelectionList extends GuiListExtended {
 
    @Override
    public int getSize() {
-      return this.serverListInternet.size() + 1 + this.serverListLan.size();
+      return this.serverListInternet.size() + this.serverListLan.size();
    }
 
    public int getSelectedSlotIndex() {
@@ -43,7 +42,12 @@ public class ServerSelectionList extends GuiListExtended {
 
    @Override
    public int getListWidth() {
-       return this.width - 14;
+        return this.width - 14;
+   }
+
+   @Override
+   public int getSlotIndexFromScreenCoords(int x, int y) {
+      return PlaySelectionLayout.insideRow(this, y) ? super.getSlotIndexFromScreenCoords(x, y) : -1;
    }
 
    @Override
@@ -56,8 +60,7 @@ public class ServerSelectionList extends GuiListExtended {
       if (n < this.serverListInternet.size()) {
          return (GuiListExtended.IGuiListEntry)this.serverListInternet.get(n);
       } else {
-         n -= this.serverListInternet.size();
-         return n == 0 ? this.lanScanEntry : (GuiListExtended.IGuiListEntry)this.serverListLan.get(--n);
+         return (GuiListExtended.IGuiListEntry)this.serverListLan.get(n - this.serverListInternet.size());
       }
    }
 

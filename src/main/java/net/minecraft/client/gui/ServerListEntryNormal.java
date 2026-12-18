@@ -13,10 +13,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.function.Consumer;
-import java.awt.image.BufferedImage;
-import net.augustus.font.FontManager;
-import net.augustus.ui.VanillaScreenText;
-import net.augustus.ui.modern.font.InterFontUtil;
+import net.augustus.ui.menu.HomeServerStatus;
+import net.augustus.ui.modern.render.LucideIcon;
 import net.augustus.ui.modern.render.MenuScreenSkin;
 import net.augustus.ui.menu.ClientMenuTab;
 import net.augustus.ui.modern.render.UiAnimation;
@@ -50,6 +48,9 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
    private DynamicTexture icon;
    private long lastClickTime;
    private Consumer onPingComplete;
+   private final String shortcutName;
+   private static final int ICON_PAD = 8;
+   private static final int ICON_TOP = 6;
 
    public ServerData getServerData() {
       return this.serverData;
@@ -63,6 +64,7 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
       this.owner = serverListHost;
       this.serverData = serverData2;
       this.mc = Minecraft.getMinecraft();
+      this.shortcutName = serverListHost instanceof GuiMultiplayer ? HomeServerStatus.displayName(serverData2) : serverData2.serverName;
       this.serverIcon = new ResourceLocation("servers/" + serverData2.serverIP + "/icon");
       this.icon = (DynamicTexture)this.mc.getTextureManager().getTexture(this.serverIcon);
    }
@@ -91,10 +93,11 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
          this.icon = null;
       } else {
          ByteBuf buf = Unpooled.copiedBuffer(this.serverData.getBase64EncodedIconData(), Charsets.UTF_8);
-         ByteBuf buf2 = Base64.decode(buf);
+         ByteBuf buf2 = null;
 
          BufferedImage image;
          try {
+            buf2 = Base64.decode(buf);
             image = TextureUtil.readBufferedImage(new ByteBufInputStream(buf2));
             Validate.validState(image.getWidth() == 64, "Must be 64 pixels wide", new Object[0]);
             Validate.validState(image.getHeight() == 64, "Must be 64 pixels high", new Object[0]);
@@ -104,7 +107,7 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
             return;
          } finally {
             buf.release();
-            buf2.release();
+            if (buf2 != null) buf2.release();
          }
 
          if (this.icon == null) {
@@ -165,11 +168,17 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
       float rowW = (float)n4;
       float rowH = (float)n5;
       String hoverKey = "augustus.multiplayer.server." + n;
-      if (this.owner instanceof GuiMultiplayer) {
+      boolean playMenu = this.owner instanceof GuiMultiplayer && this.mc.currentScreen == this.owner;
+      String banMode = this.mc.getSession() != null && this.mc.getSession().getAccountEntry() != null
+            ? Augustus.getInstance().getModuleManager().clientSettings.banStatistics.getSelectedValue() : "None";
+      int leftPad = playMenu ? ICON_PAD + ("Left".equals(banMode) ? 25 : 0) : 0;
+      if (playMenu) {
          boolean selected = ((GuiMultiplayer)this.owner).getSelectedSlotIndex() == n;
-         ClientMenuTab.menuSelection(rowX, rowY, rowW, rowH, selected,
+         PlaySelectionLayout.row(rowX, rowY, rowW, rowH, selected,
                UiTheme.smoothState(hoverKey, flag ? 1.0F : 0.0F));
-         ClientMenuTab.menuRowRule(rowX, rowY + rowH, rowW);
+         n2 += leftPad;
+         n3 += ICON_TOP;
+         n4 -= leftPad + 7 + ("Right".equals(banMode) ? 26 : 0);
       } else MenuScreenSkin.drawOptionSurface(
          rowX,
          rowY,
@@ -196,27 +205,51 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
       String str = flag4
          ? EnumChatFormatting.DARK_RED + (this.serverData.gameVersion == null ? "1.8.8" : this.serverData.gameVersion)
          : (this.serverData.populationInfo == null ? "" : this.serverData.populationInfo);
-      int stringWidth = this.mc.fontRendererObj.getStringWidth(str);
+      if (playMenu) {
+         str = EnumChatFormatting.getTextWithoutFormattingCodes(str);
+         // Some networks report a maximum of zero when the player cap is undisclosed.
+         str = str.replaceFirst("\\s*/\\s*0$", "");
+         str = ClientMenuTab.menuFit(str, n4 * 0.34F);
+      }
+      int stringWidth = playMenu ? (int)Math.ceil(ClientMenuTab.menuTextWidth(str)) : this.mc.fontRendererObj.getStringWidth(str);
       int rightBadgeX = n2 + n4 - stringWidth - 18;
-      this.mc.fontRendererObj.drawString(str, rightBadgeX, n3 + 3, 8421504);
+      if (playMenu) {
+         ClientMenuTab.menuText(str, rightBadgeX, n3, flag4 ? 0xFFFFADB5 : ClientMenuTab.TEXT_SUB);
+      } else {
+         this.mc.fontRendererObj.drawString(str, rightBadgeX, n3 + 3, 8421504);
+      }
 
       int textLeft = n2 + 36;
       int nameMaxW = Math.max(40, rightBadgeX - textLeft - 6);
       String serverName = this.serverData.serverName == null ? "" : this.serverData.serverName;
-      if (this.mc.fontRendererObj.getStringWidth(serverName) > nameMaxW) {
+      if (!playMenu && this.mc.fontRendererObj.getStringWidth(serverName) > nameMaxW) {
          serverName = this.mc.fontRendererObj.trimStringToWidth(serverName, nameMaxW - this.mc.fontRendererObj.getStringWidth("...")) + "...";
       }
-      if (this.owner instanceof GuiMultiplayer) {
-         ClientMenuTab.menuText(ClientMenuTab.menuFit(serverName, nameMaxW),
-               textLeft, n3 + 3, 0xFFF8FAFC);
+      if (playMenu) {
+         boolean hideAddress = this.mc.gameSettings.hideServerAddress;
+         String name = ClientMenuTab.menuFit(hideAddress ? serverName : this.shortcutName, nameMaxW);
+         ClientMenuTab.menuText(name, textLeft, n3, 0xFFF8FAFC);
+         float addressX = textLeft + ClientMenuTab.menuTextWidth(name) + 9;
+         if (!hideAddress && !name.equals(this.serverData.serverIP) && rightBadgeX - addressX > 55) {
+            ClientMenuTab.menuSmallText(ClientMenuTab.menuFit(ClientMenuTab.menuSmallFont(), this.serverData.serverIP,
+                  rightBadgeX - addressX - 6), addressX, n3 + 1, ClientMenuTab.TEXT_SUB);
+         }
       } else {
          this.mc.fontRendererObj.drawString(serverName, textLeft, n3 + 3, 16777215);
       }
 
-      int motdMaxW = Math.max(60, n4 - 44);
-      List list = this.mc.fontRendererObj.listFormattedStringToWidth(this.serverData.serverMOTD == null ? "" : this.serverData.serverMOTD, motdMaxW);
-      for (int i = 0; i < Math.min(list.size(), 2); i++) {
-         this.mc.fontRendererObj.drawString((String)list.get(i), textLeft, n3 + 14 + this.mc.fontRendererObj.FONT_HEIGHT * i, 8421504);
+      long ping = this.serverData.pingToServer;
+      boolean checking = ping == -2 || ping < 0 && "Pinging...".equals(this.serverData.serverMOTD);
+      int motdMaxW = Math.max(60, n4 - (playMenu ? 98 : 44));
+      if (playMenu && ping < 0) {
+         String message = PlaySelectionLayout.label(checking ? "checking" : "retry");
+         ClientMenuTab.menuSmallText(ClientMenuTab.menuFit(ClientMenuTab.menuSmallFont(), message, motdMaxW),
+               textLeft, n3 + 19, ClientMenuTab.TEXT_SUB);
+      } else {
+         List list = this.mc.fontRendererObj.listFormattedStringToWidth(this.serverData.serverMOTD == null ? "" : this.serverData.serverMOTD, motdMaxW);
+         for (int i = 0; i < Math.min(list.size(), 2); i++) {
+            this.mc.fontRendererObj.drawString((String)list.get(i), textLeft, n3 + 14 + this.mc.fontRendererObj.FONT_HEIGHT * i, 8421504);
+         }
       }
       byte b = 0;
       String str2 = null;
@@ -226,7 +259,7 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
          n8 = 5;
          str3 = flag2 ? "Client out of date!" : "Server out of date!";
          str2 = this.serverData.playerList;
-      } else if (this.serverData.pinged && this.serverData.pingToServer != -2L) {
+      } else if (this.serverData.pinged && !checking) {
          if (this.serverData.pingToServer < 0L) {
             n8 = 5;
          } else if (this.serverData.pingToServer < 150L) {
@@ -259,7 +292,12 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
 
       GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
       this.mc.getTextureManager().bindTexture(Gui.icons);
-      Gui.drawModalRectWithCustomSizedTexture(n2 + n4 - 15, n3, (float)(b * 10), (float)(176 + n8 * 8), 10, 8, 256.0F, 256.0F);
+      Gui.drawModalRectWithCustomSizedTexture(n2 + n4 - 15, n3 + (playMenu ? 1 : 0), (float)(b * 10), (float)(176 + n8 * 8), 10, 8, 256.0F, 256.0F);
+      if (playMenu) {
+         String state = checking ? "..." : ping < 0 ? PlaySelectionLayout.label("offline") : ping + " ms";
+         int color = checking ? ClientMenuTab.TEXT_SUB : ping < 0 ? 0xFFFFADB5 : ping < 150 ? 0xFF8CE4C4 : 0xFFFFD28B;
+         ClientMenuTab.menuSmallText(state, n2 + n4 - 5 - ClientMenuTab.menuSmallFont().getStringWidth(state), n3 + 19, color);
+      }
       if (this.serverData.getBase64EncodedIconData() != null && !this.serverData.getBase64EncodedIconData().equals(this.lastIconB64)) {
          this.lastIconB64 = this.serverData.getBase64EncodedIconData();
          this.prepareServerIcon();
@@ -271,19 +309,21 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
 
       if (this.icon != null) {
          this.drawTextureAt(n2, n3, 30.0F, 30.0F, this.serverIcon);
+      } else if (playMenu) {
+         LucideIcon.SERVER.drawCentered(n2 + 15, n3 + 16, 17, ClientMenuTab.TEXT_SUB);
       } else {
          this.drawTextureAt(n2, n3, 30.0F, 30.0F, UNKNOWN_SERVER);
       }
 
       int n9 = n6 - n2;
       int n10 = n7 - n3;
-      if (n9 >= n4 - 15 && n9 <= n4 - 5 && n10 >= 0 && n10 <= 8) {
+      if ((!playMenu || flag) && n9 >= n4 - 15 && n9 <= n4 - 5 && n10 >= 0 && n10 <= 10) {
          if (this.serverData.gameVersion != null && !flag4) {
             str3 = str3 + "\n" + this.serverData.gameVersion;
          }
 
          this.owner.setHoveringText(str3);
-      } else if (n9 >= n4 - stringWidth - 15 - 2 && n9 <= n4 - 15 - 2 && n10 >= 0 && n10 <= 8) {
+      } else if ((!playMenu || flag) && n9 >= n4 - stringWidth - 18 && n9 <= n4 - 18 && n10 >= 0 && n10 <= 10) {
          this.owner.setHoveringText(str2);
       }
 
@@ -318,7 +358,7 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
          }
       }
 
-      if (this.onPingComplete != null && !this.serverData.populationInfo.isEmpty()) {
+      if (this.onPingComplete != null && this.serverData.populationInfo != null && !this.serverData.populationInfo.isEmpty()) {
          this.onPingComplete.accept(this.serverData);
          this.onPingComplete = null;
       }
@@ -334,18 +374,26 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
                break;
             case "Left":
                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-               this.drawTextureAt(n2 - 31, n3 + 4, 22.0F, 22.0F, this.getAccountStatusIcon(this.serverData.serverIP));
+                this.drawTextureAt(n2 - (playMenu ? 25 : 31), n3 + 4, 22.0F, 22.0F, this.getAccountStatusIcon(this.serverData.serverIP));
                break;
             case "Right":
                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-               this.drawTextureAt(n2 + 314, n3 + 4, 22.0F, 22.0F, this.getAccountStatusIcon(this.serverData.serverIP));
+                this.drawTextureAt(n2 + (playMenu ? n4 + 2 : 314), n3 + 4, 22.0F, 22.0F, this.getAccountStatusIcon(this.serverData.serverIP));
          }
       }
    }
 
    @Override
    public boolean mousePressed(int n, int n2, int n3, int n4, int n5, int n6) {
-      if (n5 <= 32) {
+      boolean selected = true;
+      if (this.owner instanceof GuiMultiplayer) {
+         selected = ((GuiMultiplayer)this.owner).getSelectedSlotIndex() == n;
+         boolean left = this.mc.getSession() != null && this.mc.getSession().getAccountEntry() != null
+               && "Left".equals(Augustus.getInstance().getModuleManager().clientSettings.banStatistics.getSelectedValue());
+         n5 -= ICON_PAD + (left ? 25 : 0);
+         n6 -= ICON_TOP;
+      }
+      if (n5 >= 0 && n5 < 32 && n6 >= 0 && n6 < 32) {
          if (n5 < 32 && n5 > 16 && this.canJoin()) {
             this.owner.selectServer(n);
             this.owner.connectToSelected();
@@ -364,7 +412,7 @@ public class ServerListEntryNormal implements GuiListExtended.IGuiListEntry {
       }
 
       this.owner.selectServer(n);
-      if (Minecraft.getSystemTime() - this.lastClickTime < 250L) {
+      if (selected && Minecraft.getSystemTime() - this.lastClickTime < 250L) {
          this.owner.connectToSelected();
       }
 

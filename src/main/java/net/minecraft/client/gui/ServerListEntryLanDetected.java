@@ -21,12 +21,13 @@ public class ServerListEntryLanDetected implements GuiListExtended.IGuiListEntry
       float rowW = (float)n4;
       float rowH = (float)n5;
       String hoverKey = "augustus.multiplayer.lan." + n;
-       ClientMenuTab.menuSelection(rowX, rowY, rowW, rowH, this.screen.getSelectedSlotIndex() == n,
-             UiTheme.smoothState(hoverKey, flag ? 1.0F : 0.0F));
-       ClientMenuTab.menuRowRule(rowX, rowY + rowH, rowW);
+        PlaySelectionLayout.row(rowX, rowY, rowW, rowH, this.screen.getSelectedSlotIndex() == n,
+              UiTheme.smoothState(hoverKey, flag ? 1.0F : 0.0F));
+        n2 += 8;
+        n3 += 4;
        LucideIcon.GLOBE.drawCentered(n2 + 15, n3 + rowH * 0.5F, 14, ClientMenuTab.TEXT_SUB);
        VanillaScreenText.drawSmallString(I18n.format("lanServer.title", new Object[0]), n2 + 35, n3 + 3, ClientMenuTab.TEXT_SUB);
-       ClientMenuTab.menuText(ClientMenuTab.menuFit(this.lanServer.getServerMotd(), rowW - 43),
+        ClientMenuTab.menuText(ClientMenuTab.menuFit(this.lanServer.getServerMotd(), rowW - 58),
              n2 + 35, n3 + 12, ClientMenuTab.TEXT_BASE);
       if (this.mc.gameSettings.hideServerAddress) {
           VanillaScreenText.drawSmallString(I18n.format("selectServer.hiddenAddress", new Object[0]), n2 + 35, n3 + 24, ClientMenuTab.TEXT_SUB);
@@ -55,8 +56,9 @@ public class ServerListEntryLanDetected implements GuiListExtended.IGuiListEntry
 
    @Override
    public boolean mousePressed(int n, int n2, int n3, int n4, int n5, int n6) {
+      boolean selected = this.screen.getSelectedSlotIndex() == n;
       this.screen.selectServer(n);
-      if (Minecraft.getSystemTime() - this.lastClickTime < 250L) {
+      if (selected && Minecraft.getSystemTime() - this.lastClickTime < 250L) {
          this.screen.connectToSelected();
       }
 

@@ -318,6 +318,7 @@ public class TabbedMenuScreen extends AugustusGuiScreen {
             net.augustus.render.RenderUtil.drawRect(0, 0, this.width, this.height, UiTheme.menuPillFillBottomArgb());
         }
 
+        this.backdrop.drawTransition(0, 0, w, h, false);
         // Exact copy of the redesigned Options backdrop: a full-screen liquid-glass blur over whatever
         // is behind the screen, then the atmospheric glows and the themed scrim.
         GlassBackdrop.beginGlassFrame();

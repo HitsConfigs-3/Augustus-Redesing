@@ -33,7 +33,7 @@ public class ProtocolVersion extends Module {
 
       for (com.viaversion.viaversion.api.protocol.version.ProtocolVersion protocolVersion : com.viaversion.viaversion.api.protocol.version.ProtocolVersion.getReversedProtocols()) {
          if ((double)protocolVersion.getVersion() == this.protocolVersionVal.getValue()) {
-            ViaAugustus.targetProtocolVersion = protocolVersion;
+            ViaAugustus.applySavedProtocol(protocolVersion);
             return;
          }
       }

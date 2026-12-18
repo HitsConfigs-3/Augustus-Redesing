@@ -2,8 +2,10 @@ package net.minecraft.client.gui;
 
 import java.io.IOException;
 import java.util.Random;
-import net.augustus.ui.VanillaScreenText;
-import net.minecraft.client.Minecraft;
+import net.augustus.font.FontManager;
+import net.augustus.ui.menu.ClientMenuTab;
+import net.augustus.ui.modern.components.GlassMenuButton;
+import net.augustus.ui.modern.render.LucideIcon;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.ChatAllowedCharacters;
 import net.minecraft.world.WorldSettings;
@@ -26,8 +28,11 @@ public class GuiCreateWorld extends GuiScreen {
    private boolean hardCoreMode;
    private boolean alreadyGenerated;
    private boolean inMoreWorldOptionsDisplay;
-   private GuiButton btnGameMode;
-   private GuiButton btnMoreOptions;
+   private static final String[] MODES = {"survival", "creative", "hardcore"};
+   private final GlassMenuButton[] modeButtons = new GlassMenuButton[MODES.length];
+   private PlayFormLayout form;
+   private GuiButton submit;
+   private GlassMenuButton btnMoreOptions;
    private GuiButton btnMapFeatures;
    private GuiButton btnBonusItems;
    private GuiButton btnMapType;
@@ -68,21 +73,24 @@ public class GuiCreateWorld extends GuiScreen {
 
    @Override
    public void keyTyped(char typedChar, int keyCode) throws IOException {
-      if (this.worldNameField.isFocused() && !this.inMoreWorldOptionsDisplay) {
-         this.worldNameField.textboxKeyTyped(typedChar, keyCode);
-         this.worldName = this.worldNameField.getText();
-      } else if (this.worldSeedField.isFocused() && this.inMoreWorldOptionsDisplay) {
+      if (keyCode == Keyboard.KEY_ESCAPE && this.inMoreWorldOptionsDisplay) {
+         this.showMoreWorldOptions(false);
+      } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+         if (this.inMoreWorldOptionsDisplay) this.showMoreWorldOptions(false);
+         else this.actionPerformed(this.submit);
+      } else if (keyCode == Keyboard.KEY_TAB) {
+         (this.inMoreWorldOptionsDisplay ? this.worldSeedField : this.worldNameField).setFocused(true);
+      } else if (keyCode == Keyboard.KEY_ESCAPE) {
+         super.keyTyped(typedChar, keyCode);
+      } else if (this.inMoreWorldOptionsDisplay) {
          this.worldSeedField.textboxKeyTyped(typedChar, keyCode);
          this.worldSeed = this.worldSeedField.getText();
+      } else if (this.worldNameField.textboxKeyTyped(typedChar, keyCode)) {
+         if (!this.worldName.equals(this.worldNameField.getText())) {
+            this.worldName = this.worldNameField.getText();
+            this.calcSaveDirName();
+         }
       }
-
-      if (keyCode == 28 || keyCode == 156) {
-         this.actionPerformed((GuiButton)this.buttonList.get(0));
-      }
-
-      ((GuiButton)this.buttonList.get(0)).enabled = this.worldNameField.getText().length() > 0;
-      this.calcSaveDirName();
-      super.keyTyped(typedChar, keyCode);
    }
 
    @Override
@@ -92,41 +100,28 @@ public class GuiCreateWorld extends GuiScreen {
 
    private void showMoreWorldOptions(boolean flag) {
       this.inMoreWorldOptionsDisplay = flag;
-      if (WorldType.worldTypes[this.selectedIndex] == WorldType.DEBUG_WORLD) {
-         this.btnGameMode.visible = !this.inMoreWorldOptionsDisplay;
-         this.btnGameMode.enabled = false;
+      this.worldNameField.setFocused(!flag);
+      this.worldSeedField.setFocused(flag);
+      WorldType type = WorldType.worldTypes[this.selectedIndex];
+      boolean debug = type == WorldType.DEBUG_WORLD;
+      if (debug) {
          if (this.savedGameMode == null) {
             this.savedGameMode = this.gameMode;
          }
-
          this.gameMode = "spectator";
-         this.btnMapFeatures.visible = false;
-         this.btnBonusItems.visible = false;
-         this.btnMapType.visible = this.inMoreWorldOptionsDisplay;
-         this.btnAllowCommands.visible = false;
-         this.btnCustomizeType.visible = false;
-      } else {
-         this.btnGameMode.visible = !this.inMoreWorldOptionsDisplay;
-         this.btnGameMode.enabled = true;
-         if (this.savedGameMode != null) {
-            this.gameMode = this.savedGameMode;
-            this.savedGameMode = null;
-         }
-
-         this.btnMapFeatures.visible = this.inMoreWorldOptionsDisplay && WorldType.worldTypes[this.selectedIndex] != WorldType.CUSTOMIZED;
-         this.btnBonusItems.visible = this.inMoreWorldOptionsDisplay;
-         this.btnMapType.visible = this.inMoreWorldOptionsDisplay;
-         this.btnAllowCommands.visible = this.inMoreWorldOptionsDisplay;
-         this.btnCustomizeType.visible = this.inMoreWorldOptionsDisplay
-            && (WorldType.worldTypes[this.selectedIndex] == WorldType.FLAT || WorldType.worldTypes[this.selectedIndex] == WorldType.CUSTOMIZED);
+      } else if (this.savedGameMode != null) {
+         this.gameMode = this.savedGameMode;
+         this.savedGameMode = null;
       }
-
+      this.btnMapType.visible = flag;
+      this.btnMapFeatures.visible = flag && !debug && type != WorldType.CUSTOMIZED;
+      this.btnBonusItems.visible = this.btnAllowCommands.visible = flag && !debug;
+      this.btnCustomizeType.visible = flag && (type == WorldType.FLAT || type == WorldType.CUSTOMIZED);
+      this.btnMapType.width = this.btnMapFeatures.visible ? form.half : form.width;
+      this.btnMoreOptions.width = this.btnCustomizeType.visible ? form.half : form.width;
+      this.btnMoreOptions.displayString = PlayFormLayout.text(flag ? "augustus.play.worldBasics" : "selectWorld.moreWorldOptions");
+      this.btnMoreOptions.withIcon(flag ? LucideIcon.ARROW_LEFT : LucideIcon.SLIDERS_HORIZONTAL);
       this.updateDisplayState();
-      if (this.inMoreWorldOptionsDisplay) {
-         this.btnMoreOptions.displayString = I18n.format("gui.done", new Object[0]);
-      } else {
-         this.btnMoreOptions.displayString = I18n.format("selectWorld.moreWorldOptions", new Object[0]);
-      }
    }
 
    public static String getUncollidingSaveDirName(ISaveFormat saveFormat, String str) {
@@ -138,82 +133,81 @@ public class GuiCreateWorld extends GuiScreen {
          }
       }
 
-      str = sb.toString();
-
-      while (saveFormat.getWorldInfo(str) != null) {
-         str = str + "-";
-      }
+      String base = sb.toString();
+      str = base;
+      for (int copy = 2; saveFormat.getWorldInfo(str) != null; copy++) str = base + " (" + copy + ")";
 
       return str;
    }
 
    @Override
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-      this.drawDefaultBackground();
-      VanillaScreenText.drawCenteredOnScreen(this.width, I18n.format("selectWorld.create", new Object[0]), 20, -1);
+      form.draw(this.inMoreWorldOptionsDisplay ? "augustus.play.worldOptions" : "selectWorld.create");
+      int hintY = form.firstY + form.controlH + 4;
       if (this.inMoreWorldOptionsDisplay) {
-         VanillaScreenText.drawString(I18n.format("selectWorld.enterSeed", new Object[0]), this.width / 2 - 100, 47, -6250336);
-         VanillaScreenText.drawString(I18n.format("selectWorld.seedInfo", new Object[0]), this.width / 2 - 100, 85, -6250336);
-         if (this.btnMapFeatures.visible) {
-            VanillaScreenText.drawString(I18n.format("selectWorld.mapFeatures.info", new Object[0]), this.width / 2 - 150, 122, -6250336);
+         form.label("selectWorld.enterSeed", form.firstY);
+         this.worldSeedField.drawTextBoxWithShadowOption(false);
+         form.hint(PlayFormLayout.text("selectWorld.seedInfo"), hintY, false);
+         WorldType type = WorldType.worldTypes[this.selectedIndex];
+         String info = type.showWorldInfoNotice() ? PlayFormLayout.text(type.getTranslatedInfo())
+               : this.hardCoreMode ? PlaySelectionLayout.label("hardcoreHint") : "";
+         if (btnMapFeatures.visible && btnMapFeatures.hovered) info = PlayFormLayout.text("selectWorld.mapFeatures.info");
+         if (btnAllowCommands.visible && btnAllowCommands.enabled && btnAllowCommands.hovered) {
+            info = PlayFormLayout.text("selectWorld.allowCommands.info");
          }
-
-         if (this.btnAllowCommands.visible) {
-            VanillaScreenText.drawString(I18n.format("selectWorld.allowCommands.info", new Object[0]), this.width / 2 - 150, 172, -6250336);
-         }
-
-         this.worldSeedField.drawTextBox();
-         if (WorldType.worldTypes[this.selectedIndex].showWorldInfoNotice()) {
-            this.fontRendererObj
-               .drawSplitString(
-                  I18n.format(WorldType.worldTypes[this.selectedIndex].getTranslatedInfo(), new Object[0]),
-                  this.btnMapType.xPosition + 2,
-                  this.btnMapType.yPosition + 22,
-                  this.btnMapType.getButtonWidth(),
-                  10526880
-               );
-         }
+         this.describe(info, btnAllowCommands.yPosition + form.controlH + 3);
       } else {
-         // Field captions and the game-mode description in the client face, at their own anchors and with
-         // their own grey (-6250336): the helper only remaps pure white, so the hint colour is untouched.
-         VanillaScreenText.drawString(I18n.format("selectWorld.enterName", new Object[0]), this.width / 2 - 100, 47, -6250336);
-         VanillaScreenText.drawString(I18n.format("selectWorld.resultFolder", new Object[0]) + " " + this.saveDirName, this.width / 2 - 100, 85, -6250336);
-         this.worldNameField.drawTextBox();
-         VanillaScreenText.drawString(this.gameModeDescLine1, this.width / 2 - 100, 137, -6250336);
-         VanillaScreenText.drawString(this.gameModeDescLine2, this.width / 2 - 100, 149, -6250336);
+         form.label("selectWorld.enterName", form.firstY);
+         this.worldNameField.drawTextBoxWithShadowOption(false);
+         form.hint(submit.enabled ? PlayFormLayout.text("selectWorld.resultFolder") + " " + this.saveDirName
+               : PlaySelectionLayout.label("nameRequired"), hintY, !submit.enabled);
+         form.label("selectWorld.gameMode", modeButtons[0].yPosition);
+         this.describe(this.gameModeDescLine1 + " " + this.gameModeDescLine2, modeButtons[0].yPosition + form.controlH + 4);
       }
 
       super.drawScreen(mouseX, mouseY, partialTicks);
+   }
+
+   private void describe(String description, int y) {
+      if (description.isEmpty()) return;
+      int lines = 0;
+      for (String line : FontManager.uiWrap(ClientMenuTab.menuSmallFont(), description, form.width)) {
+         if (lines++ == 2) break;
+         form.hint(line, y, false);
+         y += 11;
+      }
    }
 
    @Override
    public void initGui() {
       Keyboard.enableRepeatEvents(true);
       this.buttonList.clear();
-      this.buttonList.add(new GuiButton(0, this.width / 2 - 155, this.height - 28, 150, 20, I18n.format("selectWorld.create", new Object[0])));
-      this.buttonList.add(new GuiButton(1, this.width / 2 + 5, this.height - 28, 150, 20, I18n.format("gui.cancel", new Object[0])));
-      this.buttonList.add(this.btnGameMode = new GuiButton(2, this.width / 2 - 75, 115, 150, 20, I18n.format("selectWorld.gameMode", new Object[0])));
-      this.buttonList
-         .add(this.btnMoreOptions = new GuiButton(3, this.width / 2 - 75, 187, 150, 20, I18n.format("selectWorld.moreWorldOptions", new Object[0])));
-      this.buttonList.add(this.btnMapFeatures = new GuiButton(4, this.width / 2 - 155, 100, 150, 20, I18n.format("selectWorld.mapFeatures", new Object[0])));
-      this.btnMapFeatures.visible = false;
-      this.buttonList.add(this.btnBonusItems = new GuiButton(7, this.width / 2 + 5, 151, 150, 20, I18n.format("selectWorld.bonusItems", new Object[0])));
-      this.btnBonusItems.visible = false;
-      this.buttonList.add(this.btnMapType = new GuiButton(5, this.width / 2 + 5, 100, 150, 20, I18n.format("selectWorld.mapType", new Object[0])));
-      this.btnMapType.visible = false;
-      this.buttonList
-         .add(this.btnAllowCommands = new GuiButton(6, this.width / 2 - 155, 151, 150, 20, I18n.format("selectWorld.allowCommands", new Object[0])));
-      this.btnAllowCommands.visible = false;
-      this.buttonList.add(this.btnCustomizeType = new GuiButton(8, this.width / 2 + 5, 120, 150, 20, I18n.format("selectWorld.customizeType", new Object[0])));
-      this.btnCustomizeType.visible = false;
-      this.worldNameField = new GuiTextField(9, this.fontRendererObj, this.width / 2 - 100, 60, 200, 20);
-      this.worldNameField.setFocused(true);
-      this.worldNameField.setText(this.worldName);
-      this.worldSeedField = new GuiTextField(10, this.fontRendererObj, this.width / 2 - 100, 60, 200, 20);
-      this.worldSeedField.setText(this.worldSeed);
+      this.form = new PlayFormLayout(this, 184, 148);
+      this.submit = form.footer("selectWorld.create", LucideIcon.PLUS);
+      int modeY = form.firstY + (form.compact ? 52 : 66);
+      int moreY = form.footerY - form.controlH - 2 * form.gap;
+      int advancedY = form.firstY + (form.compact ? 39 : 49);
+      int secondY = advancedY + form.controlH + form.gap;
+      int right = form.left + form.half + form.gap;
+      int third = (form.width - 2 * form.gap) / 3;
+      for (int i = 0; i < MODES.length; i++) {
+         int x = form.left + i * (third + form.gap);
+         modeButtons[i] = form.button(i == 0 ? 2 : 10 + i, x, modeY, i == 2 ? form.left + form.width - x : third,
+               PlayFormLayout.text("selectWorld.gameMode." + MODES[i]), null);
+      }
+      this.btnMapFeatures = form.button(4, right, advancedY, form.half, "", null);
+      this.btnMapType = form.button(5, form.left, advancedY, form.half, "", null);
+      this.btnAllowCommands = form.button(6, form.left, secondY, form.half, "", null);
+      this.btnBonusItems = form.button(7, right, secondY, form.half, "", null);
+      this.btnCustomizeType = form.button(8, right, moreY, form.half, PlayFormLayout.text("selectWorld.customizeType"), LucideIcon.TOOL);
+      // GuiScreen visits all buttons on a click. Reveal Customize only after its hit test has passed.
+      this.btnMoreOptions = form.button(3, form.left, moreY, form.width, "", null);
+      boolean firstVisit = this.worldNameField == null;
+      this.worldNameField = form.field(9, form.firstY, this.worldName, 64, this.worldNameField);
+      this.worldSeedField = form.field(10, form.firstY, this.worldSeed, 64, this.worldSeedField);
+      if (firstVisit) this.worldNameField.setSelectionPos(0);
       this.showMoreWorldOptions(this.inMoreWorldOptionsDisplay);
       this.calcSaveDirName();
-      this.updateDisplayState();
    }
 
    private boolean canSelectCurWorldType() {
@@ -249,6 +243,7 @@ public class GuiCreateWorld extends GuiScreen {
 
    private void calcSaveDirName() {
       this.saveDirName = this.worldNameField.getText().trim();
+      this.submit.enabled = !this.saveDirName.isEmpty() && !this.alreadyGenerated;
 
       for (char ch : ChatAllowedCharacters.allowedCharactersArray) {
          this.saveDirName = this.saveDirName.replace(ch, '_');
@@ -268,9 +263,17 @@ public class GuiCreateWorld extends GuiScreen {
    }
 
    private void updateDisplayState() {
-      this.btnGameMode.displayString = I18n.format("selectWorld.gameMode", new Object[0])
-         + ": "
-         + I18n.format("selectWorld.gameMode." + this.gameMode, new Object[0]);
+      this.hardCoreMode = "hardcore".equals(this.gameMode);
+      this.btnAllowCommands.enabled = this.btnBonusItems.enabled = !this.hardCoreMode;
+      boolean spectator = "spectator".equals(this.gameMode);
+      for (int i = 0; i < modeButtons.length; i++) {
+         GlassMenuButton mode = modeButtons[i];
+         mode.visible = !this.inMoreWorldOptionsDisplay && (!spectator || i == 0);
+         mode.enabled = !spectator;
+         mode.displayString = PlayFormLayout.text("selectWorld.gameMode." + (spectator ? "spectator" : MODES[i]));
+         mode.withVariant(MODES[i].equals(this.gameMode) ? GlassMenuButton.Variant.PRIMARY : GlassMenuButton.Variant.DEFAULT);
+      }
+      modeButtons[0].width = spectator ? form.width : modeButtons[1].width;
       this.gameModeDescLine1 = I18n.format("selectWorld.gameMode." + this.gameMode + ".line1", new Object[0]);
       this.gameModeDescLine2 = I18n.format("selectWorld.gameMode." + this.gameMode + ".line2", new Object[0]);
       this.btnMapFeatures.displayString = I18n.format("selectWorld.mapFeatures", new Object[0]) + " ";
@@ -300,18 +303,15 @@ public class GuiCreateWorld extends GuiScreen {
 
    @Override
    public void actionPerformed(GuiButton button) throws IOException {
-      if (button.enabled) {
+      if (button.enabled && button.visible) {
          if (button.id == 1) {
             GuiScreen parentScreen2 = this.parentScreen;
             this.mc.displayGuiScreen(parentScreen2);
          } else if (button.id == 0) {
-            GuiScreen screen = (GuiScreen)null;
-            this.mc.displayGuiScreen(screen);
-            if (this.alreadyGenerated) {
-               return;
-            }
-
+            if (this.alreadyGenerated || this.worldNameField.getText().trim().isEmpty()) return;
+            this.calcSaveDirName();
             this.alreadyGenerated = true;
+            this.submit.enabled = false;
             long l = new Random().nextLong();
             String text = this.worldSeedField.getText();
             if (!StringUtils.isEmpty(text)) {
@@ -322,7 +322,7 @@ public class GuiCreateWorld extends GuiScreen {
                }
             }
 
-            WorldSettings.GameType byName = WorldSettings.GameType.getByName(this.gameMode);
+            WorldSettings.GameType byName = this.hardCoreMode ? WorldSettings.GameType.SURVIVAL : WorldSettings.GameType.getByName(this.gameMode);
             WorldSettings worldSettings = new WorldSettings(l, byName, this.generateStructuresEnabled, this.hardCoreMode, WorldType.worldTypes[this.selectedIndex]);
             worldSettings.setWorldName(this.chunkProviderSettingsJson);
             if (this.bonusChestEnabled && !this.hardCoreMode) {
@@ -336,41 +336,9 @@ public class GuiCreateWorld extends GuiScreen {
             this.mc.launchIntegratedServer(this.saveDirName, this.worldNameField.getText().trim(), worldSettings);
          } else if (button.id == 3) {
             this.toggleMoreWorldOptions();
-         } else if (button.id == 2) {
-            if (this.gameMode.equals("survival")) {
-               if (!this.allowCheatsWasSetByUser) {
-                  this.allowCheats = false;
-               }
-
-               this.hardCoreMode = false;
-               this.gameMode = "hardcore";
-               this.hardCoreMode = true;
-               this.btnAllowCommands.enabled = false;
-               this.btnBonusItems.enabled = false;
-               this.updateDisplayState();
-            } else if (this.gameMode.equals("hardcore")) {
-               if (!this.allowCheatsWasSetByUser) {
-                  this.allowCheats = true;
-               }
-
-               this.hardCoreMode = false;
-               this.gameMode = "creative";
-               this.updateDisplayState();
-               this.hardCoreMode = false;
-               this.btnAllowCommands.enabled = true;
-               this.btnBonusItems.enabled = true;
-            } else {
-               if (!this.allowCheatsWasSetByUser) {
-                  this.allowCheats = false;
-               }
-
-               this.gameMode = "survival";
-               this.updateDisplayState();
-               this.btnAllowCommands.enabled = true;
-               this.btnBonusItems.enabled = true;
-               this.hardCoreMode = false;
-            }
-
+         } else if (button.id == 2 || button.id == 11 || button.id == 12) {
+            this.gameMode = MODES[button.id == 2 ? 0 : button.id - 10];
+            if (!this.allowCheatsWasSetByUser) this.allowCheats = "creative".equals(this.gameMode);
             this.updateDisplayState();
          } else if (button.id == 4) {
             this.generateStructuresEnabled = !this.generateStructuresEnabled;
@@ -410,12 +378,12 @@ public class GuiCreateWorld extends GuiScreen {
 
    @Override
    public void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
-      super.mouseClicked(mouseX, mouseY, mouseButton);
       if (this.inMoreWorldOptionsDisplay) {
          this.worldSeedField.mouseClicked(mouseX, mouseY, mouseButton);
       } else {
          this.worldNameField.mouseClicked(mouseX, mouseY, mouseButton);
       }
+      super.mouseClicked(mouseX, mouseY, mouseButton);
    }
 
 }

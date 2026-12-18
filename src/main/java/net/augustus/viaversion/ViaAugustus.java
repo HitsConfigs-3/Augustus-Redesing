@@ -32,7 +32,28 @@ import net.raphimc.vialegacy.netty.PreNettyLengthRemover;
 
 public final class ViaAugustus {
    public static final AttributeKey CONNECTION_ATTRIBUTE_KEY = AttributeKey.newInstance("viaprotocolhack-minecraft-connection");
-   public static ProtocolVersion targetProtocolVersion = ProtocolVersion.v1_8;
+   private static final ProtocolVersion LAUNCH_PROTOCOL = resolveLaunchProtocol();
+   public static ProtocolVersion targetProtocolVersion = LAUNCH_PROTOCOL != null ? LAUNCH_PROTOCOL : ProtocolVersion.v1_8;
+
+   private static ProtocolVersion resolveLaunchProtocol() {
+      String serverVersion = System.getenv("AUGUSTUS_SERVER_VERSION");
+      if (serverVersion == null || serverVersion.trim().isEmpty()) {
+         return null;
+      }
+      ProtocolVersion protocol = ProtocolVersion.getClosest(serverVersion.trim());
+      if (protocol == null) {
+         System.err.println("Unknown launcher server version: " + serverVersion);
+      }
+      return protocol;
+   }
+
+   public static void applySavedProtocol(ProtocolVersion saved) {
+      // Config callbacks can run after startup. A launcher preference is session-only;
+      // explicit selections in the multiplayer menu still set the live protocol directly.
+      if (LAUNCH_PROTOCOL == null) {
+         targetProtocolVersion = saved;
+      }
+   }
 
    public static void injectChannelHandlers(Channel channel) {
       UserConnection userConnection = ViaChannelInitializer.createUserConnection(channel, true);

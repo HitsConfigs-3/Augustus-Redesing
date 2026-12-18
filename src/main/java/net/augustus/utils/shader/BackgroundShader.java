@@ -12,6 +12,7 @@ import net.augustus.utils.interfaces.MC;
 import org.apache.commons.io.IOUtils;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
 
 public class BackgroundShader implements MC {
    private ShaderProgram shaderProgram;
@@ -98,6 +99,28 @@ public class BackgroundShader implements MC {
    }
 
    public boolean renderInBox(float x, float y, float width, float height, float speed) {
+      return this.renderInBox(x, y, width, height, speed, 1.0F);
+   }
+
+   /** Constant alpha works even for third-party fragment shaders writing opaque pixels. */
+   public void renderFading(float x, float y, float width, float height, boolean preview, float opacity) {
+      if (preview) {
+         this.renderInBox(x, y, width, height, 6000.0F, opacity);
+         return;
+      }
+      GL11.glPushAttrib(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_ENABLE_BIT);
+      try {
+         GL11.glDisable(GL11.GL_CULL_FACE);
+         GL11.glEnable(GL11.GL_BLEND);
+         GL14.glBlendColor(0, 0, 0, opacity);
+         GL11.glBlendFunc(GL11.GL_CONSTANT_ALPHA, GL11.GL_ONE_MINUS_CONSTANT_ALPHA);
+         this.render(1800.0F);
+      } finally {
+         GL11.glPopAttrib();
+      }
+   }
+
+   private boolean renderInBox(float x, float y, float width, float height, float speed, float opacity) {
       if (!this.ensureCompiled() || width <= 1.0F || height <= 1.0F) {
          return false;
       }
@@ -113,7 +136,12 @@ public class BackgroundShader implements MC {
       GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_SCISSOR_BIT | GL11.GL_COLOR_BUFFER_BIT);
       GL11.glDisable(GL11.GL_TEXTURE_2D);
       GL11.glEnable(GL11.GL_BLEND);
-      GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+      if (opacity < 1.0F) {
+         GL14.glBlendColor(0, 0, 0, opacity);
+         GL11.glBlendFunc(GL11.GL_CONSTANT_ALPHA, GL11.GL_ONE_MINUS_CONSTANT_ALPHA);
+      } else {
+         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+      }
       GL11.glEnable(GL11.GL_SCISSOR_TEST);
       GL11.glScissor(scissorX, scissorY, scissorW, scissorH);
       GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);

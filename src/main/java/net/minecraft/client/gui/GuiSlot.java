@@ -97,8 +97,13 @@ public abstract class GuiSlot {
    }
 
    public void handleMouseInput() {
+      this.handleMouseInput(true);
+   }
+
+   /** Screens that dispatch row clicks themselves still use the same wheel and scrollbar. */
+   void handleMouseInput(boolean dispatchClicks) {
       if (this.isMouseYWithinSlotBounds(this.mouseY)) {
-         if (Mouse.getEventButton() == 0 && Mouse.getEventButtonState() && this.mouseY >= this.top && this.mouseY <= this.bottom) {
+         if (dispatchClicks && Mouse.getEventButton() == 0 && Mouse.getEventButtonState() && this.mouseY >= this.top && this.mouseY <= this.bottom) {
              int n = this.left + (this.width - this.getListWidth()) / 2;
              int n2 = this.left + (this.width + this.getListWidth()) / 2;
             int n3 = this.mouseY - this.top - this.headerPadding + (int)this.amountScrolled - 4;
@@ -120,7 +125,7 @@ public abstract class GuiSlot {
                 int n6 = this.left + (this.width + this.getListWidth()) / 2;
                int n7 = this.mouseY - this.top - this.headerPadding + (int)this.amountScrolled - 4;
                int n8 = n7 / this.slotHeight;
-               if (n8 < this.getSize() && this.mouseX >= n5 && this.mouseX <= n6 && n8 >= 0 && n7 >= 0) {
+               if (dispatchClicks && n8 < this.getSize() && this.mouseX >= n5 && this.mouseX <= n6 && n8 >= 0 && n7 >= 0) {
                   this.elementClicked(n8, n8 == this.selectedElement && Minecraft.getSystemTime() - this.lastClicked < 250L, this.mouseX, this.mouseY);
                   this.selectedElement = n8;
                   this.lastClicked = Minecraft.getSystemTime();

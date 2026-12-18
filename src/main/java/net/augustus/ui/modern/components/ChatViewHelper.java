@@ -42,6 +42,9 @@ public final class ChatViewHelper {
 
       if (searching || tab == TAB_APPEARANCE) {
          ChatSection box = new ChatSection("chat_box", "Chat Box Dimensions");
+         addIfMatches(gs, box.options, GameSettings.Options.CHAT_VISIBILITY, needle);
+         addIfMatches(gs, box.options, GameSettings.Options.CHAT_SCALE, needle);
+         addIfMatches(gs, box.options, GameSettings.Options.CHAT_OPACITY, needle);
          addIfMatches(gs, box.options, GameSettings.Options.CHAT_WIDTH, needle);
          addIfMatches(gs, box.options, GameSettings.Options.CHAT_HEIGHT_FOCUSED, needle);
          addIfMatches(gs, box.options, GameSettings.Options.CHAT_HEIGHT_UNFOCUSED, needle);
@@ -136,7 +139,7 @@ public final class ChatViewHelper {
             "[System] Only command feedback shown"
          }
          : new String[]{
-            gs.chatColours ? "\u00a7d[Augustus]\u00a7r Welcome! HeroUI Glass active." : "[Augustus] Welcome! HeroUI Glass active.",
+            gs.chatColours ? "\u00a7d[Augustus]\u00a7r Welcome!" : "[Augustus] Welcome!",
             gs.chatColours ? "\u00a7b<Steve>\u00a7r gg wp! " + (gs.chatLinks ? "\u00a7nhttps://augustus.gg" : "https://augustus.gg") : "<Steve> gg wp! https://augustus.gg",
             gs.chatColours ? "\u00a7a[Party]\u00a7r Queuing next match in 3s..." : "[Party] Queuing next match in 3s...",
             "[Server] Saving world chunks..."

@@ -21,8 +21,7 @@ import net.augustus.settings.SettingChangeListener;
 import net.augustus.settings.SettingGroup;
 import net.augustus.settings.SettingVisibilityRegistry;
 import net.augustus.settings.property.StringProperty;
-import net.augustus.ui.config.AbstractConfigListItem;
-import net.augustus.ui.config.ConfigSystemPanel;
+import net.augustus.ui.config.ConfigHubView;
 import net.augustus.ui.modern.components.ModernButton;
 import net.augustus.ui.modern.components.ModernSettingsPanel;
 import net.augustus.ui.modern.components.ModernTabs;
@@ -431,8 +430,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private int categoryScrollOffset;
    private SmoothScrollBar categoryScrollBar;
    private SmoothScrollBar moduleScrollBar;
-   private SmoothScrollBar configScrollBar;
-   private int configScrollOffset;
+   private final ConfigHubView configHub = new ConfigHubView();
    private final StringProperty selectedModuleProperty;
    private final StringProperty selectedCategoryProperty;
 
@@ -620,11 +618,6 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private boolean footerShortcutColorVisible;
    private float contentTransitionAnim = 1.0F;
    private float contentTransitionDir = 1.0F;
-   private final ModernButton[] configBarButtons = new ModernButton[]{
-      new ModernButton(), new ModernButton(), new ModernButton(),
-      new ModernButton(), new ModernButton(), new ModernButton(),
-      new ModernButton(), new ModernButton(), new ModernButton()
-   };
 
    public PopupHost getPopupHost() {
       return this.popupHost;
@@ -663,11 +656,9 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       this.categoryTabs = new ArrayList();
       this.moduleScrollBar = new SmoothScrollBar();
       this.categoryScrollBar = new SmoothScrollBar();
-      this.configScrollBar = new SmoothScrollBar();
       this.settingsPanel = new ModuleSettingsPanel();
       this.moduleScrollOffset = 0;
       this.categoryScrollOffset = 0;
-      this.configScrollOffset = 0;
       this.timeHelper = new TimeHelper();
       this.hoveredModule = null;
       this.contextMenuModule = null;
@@ -848,7 +839,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    }
 
    public boolean isSearchFocused() {
-      return this.searchFocused;
+      return this.searchFocused || this.activeSidebarTab == SidebarTab.CONFIGS && this.configHub.focused();
    }
 
    public boolean isListeningForKeybind() {
@@ -856,6 +847,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    }
 
    public boolean shouldConsumeEscapeOrEnter(int keyCode) {
+      if (this.activeSidebarTab == SidebarTab.CONFIGS && this.configHub.consumes(keyCode)) return true;
       if (this.popupHost.hasActivePopup()) {
          return true;
       }
@@ -1133,7 +1125,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       GL11.glPushMatrix();
       GL11.glScaled((double)zoom, (double)zoom, 1.0);
 
-      if (this.searchFocused) {
+      if (this.isSearchFocused()) {
          TextFieldComponent.anyFieldFocused = true;
       }
 
@@ -1271,7 +1263,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       if (this.viewingModuleSettings && this.selectedModule != null) {
          this.drawSettingsContent(uiMouseX, uiMouseY, width, height);
       } else if (this.activeSidebarTab == SidebarTab.CONFIGS) {
-         this.drawConfigsContent(uiMouseX, uiMouseY, width, height, accentColor, textColor, outlineColor);
+         this.configHub.draw(this, Augustus.getInstance().getClickGui().getConfigPanel(),
+            this.layoutOffsetX(), width - CONTENT_TRAILING_PADDING, height, uiMouseX, uiMouseY);
       } else {
          this.drawCategoryPills(uiMouseX, uiMouseY, width, accentColor, textColor, outlineColor);
          this.drawModuleGrid(uiMouseX, uiMouseY, width, height, accentColor, textColor, outlineColor, windowBlur);
@@ -1281,6 +1274,10 @@ public class MainClickGuiWindow extends ClickGuiWindow {
 
       GL11.glDisable(GL11.GL_SCISSOR_TEST);
 
+      if (this.activeSidebarTab == SidebarTab.CONFIGS && !this.viewingModuleSettings && !this.popupHost.hasActivePopup()) {
+         String tip = this.configHub.tooltip();
+         if (tip != null) drawTooltip(FontManager.interMedium, tip, n, n2 + 12);
+      }
       if (this.hoveredViewMode != null && !this.popupHost.hasActivePopup()) {
          drawTooltip(FontManager.interMedium, this.hoveredViewMode.label, n, n2 + 12);
       }
@@ -2567,6 +2564,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    /** Navigates like the content's own controls, so the rail cannot invent new semantics. */
    private void activateRailRow(RailRow row) {
       this.popupHost.close();
+      this.searchFocused = false;
+      this.configHub.back();
       if (row.kind == RailRow.KIND_MODULE) {
          this.openModuleSettings(row.module);
          return;
@@ -2949,7 +2948,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          if (this.activeSidebarTab == SidebarTab.ACTIVE) {
             headerTitle = "Active Modules";
          } else if (this.activeSidebarTab == SidebarTab.CONFIGS) {
-            headerTitle = "Configs";
+            headerTitle = "Config Hub";
          } else if (this.activeSidebarTab == SidebarTab.KEYBINDS) {
             headerTitle = "Keybinds";
          } else {
@@ -3858,74 +3857,6 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       GL11.glPopMatrix();
    }
 
-   private void drawConfigsContent(int mouseX, int mouseY, int width, int height, int accentColor, int textColor, int outlineColor) {
-      ConfigSystemPanel configPanel = Augustus.getInstance().getClickGui().getConfigPanel();
-      configPanel.ensureConfigsLoaded();
-
-      int areaLeft = this.layoutOffsetX();
-      int areaRight = width - CONTENT_TRAILING_PADDING;
-      int topBarY = 66;
-      // Share/Import sit at the end on purpose: the click handler indexes this array by position, so appending
-      // keeps every existing case number stable. WHY both exist: share packs the selected config into a
-      // self-contained code (copy to clipboard) and import accepts that code, a raw paste/gist URL or raw JSON.
-      String[] labels = new String[]{"Create", "Load", "Unload", "Save", "Folder", "Refresh", "Delete", "Share", "Import"};
-      LucideIcon[] icons = new LucideIcon[]{
-         LucideIcon.PLUS, LucideIcon.UPLOAD, LucideIcon.CLOSE, LucideIcon.DOWNLOAD, LucideIcon.FOLDER, LucideIcon.REFRESH_CW,
-         LucideIcon.TRASH_2, LucideIcon.COPY, LucideIcon.CLIPBOARD
-      };
-      int btnX = areaLeft;
-      for (int i = 0; i < labels.length; i++) {
-         int btnW = (int)FontManager.interMedium.getStringWidth(labels[i]) + 34;
-         // Stop before the first button that would cross the content area: the click handler runs the same
-         // arithmetic, so what is drawn and what is clickable stay in step on a narrow ClickGUI window.
-         if (btnX + btnW > areaRight - 4) {
-            break;
-         }
-         ModernButton.Variant variant = i == 0 ? ModernButton.Variant.PRIMARY : (i == 6 ? ModernButton.Variant.DANGER : ModernButton.Variant.GLASS);
-         this.configBarButtons[i].render((float)btnX, (float)topBarY, (float)btnW, 26.0F, labels[i], icons[i], variant, mouseX, mouseY);
-         btnX += btnW + 8;
-      }
-
-      int listTop = 104;
-      int listBottom = height - 16;
-      int listW = areaRight - areaLeft;
-      int listH = listBottom - listTop;
-      RenderUtil.scissorRectScaled(this.contentToScreenX((float)areaLeft), this.contentToScreenY((float)listTop), this.contentToScreenX((float)areaRight), this.contentToScreenY((float)listBottom), 1.0);
-
-      boolean fadeCaptured = ScrollFadeCompositor.beginRegion(
-         this.contentToScreenX((float)areaLeft), this.contentToScreenY((float)listTop), this.contentSpanToScreen((float)listW), this.contentSpanToScreen((float)listH)
-      );
-      int rowH = 34;
-      int gap = 6;
-      int y = listTop + this.configScrollOffset;
-      int totalH = 0;
-      try {
-         for (AbstractConfigListItem item : configPanel.userConfigs) {
-            boolean selected = item.equals(configPanel.getSelectedConfig());
-            boolean hovered = RenderUtil.isHovered((float)areaLeft, (float)y, (float)(listW - 14), (float)rowH, mouseX, mouseY);
-            float selT = UiTheme.smoothStateAt("cfg_sel_" + item.getConfigName(), selected ? 1.0F : 0.0F, 16.0F);
-            float hovT = UiTheme.smoothStateAt("cfg_hov_" + item.getConfigName(), hovered ? 1.0F : 0.0F, 16.0F);
-            int rowBorder = UiTheme.lerpArgb(outlineColor, fadedArgb(UiTheme.withAlpha(UiTheme.accentSoftGlow(), 230)), Math.max(selT, hovT * 0.7F));
-            GlassRenderer.drawGlassCardWithHover((float)areaLeft, (float)y, (float)(listW - 14), (float)rowH, UiTheme.cardRadius(), hovT, selT, 0.0F, 0.0F, (float)mouseX, (float)mouseY, accentColor, rowBorder, UiTheme.BORDER_THICKNESS);
-            if (selT > 0.05F) {
-               GlassRenderer.drawRoundedRect((float)(areaLeft + 3), (float)(y + 7), 3.0F, (float)(rowH - 14), 1.5F, UiTheme.withAlpha(accentColor, Math.round(240.0F * selT)));
-            }
-            FontManager.interMedium.drawVerticallyCenteredString(item.getConfigName(), (double)(areaLeft + 14 + selT * 4.0F), (double)y, (double)rowH, selected || hovered ? UiTheme.TEXT_PRIMARY : textColor);
-            y += rowH + gap;
-            totalH += rowH + gap;
-         }
-      } finally {
-         if (fadeCaptured) {
-            float topFade = this.configScrollOffset < -4 ? 14.0F : 0.0F;
-            float bottomFade = (totalH + this.configScrollOffset) > (listH - 2) ? 24.0F : 0.0F;
-            ScrollFadeCompositor.endAndComposite((float)(areaLeft - 12), (float)listTop, (float)(listW + 24), (float)listH, topFade, bottomFade);
-         }
-      }
-
-      this.configScrollBar.drawVerticalBar(areaRight - 8, listTop, areaRight, listBottom, listTop - this.configScrollOffset, totalH, accentColor);
-      this.configScrollOffset = this.configScrollBar.updateScrollOffset(totalH, listTop, listBottom, this.configScrollOffset, areaLeft, listTop, listW, listH, mouseX, mouseY);
-   }
-
    private void rebuildFilteredModules() {
       this.filteredModules.clear();
       String query = this.searchQuery.trim().toLowerCase(Locale.ROOT);
@@ -4211,7 +4142,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       }
 
       if (this.activeSidebarTab == SidebarTab.CONFIGS) {
-         this.handleConfigsClick(mouseX, mouseY, mouseButton, width, height);
+         this.configHub.click(mouseX, mouseY, mouseButton);
          ClickGuiListener.postClickGuiRender();
          return;
       }
@@ -4355,74 +4286,6 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       ClickGuiListener.postClickGuiRender();
    }
 
-   private void handleConfigsClick(int mouseX, int mouseY, int mouseButton, int width, int height) throws IOException {
-      if (mouseButton != 0) {
-         return;
-      }
-      ConfigSystemPanel configPanel = Augustus.getInstance().getClickGui().getConfigPanel();
-      int areaLeft = this.layoutOffsetX();
-      int areaRight = width - CONTENT_TRAILING_PADDING;
-      int topBarY = 66;
-      String[] labels = new String[]{"Create", "Load", "Unload", "Save", "Folder", "Refresh", "Delete", "Share", "Import"};
-      int btnX = areaLeft;
-      for (int i = 0; i < labels.length; i++) {
-         int btnW = (int)FontManager.interMedium.getStringWidth(labels[i]) + 34;
-         if (btnX + btnW > areaRight - 4) {
-            break;
-         }
-         if (RenderUtil.isHovered((float)btnX, (float)topBarY, (float)btnW, 26.0F, mouseX, mouseY)) {
-            switch (i) {
-               case 0:
-                  configPanel.openCreateConfigScreen();
-                  return;
-               case 1:
-                  configPanel.loadSelectedConfig();
-                  return;
-               case 2:
-                  configPanel.unloadCurrentConfig();
-                  return;
-               case 3:
-                  configPanel.saveSelectedConfig();
-                  return;
-               case 4:
-                  configPanel.openConfigsFolder();
-                  return;
-               case 5:
-                  configPanel.refreshConfigsAsync();
-                  return;
-               case 6:
-                  configPanel.deleteSelectedConfig();
-                  return;
-               case 7:
-                  configPanel.shareSelectedConfig();
-                  return;
-               case 8:
-                  configPanel.beginShareImport();
-                  return;
-            }
-         }
-         btnX += btnW + 8;
-      }
-
-      int listTop = 104;
-      int listBottom = height - 16;
-      int listW = areaRight - areaLeft;
-      this.configScrollBar.mouseClicked(mouseX, mouseY, mouseButton);
-
-      int rowH = 34;
-      int gap = 6;
-      int y = listTop + this.configScrollOffset;
-      if (RenderUtil.isHovered((float)areaLeft, (float)listTop, (float)listW, (float)(listBottom - listTop), mouseX, mouseY)) {
-         for (AbstractConfigListItem item : configPanel.userConfigs) {
-            if (RenderUtil.isHovered((float)areaLeft, (float)y, (float)(listW - 14), (float)rowH, mouseX, mouseY)) {
-               configPanel.setSelectedConfig(item);
-               return;
-            }
-            y += rowH + gap;
-         }
-      }
-   }
-
    @Override
    public void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
       super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
@@ -4453,7 +4316,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       this.popupHost.mouseReleased(localX, localY, state);
       this.categoryScrollBar.mouseReleased(localX, localY, state);
       this.moduleScrollBar.mouseReleased(localX, localY, state);
-      this.configScrollBar.mouseReleased(localX, localY, state);
+      this.configHub.release(localX, localY, state);
       this.railScrollBar.mouseReleased(localX, localY, state);
       if (this.viewingModuleSettings) {
          this.settingsPanel.mouseReleased(localX - this.layoutOffsetX(), localY - SETTINGS_OFFSET_Y, state);
@@ -4466,6 +4329,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       if (this.popupHost.hasActivePopup() && this.popupHost.keyTyped(typedChar, keyCode)) {
          return;
       }
+      if (this.activeSidebarTab == SidebarTab.CONFIGS && !this.viewingModuleSettings && this.configHub.keyTyped(typedChar, keyCode)) return;
       super.keyTyped(typedChar, keyCode);
       if (this.keybindListeningModule != null) {
          this.keybindListeningModule.setKeyCode(keyCode == Keyboard.KEY_ESCAPE ? 0 : keyCode);
@@ -4534,6 +4398,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    }
 
    public void onClose() {
+      this.configHub.back();
       this.popupHost.close();
       this.settingsPanel.onClose();
       this.contextMenuModule = null;

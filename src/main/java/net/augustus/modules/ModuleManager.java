@@ -24,6 +24,7 @@ import net.augustus.modules.combat.TargetArea;
 import net.augustus.modules.combat.Teams;
 import net.augustus.modules.combat.TntBlock;
 import net.augustus.modules.combat.Velocity;
+import net.augustus.modules.combat.helper.BlockhitSound;
 import net.augustus.modules.fun.AutoJumpAndRun;
 import net.augustus.modules.fun.AutoReport;
 import net.augustus.modules.fun.DeathCommand;
@@ -561,6 +562,7 @@ public class ModuleManager {
       this.inventoryClicker = new InventoryClicker();
       this.throwPots = new ThrowPots();
       this.autoBlock = new AutoBlock();
+      BlockhitSound.register(this.killAura, this.autoBlock);
       this.throwRod = new ThrowRod();
       this.customClientColor = new CustomClientColor();
       this.arrayList = new ArrayList();

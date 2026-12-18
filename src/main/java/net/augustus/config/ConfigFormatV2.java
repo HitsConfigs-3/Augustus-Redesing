@@ -169,7 +169,7 @@ public class ConfigFormatV2 implements ModuleConfigCodec {
       }
    }
 
-   private static boolean looksLikeFlatModuleMap(JsonObject json) {
+   public static boolean looksLikeFlatModuleMap(JsonObject json) {
       if (json == null || json.entrySet().isEmpty()) {
          return false;
       }

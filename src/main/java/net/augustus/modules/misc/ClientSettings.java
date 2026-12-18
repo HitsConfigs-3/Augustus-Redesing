@@ -41,6 +41,8 @@ public class ClientSettings extends Module implements TickListener, PacketListen
    public static final String WELCOME_STYLE_REDESING = "Redesing";
    public static final String WELCOME_STYLE_JADEANDO = "Sexy Jadeando";
    public static final String WELCOME_STYLE_RELAJADO = "Sexy Relajado";
+   public static final String PAUSE_STYLE_GLASS = "Glass";
+   public static final String PAUSE_STYLE_SIDEBAR = "Sidebar";
    private final SettingGroup guiButtons;
    public final BooleanValue roundedButtons;
    public final DoubleValue roundFactor;
@@ -70,6 +72,7 @@ public class ClientSettings extends Module implements TickListener, PacketListen
    public final BooleanValue tryFixingNametagsWithOptifineShaders;
    public final BooleanValue hideMainMenuAccountInfos;
    public final BooleanValue sideMainMenu;
+   public final StringValue pauseMenuStyle;
    private final TimeHelper holidaySoundTimer;
    private long halloweenSoundDelay;
    private long aprilFoolsSoundDelay;
@@ -117,6 +120,14 @@ public class ClientSettings extends Module implements TickListener, PacketListen
       this.tryFixingNametagsWithOptifineShaders = (BooleanValue)new BooleanValue(this, "Try fixing nametags with optifine shaders", true).markVisualOnly();
       this.hideMainMenuAccountInfos = (BooleanValue)new BooleanValue(this, "HideMainMenuAccountInfos", false).markVisualOnly();
       this.sideMainMenu = (BooleanValue)new BooleanValue(this, "SideMainMenu", true).markVisualOnly();
+      this.pauseMenuStyle = (StringValue)new StringValue(
+            this,
+            "PauseMenuStyle",
+            PAUSE_STYLE_GLASS,
+            new String[]{PAUSE_STYLE_GLASS, PAUSE_STYLE_SIDEBAR}
+         )
+         .markVisualOnly();
+      this.pauseMenuStyle.setDescription("Choose between the Glass pause card and the previous full-screen Sidebar pause menu.");
       this.holidaySoundTimer = new TimeHelper();
       this.halloweenSoundDelay = DefaultRandomGenerator.instance.nextLong(220000L, 400000L);
       this.aprilFoolsSoundDelay = DefaultRandomGenerator.instance.nextLong(800000L, 1000000L);
@@ -226,6 +237,10 @@ public class ClientSettings extends Module implements TickListener, PacketListen
    }
 
    /** Resolves the welcome cue picked in Client Settings to its bundled resource. */
+   public boolean useSidebarPauseMenu() {
+      return this.pauseMenuStyle != null && PAUSE_STYLE_SIDEBAR.equals(this.pauseMenuStyle.getSelectedValue());
+   }
+
    public ResourceLocation getWelcomeSoundLocation() {
       String style = this.welcomeSoundStyle != null ? this.welcomeSoundStyle.getSelectedValue() : null;
       if (WELCOME_STYLE_REDESING.equals(style)) {

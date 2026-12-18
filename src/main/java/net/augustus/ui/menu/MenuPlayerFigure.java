@@ -145,7 +145,7 @@ public final class MenuPlayerFigure implements MC {
     * bust that holds half its opacity until the last band and then stops is what a hard-edged cut-out looks
     * like.
     */
-   private static final float DISSOLVE_EXPONENT = 1.5F;
+   private static final float DISSOLVE_EXPONENT = 1.35F;
 
    /**
     * Horizontal taps each ramp band is drawn with, and the spacing between them in device pixels.
@@ -239,7 +239,7 @@ public final class MenuPlayerFigure implements MC {
     * head's own crown (1.6% of the height), and a 5 degree head pitch lifts it by about 1.2% more. 4% covers
     * all three, so the crown of the head is never clipped by the band it sits in.
     */
-   private static final float OPAQUE_BAND_CLEARANCE = 1.04F;
+   private static final float OPAQUE_BAND_CLEARANCE = 1.065F;
 
    /** Breathing amplitude as a fraction of the figure's height, so it scales with the on-screen size. */
    private static final float BREATH_AMPLITUDE = 0.006F;
@@ -259,12 +259,12 @@ public final class MenuPlayerFigure implements MC {
     *
     * <p>A drift, not the continuous turn this class used to run: that went through a full 360 in 24 seconds
     * and so showed the player's back - and hid the face - for half of every cycle, which is the defect here.
-    * Sixteen degrees plus the smaller {@link #YAW_DRIFT_WOBBLE} keeps the figure face-on and still moving.
+    * Keep idle movement small enough for the cursor to drive the pose.
     */
-   private static final float YAW_DRIFT = 16.0F;
+   private static final float YAW_DRIFT = 4.0F;
 
    /** Faster, smaller second term of the drift, so the turn does not read as a metronome. */
-   private static final float YAW_DRIFT_WOBBLE = 3.0F;
+   private static final float YAW_DRIFT_WOBBLE = 1.0F;
 
    /**
     * Far end of the depth range the figure is drawn in.
@@ -311,11 +311,9 @@ public final class MenuPlayerFigure implements MC {
     * <p>Safe with a null world and a null player: it reads no game state beyond the player's already-loaded skin
     * location, and every failure path leaves the GUI exactly as it found it.
     *
-    * <p>{@code partialTicks} is accepted for symmetry with the other menu drawing code but deliberately unused:
-    * the animation is driven by {@link System#nanoTime()} so it stays smooth and frame-rate independent even
-    * though the menu has no fixed tick the value would relate to.
+    * <p>lookX and lookY are smoothed cursor offsets in [-1, 1], relative to the eyes.
     */
-   public static void draw(float centerX, float feetY, float height, float partialTicks, float alpha) {
+   public static void draw(float centerX, float feetY, float height, float lookX, float lookY, float alpha) {
       // Under the alpha test reference nothing of the figure can be seen anyway (see ALPHA_TEST_REFERENCE), and
       // the fade bands are compared against a weaker one, so drawing there would show a torso with no head.
       if (alpha <= ALPHA_TEST_REFERENCE || height <= 0.0F) {
@@ -406,14 +404,14 @@ public final class MenuPlayerFigure implements MC {
          // its -z face) - pointed away from the camera, which is the back of the head the menu used to show.
          // The drift is bounded, so unlike the old full turn the angle never needs reducing modulo a turn.
          float drift = (float)(Math.sin(seconds * 0.23) * YAW_DRIFT + Math.sin(seconds * 0.71) * YAW_DRIFT_WOBBLE);
-         float yaw = YAW_BASE - drift;
+         float yaw = YAW_BASE - drift + lookX * 6.0F;
          float breathing = (float)(1.0 + BREATH_AMPLITUDE * Math.sin(seconds * 1.1));
          float scale = height / MODEL_HEIGHT * breathing;
 
          // ageInTicks drives the vanilla idle sway; the head angles are in degrees.
          float ageInTicks = (float)(seconds * 20.0);
-         float headYaw = (float)(Math.sin(seconds * 0.45) * 9.0);
-         float headPitch = (float)(Math.sin(seconds * 0.31) * 3.0 - 2.0);
+         float headYaw = lookX * 17.0F + drift * 0.6F;
+         float headPitch = lookY * 11.0F + (float)Math.sin(seconds * 0.45);
          model.setRotationAngles(0.0F, 0.0F, ageInTicks, headYaw, headPitch, MODEL_SCALE, null);
 
          // The built-in sway is very subtle; add a touch and re-sync the wear layer so the sleeves follow.
@@ -557,7 +555,8 @@ public final class MenuPlayerFigure implements MC {
                // gentle; sampling the top or the bottom would bias every band the same way and bend the fade.
                float ramp = (bustBottom - (bandTop + bandBottom) * 0.5F) / rampLength;
                ramp = MathHelper.clamp_float(ramp, 0.0F, 1.0F);
-               float bandAlpha = alpha * (float)Math.pow((double)ramp, (double)DISSOLVE_EXPONENT);
+               float eased = ramp * ramp * (3.0F - 2.0F * ramp);
+               float bandAlpha = alpha * (float)Math.pow((ramp + eased) * 0.5F, DISSOLVE_EXPONENT);
                // Fainter than anyone can see, and the loop runs top to bottom, so this is the start of a suffix
                // and never a hole in the middle of the ramp. The floor is set by the alpha test rather than by
                // taste: FADE_ALPHA_REFERENCE discards a pass below it, so a band thinner than the floor would
@@ -581,7 +580,8 @@ public final class MenuPlayerFigure implements MC {
                }
 
                AugustusGuiScreen.enableScissor(left, bandTop, right, bandBottom);
-               GlStateManager.color(1.0F, 1.0F, 1.0F, tapAlpha);
+               // A cool falloff under the shoulders keeps the face brighter than the fading shirt.
+               GlStateManager.color(0.82F + 0.18F * ramp, 0.86F + 0.14F * ramp, 1.0F, tapAlpha);
                for (int tap = 0; tap < taps; tap++) {
                   float offsetX = (tap - (taps - 1) * 0.5F) * tapStep;
                   drawFigure(model, centerX, feetY, scale, yaw, offsetX, false);

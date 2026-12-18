@@ -44,6 +44,7 @@ import net.augustus.settings.RangeSetting;
 import net.augustus.settings.MultiOptionSetting;
 import net.augustus.settings.ColorSetting;
 import net.augustus.settings.ModeSetting;
+import net.augustus.modules.combat.helper.BlockhitSound;
 import net.augustus.modules.combat.helper.ClickModuleContext;
 import net.augustus.settings.ActionSetting;
 import net.augustus.modules.combat.killaura.HitVecCandidate;
@@ -275,6 +276,7 @@ public class KillAura
    public final DoubleValue maxTargets;
    public final BooleanValue optifineHitbox;
    public final StringValue blockMode;
+   public final BlockhitSound.Settings blockhitSound;
    public final BooleanValue smartBlock;
    public final BooleanValue interactAutoBlock;
    public final BooleanValue onlyRightClickBlock;
@@ -711,6 +713,7 @@ public class KillAura
       this.onlyWhileSwingInProgress = (BooleanValue)booleanValue20.withVisibility(condition91);
       this.onlyWhileHurt = (BooleanValue)new BooleanValue(this, "OnlyWhileHurt", false, this.interactions).withVisibility(() -> this.isOnlyWhileHurtVisible());
       this.unblockAAC = new DoubleValue(this, "UnblockAAC", 4.0, 0.0, 10.0, 0, this.interactions).visibleWhen(() -> this.isUnblockAacVisible());
+      this.blockhitSound = new BlockhitSound.Settings(this, this.interactions);
       this.preHit = new BooleanValue(this, "PreHit", true, this.clicking);
       BooleanValue booleanValue22 = new BooleanValue(this, "SmartPreHit", false, this.clicking);
       BooleanValue preHit2 = this.preHit;

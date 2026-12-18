@@ -98,6 +98,9 @@ public class GlassMenuButton extends GuiButton {
             : 4.0F;
 
       boolean options = mc.currentScreen instanceof TabbedMenuScreen
+            || mc.currentScreen instanceof net.minecraft.client.gui.GuiScreenAddServer
+            || mc.currentScreen instanceof net.minecraft.client.gui.GuiCreateWorld
+            || mc.currentScreen instanceof net.minecraft.client.gui.GuiRenameWorld
             || mc.currentScreen instanceof net.minecraft.client.gui.GuiMultiplayer
             || mc.currentScreen instanceof net.minecraft.client.gui.GuiSelectWorld;
       int accent = UiTheme.accentColor();

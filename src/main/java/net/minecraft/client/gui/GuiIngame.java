@@ -663,6 +663,13 @@ flag4 = false;
       if (this.mc.gameSettings.showDebugInfo) {
          this.overlayDebug.renderDebugInfo(sr);
       }
+      String benchmark = this.mc.performance.overlay();
+      if (benchmark != null && this.mc.currentScreen == null) {
+         int half = this.getFontRenderer().getStringWidth(benchmark) / 2;
+         int y = scaledHeight - 80;
+         Gui.drawRect(scaledWidth / 2 - half - 5, y - 3, scaledWidth / 2 + half + 5, y + 11, 0xA0000000);
+         this.getFontRenderer().drawStringWithShadow(benchmark, scaledWidth / 2 - half, y, 0xFFFFFFFF);
+      }
    }
 
    public boolean showCrosshair() {

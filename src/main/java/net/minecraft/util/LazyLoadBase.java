@@ -6,10 +6,11 @@ public abstract class LazyLoadBase {
 
    public abstract Object load();
 
-   public Object getValue() {
+   // Concurrent server status queries must all see the same fully initialized event loop.
+   public synchronized Object getValue() {
       if (!this.isLoaded) {
-         this.isLoaded = true;
          this.value = this.load();
+         this.isLoaded = true;
       }
 
       return this.value;

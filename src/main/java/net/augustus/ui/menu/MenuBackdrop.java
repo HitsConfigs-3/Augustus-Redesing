@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.List;
 import javax.imageio.ImageIO;
 import net.augustus.ui.modern.render.UiAnimation;
+import net.augustus.utils.shader.BackgroundShader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
@@ -142,8 +143,12 @@ public final class MenuBackdrop {
    private static final MenuBackdrop SHARED = new MenuBackdrop();
 
    private BackdropPreset activePreset = PRESETS.get(0);
-   private final Slot base = new Slot();
-   private final Slot incoming = new Slot();
+   private Slot base = new Slot();
+   private Slot incoming = new Slot();
+   private Slot outgoing = new Slot();
+   private BackgroundShader outgoingShader;
+   private long transitionStart;
+   private boolean transitioning;
    private final Slot baseFrost = new Slot();
    private final Slot incomingFrost = new Slot();
    private float clock;
@@ -179,6 +184,49 @@ public final class MenuBackdrop {
 
    public BackdropPreset getActivePreset() {
       return this.activePreset;
+   }
+
+   /** Keep one existing frame across a gallery change, without capturing the framebuffer or UI. */
+   public void beginTransition(BackgroundShader shader) {
+      this.outgoingShader = shader;
+      this.transitionStart = 0;
+      this.transitioning = shader != null || this.drawValid;
+      if (shader == null && this.drawValid) {
+         Slot spare = this.outgoing;
+         spare.index = -1;
+         if (this.drawFade >= 0.5F) {
+            this.outgoing = this.incoming;
+            this.incoming = spare;
+         } else {
+            this.outgoing = this.base;
+            this.base = spare;
+         }
+      }
+   }
+
+   /** Draw the outgoing image over the new one, using the same clock for the gallery and the menu. */
+   public void drawTransition(float x, float y, float w, float h, boolean preview) {
+      if (!this.transitioning) return;
+      long now = System.nanoTime();
+      if (this.transitionStart == 0) this.transitionStart = now;
+      float progress = (now - this.transitionStart) / 380000000.0F;
+      if (progress >= 1) {
+         this.transitioning = false;
+         this.outgoingShader = null;
+         return;
+      }
+      float opacity = 1 - UiAnimation.easeInOutCubic(progress);
+      if (this.outgoingShader != null) {
+         this.outgoingShader.renderFading(x, y, w, h, preview, opacity);
+      } else {
+         boolean wasAlpha = GlStateManager.isAlphaEnabled();
+         GlStateManager.disableAlpha();
+         try {
+            drawQuad(this.outgoing, x, y, w, h, opacity);
+         } finally {
+            if (wasAlpha) GlStateManager.enableAlpha();
+         }
+      }
    }
 
    public void setPreset(String id) {
@@ -342,6 +390,7 @@ public final class MenuBackdrop {
 
       try {
          if (slot.texture == null || slot.width != image.getWidth() || slot.height != image.getHeight()) {
+            if (slot.texture != null) slot.texture.deleteGlTexture();
             slot.texture = new DynamicTexture(image.getWidth(), image.getHeight());
             slot.width = image.getWidth();
             slot.height = image.getHeight();
