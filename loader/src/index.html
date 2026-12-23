@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Augustus Redesing Loader</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main id="loader-root" class="loader" role="button" tabindex="0" aria-label="Cerrar loader">
+      <div class="ambient" aria-hidden="true">
+        <span class="orb orb-one"></span>
+        <span class="orb orb-two"></span>
+        <span class="orb orb-three"></span>
+      </div>
+
+      <div class="viewport">
+        <div id="slide-track" class="track">
+          <!-- Slide 0: carga y progreso -->
+          <section class="slide slide-loader">
+            <span class="build-pill" aria-hidden="true">Minecraft 1.8.9</span>
+
+            <div class="stage">
+              <div id="brand" class="brand">
+                <div class="mark-shell">
+                  <span class="mark-halo" aria-hidden="true"></span>
+                  <span class="mark-ring" aria-hidden="true"></span>
+                  <img
+                    class="mark"
+                    src="assets/augustus-mark.png"
+                    alt="Augustus Redesing"
+                    draggable="false"
+                  />
+                </div>
+                <div class="wordmark">
+                  <span class="wordmark-name">AUGUSTUS</span>
+                  <span class="wordmark-sub">REDESING</span>
+                </div>
+              </div>
+
+              <div id="status-panel" class="status-panel" aria-live="polite">
+                <div class="status-head">
+                  <p id="status-text" class="shiny-text">Iniciando interfaz...</p>
+                  <span id="status-percent" class="status-percent">0%</span>
+                </div>
+
+                <div
+                  id="progress-track"
+                  class="progress-track"
+                  role="progressbar"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="0"
+                  aria-label="Progreso de carga"
+                >
+                  <div id="progress-fill" class="progress-fill"></div>
+                </div>
+
+                <div class="meta-row">
+                  <span id="status-detail" class="status-detail">Preparando el entorno</span>
+                  <div id="dot-progress" class="dot-progress" aria-hidden="true">
+                    <span class="dot active"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <span id="close-hint" class="close-hint">Click o ESC para cerrar</span>
+          </section>
+
+          <!-- Slide 1: Created by Dream Visuals -->
+          <section class="slide slide-dream">
+            <p class="shiny-text shiny-blue credit-title">Created by Dream Visuals</p>
+            <div class="credit-logo-wrap">
+              <img
+                src="assets/dreamvisuals.jpg"
+                alt="Dream Visuals"
+                class="credit-logo dream-logo"
+                draggable="false"
+              />
+            </div>
+          </section>
+
+          <!-- Slide 2: Sponsored by HitsConfigs -->
+          <section class="slide slide-hits">
+            <p class="shiny-text shiny-red credit-title">Sponsored by HitsConfigs</p>
+            <div class="credit-logo-wrap hits-logo-wrap">
+              <img
+                src="assets/liquidmetalhits.gif"
+                alt="HitsConfigs"
+                class="credit-logo hits-logo"
+                draggable="false"
+              />
+            </div>
+            <p class="discord-link">discord.gg/hitsconfigs</p>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>

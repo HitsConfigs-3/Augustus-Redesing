@@ -40,7 +40,8 @@ Minecraft es una marca de Mojang Studios. Este proyecto no está afiliado ni res
 
 | Uso | Necesitas |
 | --- | --- |
-| **Loader del release** (recomendado) | Windows 10 / 11 + internet la primera vez. Descarga y actualiza el cliente solo; si falta Java 8, lo instala automáticamente. |
+| **Loader de escritorio** (recomendado) | Windows 10 / 11 con **WebView2** (incluido en Windows 11; en Windows 10 se instala con Edge) + internet la primera vez. Descarga y actualiza el cliente solo; si falta Java 8, lo instala automáticamente. |
+| **Loader de consola `.bat`** | Windows 10 / 11 + PowerShell + internet la primera vez. Misma autoactualización con menú de RAM, Java y versión. |
 | **Lanzador local del ZIP** | Windows + **Java 8** (1.8.0_xxx) + el JAR y los nativos ya descargados. |
 | **Ejecutar desde el código** | **JDK 21 o 17** para el wrapper de Gradle (8.14.3) + un **JDK 8** para la toolchain que compila y ejecuta el cliente + internet la primera vez |
 | **Compilar** | Lo mismo que arriba |
@@ -52,19 +53,53 @@ funciona en JVM modernas. El JDK 21 que uses para Gradle es solo el motor del bu
 
 ## Cómo ejecutar Augustus Redesing
 
-### Opción 1 — Loader con actualizaciones y Java automático (recomendado)
+### Opción 1 — Loader de escritorio Tauri (recomendado)
 
-El release incluye **`Augustus-Redesing-Loader.bat`**. Solo necesitas ese archivo:
+El release incluye **`Augustus-Redesing-Loader.exe`**: un loader nativo con la misma base técnica y
+el mismo flujo visual que el loader de Timewarp (**Tauri 2 + HTML/CSS/JS + Rust**, ventana transparente
+sin bordes de 492 × 292), adaptado a la identidad de Augustus Redesing: logo hexagonal, paleta
+violeta/lavanda, tipografía Inter, barra de progreso real y pantallas de créditos.
 
-1. Descarga **`Augustus-Redesing-Loader.bat`** del release y ponlo en una carpeta propia
+1. Descarga **`Augustus-Redesing-Loader.exe`** del release y ponlo en una carpeta propia
    (por ejemplo `C:\AugustusRedesing`).
+2. Doble clic en el `.exe`.
+3. El loader muestra el logo de Augustus Redesing y el progreso de cada fase:
+   - Busca la última release en GitHub (`HitsConfigs-3/Augustus-Redesing`).
+   - Si no existe el cliente o hay una versión nueva, descarga el `augustus-redesing-*-all.jar`
+     mostrando MB, velocidad y porcentaje, y verifica su **SHA-256**. **No hace falta volver a bajar
+     el JAR a mano.**
+   - Si no encuentra Java 8, descarga e instala **Temurin 8 JRE (64-bit)** en
+     `%LOCALAPPDATA%\AugustusRedesing\jre8` (también con barra de progreso).
+   - Extrae los nativos de LWJGL/OpenAL/JInput del propio JAR a `natives\`.
+   - Arranca el cliente y, al terminar, muestra las pantallas de créditos de **Dream Visuals** y
+     **HitsConfigs** antes de cerrarse.
+4. Vuelve a abrir el `.exe` cuando quieras: si el cliente ya está actualizado, no lo descarga otra vez.
+
+El loader comparte la configuración con el `.bat` en
+`%LOCALAPPDATA%\AugustusRedesing\loader.json`:
+
+- `ram`: RAM asignada (`2G`, `4G`, `1536M`, etc.).
+- `java`: ruta a un `java.exe` de Java 8 (vacío = detección automática).
+- `channel`: `latest` o una etiqueta como `v3.1.0` para fijar una versión anterior.
+
+Si GitHub no responde pero ya existe un JAR junto al loader, arranca ese cliente en modo offline.
+Los estados quedan registrados en `%LOCALAPPDATA%\AugustusRedesing\loader.log` y `client.log`.
+
+> Requiere Windows 10 / 11 con WebView2. Para los assets de Minecraft 1.8.9, inicia vanilla 1.8.9 una
+> vez (o ten una carpeta `assets\` de 1.8 junto al cliente). Si haces clic durante una carga se cierra
+> el loader; si hay un error, el clic reintenta la carga y `ESC` cierra.
+
+### Opción 2 — Loader de consola `.bat` (alternativa con menú)
+
+El release también incluye **`Augustus-Redesing-Loader.bat`**, con la misma autoactualización y
+Java automático, pero en consola y con menú de configuración:
+
+1. Descarga **`Augustus-Redesing-Loader.bat`** del release y ponlo en una carpeta propia.
 2. Doble clic en el `.bat`.
-3. El loader comprueba en GitHub la última release de `HitsConfigs-3/Augustus-Redesing`:
-   - Si no existe el cliente o hay una versión nueva, descarga y verifica el
-     `augustus-redesing-*-all.jar` automáticamente. **No hace falta volver a bajar el JAR a mano.**
-   - Si no encuentra Java 8, descarga e instala **Temurin 8 (64-bit)** en
-     `%LOCALAPPDATA%\AugustusRedesing\jre8`.
-   - Extrae los nativos de LWJGL del propio JAR a `natives\` si no están ya presentes.
+3. El loader comprueba en GitHub la última release y:
+   - Descarga y verifica el `augustus-redesing-*-all.jar` si falta o hay una versión nueva.
+   - Instala **Temurin 8 (64-bit)** en `%LOCALAPPDATA%\AugustusRedesing\jre8` si no hay Java 8.
+   - Extrae los nativos de LWJGL del JAR a `natives\` si no están ya presentes.
    - Arranca el cliente con la RAM configurada.
 
 Menú del loader:
@@ -75,11 +110,7 @@ Menú del loader:
   anterior del cliente o vuelve a la última, y busca actualizaciones.
 - **Abrir carpeta de configs**: abre `augustus\configs` dentro de `.minecraft`.
 
-> Requiere Windows 10 / 11. Para los assets de Minecraft 1.8.9, inicia vanilla 1.8.9 una vez
-> (o ten una carpeta `assets\` de 1.8 junto al cliente). La configuración del loader se guarda en
-> `%LOCALAPPDATA%\AugustusRedesing\loader.json`.
-
-### Opción 2 — Lanzador local incluido (sin autoactualización)
+### Opción 3 — Lanzador local incluido (sin autoactualización)
 
 En el repositorio también está `Iniciar-Augustus-Redesing.bat` (dentro de `launcher/`), pensado para
 usar el cliente descargado localmente sin conexión a GitHub:
@@ -95,7 +126,7 @@ El lanzador funciona en dos modos y elige solo:
 - **Modo código fuente**: si encuentra `gradlew.bat` cerca, ejecuta `gradlew runClient`, que extrae los
   nativos y descarga los assets de Minecraft 1.8 automáticamente.
 
-### Opción 3 — Desde el código fuente (lo que se usa en desarrollo)
+### Opción 4 — Desde el código fuente (lo que se usa en desarrollo)
 
 ```powershell
 git clone https://github.com/HitsConfigs-3/Augustus-Redesing.git
@@ -111,7 +142,7 @@ Eso crea `run/`, extrae los nativos de LWJGL/OpenAL y descarga los assets de Min
 .\gradlew.bat runClientMinecraftDir
 ```
 
-### Opción 4 — Con el jar ya compilado
+### Opción 5 — Con el jar ya compilado
 
 ```powershell
 # El fat jar trae todas las dependencias; necesita los nativos y una carpeta con assets de 1.8
@@ -123,7 +154,7 @@ java "-Djava.library.path=natives" "-Dorg.lwjgl.librarypath=natives" ^
 La clase `Start` del fat jar resuelve los assets en este orden: `assets/`, luego `run/assets/`, luego el
 `.minecraft` del sistema.
 
-### Opción 5 — Desde un IDE
+### Opción 6 — Desde un IDE
 
 Ejecuta directamente `src/main/java/Start.java` (o `StartMinecraftDirectory.java` para usar tu
 `.minecraft`). Recuerda añadir `build/natives` a los *VM options* como `java.library.path`.
@@ -157,9 +188,13 @@ vertical para comparar perfiles.
 
 ## Novedades v3.1.0 (b4.23.4)
 
-- **Loader nuevo** (`Augustus-Redesing-Loader.bat`): busca y descarga automáticamente la última
-  release del cliente, verifica el SHA-256, instala Java 8 si falta, elige RAM/Java/versión y
-  extrae los nativos del JAR.
+- **Loader nuevo**:
+  - **`Augustus-Redesing-Loader.exe`**: loader de escritorio en **Tauri 2 + HTML/CSS/JS + Rust**,
+    con el mismo diseño de carga que Timewarp adaptado a Augustus Redesing (logo, barra de progreso
+    real, estados, créditos). Autoactualiza el cliente desde GitHub, verifica SHA-256, instala Java 8
+    si falta y extrae los nativos.
+  - **`Augustus-Redesing-Loader.bat`**: alternativa de consola con menú para RAM, Java manual,
+    versión del cliente y apertura de configs. Comparte `loader.json` con el loader de escritorio.
 - **ClickGUI**:
   - Eliminada la capa oscura detrás de la lista de módulos y de las opciones de los módulos.
   - Las filas y componentes en hover usan el resaltado blanco/gris con texto oscuro.
@@ -188,6 +223,10 @@ vertical para comparar perfiles.
 .\gradlew.bat clean build      # build/libs/openaugustus-b4.23.4.jar
 .\gradlew.bat fatJar           # build/libs/augustus-redesing-b4.23.4-all.jar  (todo incluido, es el del release)
 .\gradlew.bat compatibilityJar # variante para JRE 8 con políticas JCE restringidas
+
+# loader de escritorio Tauri 2 (frontend estático, no necesita Node)
+cargo build --release --manifest-path loader/src-tauri/Cargo.toml
+# salida: loader/src-tauri/target/release/Augustus-Redesing-Loader.exe
 ```
 
 ---
@@ -215,6 +254,7 @@ El rediseño mantiene las claves de posición y tamaño persistidas (`X`, `Y`, `
 ```
 Augustus-Redesing/
 ├── launcher/          # Augustus-Redesing-Loader.bat + lanzador local (Iniciar-Augustus-Redesing.bat + launcher.ps1)
+├── loader/            # loader de escritorio Tauri 2 (src/ HTML/CSS/JS + src-tauri/ Rust)
 ├── src/main/java/     # código del cliente (net/augustus/** es el cliente; net/minecraft/** la base 1.8.9)
 ├── tools/             # scripts de verificación usados durante el desarrollo
 └── build.gradle       # tareas: runClient, runClientMinecraftDir, fatJar, compatibilityJar
