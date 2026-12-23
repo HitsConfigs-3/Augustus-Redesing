@@ -923,22 +923,8 @@ public class Config {
             }
          }
 
-         if (!Minecraft.isRunningOnMac && getDefaultResourcePack() != null) {
-            InputStream in = null;
-            InputStream in2 = null;
-
-            try {
-               in = getDefaultResourcePack().getInputStreamAssets(new ResourceLocation("icons/icon_16x16.png"));
-               in2 = getDefaultResourcePack().getInputStreamAssets(new ResourceLocation("icons/icon_32x32.png"));
-               if (in != null && in2 != null) {
-                  Display.setIcon(new ByteBuffer[]{readIconImage(in), readIconImage(in2)});
-               }
-            } catch (IOException e4) {
-               warn("Error setting window icon: " + e4.getClass().getName() + ": " + e4.getMessage());
-            } finally {
-               IOUtils.closeQuietly(in);
-               IOUtils.closeQuietly(in2);
-            }
+         if (!Minecraft.isRunningOnMac) {
+            Minecraft.getMinecraft().setWindowIcon(false);
          }
       }
    }

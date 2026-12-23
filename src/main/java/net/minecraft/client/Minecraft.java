@@ -2066,28 +2066,52 @@ n2 = this.debugProfilerName.length();
    }
 
    public void setWindowIcon(boolean flag) {
-      
-      if (Util.getOSType() != Util.EnumOS.OSX) {
-         InputStream in = null;
-         InputStream in2 = null;
-         try {
-            if (flag) {
-               in = this.mcDefaultResourcePack.getInputStreamAssets(new ResourceLocation("icons/icon_16x16.png"));
-               in2 = this.mcDefaultResourcePack.getInputStreamAssets(new ResourceLocation("icons/icon_32x32.png"));
-            } else {
-               in = Minecraft.class.getClassLoader().getResourceAsStream("assets/augustus/pictures/logoRedesign_16x16.png");
-               in2 = Minecraft.class.getClassLoader().getResourceAsStream("assets/augustus/pictures/logoRedesign_32x32.png");
-            }
+      if (Util.getOSType() == Util.EnumOS.OSX) {
+         return;
+      }
 
-            if (in != null && in2 != null) {
-               Display.setIcon(new ByteBuffer[]{this.readImageToBuffer(in), this.readImageToBuffer(in2)});
+      if (!flag) {
+         String[] iconNames = new String[]{
+            "logoRedesign_16x16.png",
+            "logoRedesign_24x24.png",
+            "logoRedesign_32x32.png",
+            "logoRedesign_48x48.png",
+            "logoRedesign_64x64.png",
+            "logoRedesign_128x128.png",
+            "logoRedesign_256x256.png"
+         };
+         List iconBuffers = new ArrayList();
+         for (String iconName : iconNames) {
+            InputStream iconStream = Minecraft.class.getClassLoader().getResourceAsStream("assets/augustus/pictures/" + iconName);
+            if (iconStream != null) {
+               try {
+                  iconBuffers.add(this.readImageToBuffer(iconStream));
+               } catch (IOException e) {
+                  LOGGER.error("Couldn't read window icon " + iconName, e);
+               } finally {
+                  IOUtils.closeQuietly(iconStream);
+               }
             }
-         } catch (IOException e) {
-            LOGGER.error("Couldn't set icon", e);
-         } finally {
-            IOUtils.closeQuietly(in);
-            IOUtils.closeQuietly(in2);
          }
+         if (!iconBuffers.isEmpty()) {
+            Display.setIcon((ByteBuffer[])iconBuffers.toArray(new ByteBuffer[iconBuffers.size()]));
+         }
+         return;
+      }
+
+      InputStream in = null;
+      InputStream in2 = null;
+      try {
+         in = this.mcDefaultResourcePack.getInputStreamAssets(new ResourceLocation("icons/icon_16x16.png"));
+         in2 = this.mcDefaultResourcePack.getInputStreamAssets(new ResourceLocation("icons/icon_32x32.png"));
+         if (in != null && in2 != null) {
+            Display.setIcon(new ByteBuffer[]{this.readImageToBuffer(in), this.readImageToBuffer(in2)});
+         }
+      } catch (IOException e) {
+         LOGGER.error("Couldn't set icon", e);
+      } finally {
+         IOUtils.closeQuietly(in);
+         IOUtils.closeQuietly(in2);
       }
    }
 
@@ -2653,11 +2677,11 @@ if (eventKey > 0) {
       }
 
          LOGGER.info("LWJGL Version: " + Sys.getVersion());
-         this.setWindowIcon(false);
          this.setInitialDisplayMode();
          mc = this;
 
       mc.createDisplay();
+      this.setWindowIcon(false);
       AbstractSkeletonRenderer.captureModelViewMatrix();
 
       try {
