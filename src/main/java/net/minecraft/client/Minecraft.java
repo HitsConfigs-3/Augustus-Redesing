@@ -47,13 +47,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.function.BiFunction;
 import javax.imageio.ImageIO;
-import net.augustus.modules.render.MotionBlur;
 import net.augustus.modules.world.NoPlaceDelay;
 import net.augustus.events.listeners.LeftClickListener;
 import net.augustus.events.EventGameLoop;
 import net.augustus.events.listeners.ClickListener;
 import net.augustus.events.listeners.WindowResizeListener;
-import net.augustus.render.GpuVendorDetector;
 import net.augustus.commands.impl.ClickerCommand;
 import net.augustus.utils.HolidayDetector;
 import net.augustus.utils.network.PacketFlushMarker;
@@ -3112,16 +3110,6 @@ if (flag3) {
             GlStateManager.pushMatrix();
             GlStateManager.popMatrix();
             this.mcProfiler.startSection("root");
-isToggled = GpuVendorDetector.isNvidia();
-
-         if (isToggled) {
-MotionBlur motionBlur = ClientManagers.moduleManager.motionBlur;
-if (ClientManagers.moduleManager.motionBlur.isToggled()) {
-motionBlur = ClientManagers.moduleManager.motionBlur;
-
-            motionBlur.applyMotionBlur();
-}
-}
 
          this.updateDisplay();
          Thread.yield();

@@ -1,3 +1,11 @@
+3.1.0 (23.12.2026):
+-added Horizontal Spacing setting to ArrayList
+-added Polar mode to FastLadder
+-added Verify IP in browser button to Proxy Manager
+-improved MotionBlur shader compatibility on NVIDIA and AMD graphics
+-improved Alt Manager account generation
+-removed OptiFine version checks, crash uploads and holiday events
+
 3.0.0 (11.12.2026):
 -improved Play Multiplayer and Select World with the Augustus Options design, clearer lists and dedicated selection details
 -improved the seven Augustus Options views, including account switching and background previews

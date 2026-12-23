@@ -887,17 +887,17 @@ public class AccountManagerScreen extends ClientMenuTab {
    }
 
    private void generateAlteningAccount() {
-      String clipboardString = getClipboardString();
-      if (clipboardString.contains("api-")) {
-         this.apiKey.setValue(clipboardString);
-      }
-
-      if (this.activeLoginTask == null || this.activeLoginTask.isDone()) {
-         String value = (String)this.apiKey.getValue();
-         if (value != null && !value.isEmpty()) {
-            this.setActiveLoginTask(CompletableFuture.runAsync(() -> loginAlteningApiKey(value)));
+      CompletableFuture completableFuture = CompletableFuture.runAsync(() -> {
+         String str;
+         if (ThreadLocalRandom.current().nextBoolean()) {
+            str = SyllableUsernameGenerator.generateUsername();
+         } else {
+            str = AltUsernameGenerator.generateUsername(16);
          }
-      }
+
+         AccountAuthenticator.loginCracked(str, false);
+      });
+      this.setActiveLoginTask(completableFuture);
    }
 
    private int countLoadedServerIcons(Collection items) {

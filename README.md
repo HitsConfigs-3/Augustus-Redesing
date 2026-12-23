@@ -6,7 +6,7 @@ Esta build mantiene **Java 8, Minecraft 1.8.9 y LWJGL 2** exactamente como el cl
 reemplaza toda la capa de presentación por una interfaz de cristal sólido: paneles oscuros, superficies
 con desenfoque real, tipografía MSDF e iconos vectoriales.
 
-<!-- Jerarquía de créditos: 1) Dream Visuals (autor del rediseño), 2) HitsConfigs (patrocinio), 3) el cliente de Skid Solutions -->
+<!-- Jerarquía de créditos: 1) Dream Visuals (autor del rediseño), 2) HitsConfigs (patrocinio) -->
 <p align="center">
   <img src="assets/branding/dream-visuals.jpg" alt="Dream Visuals" width="200" />
   &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
@@ -31,24 +31,6 @@ desenfoque gaussiano multipaso real, la tipografía MSDF, los iconos Tabler y la
 ### 2. Patrocinio — HitsConfigs
 
 Esta build se publica **con el patrocinio de HitsConfigs**.
-
-### 3. Cliente — Skid Solutions / OpenAugustus
-
-<p align="center">
-  <img src="assets/ss.png" alt="Skid Solutions" width="420" />
-</p>
-
-El cliente **Augustus** no es de este rediseño: viene de
-**[Skid-Technology/OpenAugustus](https://github.com/Skid-Technology/OpenAugustus)** (Skid Solutions), que
-es la base directa sobre la que está hecho todo esto. Todo el mérito del cliente original (módulos,
-sistema de configuración, gestión de eventos, hacks) es de su autor y colaboradores.
-
-- **Origen directo de esta build:** [Skid-Technology/OpenAugustus](https://github.com/Skid-Technology/OpenAugustus) (Skid Solutions)
-- **Origen original del cliente Augustus:** [yxzeroo/openaugustus](https://github.com/yxzeroo/openaugustus) (así lo acredita el README de OpenAugustus)
-- Comunidad del cliente: https://discord.gg/skidsolutions
-
-Este repositorio es un **derivado** de OpenAugustus. La beta incluye el rediseño visual, perfiles
-de vídeo, una prueba de rendimiento y ajustes de sonido para bloqueos.
 
 Minecraft es una marca de Mojang Studios. Este proyecto no está afiliado ni respaldado por Mojang.
 
@@ -106,7 +88,7 @@ Eso crea `run/`, extrae los nativos de LWJGL/OpenAL y descarga los assets de Min
 # El fat jar trae todas las dependencias; necesita los nativos y una carpeta con assets de 1.8
 java "-Djava.library.path=natives" "-Dorg.lwjgl.librarypath=natives" ^
      "-Dnet.java.games.input.librarypath=natives" -Xms512m -Xmx2g ^
-     -jar augustus-redesing-b4.23.3-all.jar
+     -jar augustus-redesing-b4.23.4-all.jar
 ```
 
 La clase `Start` del fat jar resuelve los assets en este orden: `assets/`, luego `run/assets/`, luego el
@@ -147,8 +129,8 @@ vertical para comparar perfiles.
 
 ```powershell
 # desde la raíz del repositorio clonado
-.\gradlew.bat clean build      # build/libs/openaugustus-b4.23.3.jar
-.\gradlew.bat fatJar           # build/libs/augustus-redesing-b4.23.3-all.jar  (todo incluido, es el del release)
+.\gradlew.bat clean build      # build/libs/openaugustus-b4.23.4.jar
+.\gradlew.bat fatJar           # build/libs/augustus-redesing-b4.23.4-all.jar  (todo incluido, es el del release)
 .\gradlew.bat compatibilityJar # variante para JRE 8 con políticas JCE restringidas
 ```
 

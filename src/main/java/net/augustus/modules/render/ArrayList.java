@@ -79,6 +79,7 @@ public class ArrayList extends Module implements GuiScaleListener, RenderListene
    public final ActionSetting openCustomFontFolder;
    public final BooleanValue bold;
    public final DoubleValue verticalSpacing;
+   public final DoubleValue horizontalSpacing;
    public final DoubleValue scale;
    public final DoubleValue fontSize;
    public final BooleanValue fontShadow;
@@ -165,6 +166,8 @@ public class ArrayList extends Module implements GuiScaleListener, RenderListene
       listener = () -> this.recalculateModuleDimensions();
       this.bold = (BooleanValue)booleanValue9.withChangeListener(listener);
       this.verticalSpacing = new DoubleValue(this, "VerticalSpacing", 1.0, -5.0, 5.0, 0);
+      listener = () -> this.recalculateModuleDimensions();
+      this.horizontalSpacing = (DoubleValue)new DoubleValue(this, "HorizontalSpacing", 0.0, -5.0, 5.0, 0).withChangeListener(listener);
       this.scale = new DoubleValue(this, "Scale", 2.0, 0.5, 4.0, 2).visibleWhen(() -> this.isMinecraftScaleVisible());
       this.fontSize = new DoubleValue(this, "FontSize", 16.0, 16.0, 80.0, 0).visibleWhen(() -> this.isFontSizeVisible());
       this.fontShadow = new BooleanValue(this, "FontShadow", true);
@@ -232,6 +235,7 @@ public class ArrayList extends Module implements GuiScaleListener, RenderListene
 
          int n = this.line.getValue() ? Math.max(0, (int)this.lineWidth.getValue()) : 0;
          int value2 = (int)this.verticalSpacing.getValue();
+         int horizontal = (int)this.horizontalSpacing.getValue();
          int n2 = (int)Math.max(0.0, this.lineGap.getValue());
          this.needsAnimationReset = false;
          if (this.visibleModules.isEmpty()) {
@@ -288,9 +292,9 @@ public class ArrayList extends Module implements GuiScaleListener, RenderListene
 
                      int n6 = flag ? n : -n;
                      RenderUtil.emitQuadVertices2D(
-                        (double)(n5 - 3 + n6),
+                        (double)(n5 - 3 - horizontal + n6),
                         (double)(f2 - (float)value2),
-                        (double)(n5 + (int)module2.getFullDisplayWidth() + 3 + n6),
+                        (double)(n5 + (int)module2.getFullDisplayWidth() + 3 + horizontal + n6),
                         (double)(f2 + (float)n4 - (float)value2)
                      );
                      if (this.animationsEnabled) {
@@ -332,16 +336,16 @@ public class ArrayList extends Module implements GuiScaleListener, RenderListene
                         RenderUtil.setGlColor(lineCol);
                         if (flag) {
                            RenderUtil.emitQuadVertices2D(
-                              (double)(lx - 3),
+                              (double)(lx - 3 - horizontal),
                               (double)((int)lineY - value2 + n2),
-                              (double)(lx + n - 3),
+                              (double)(lx + n - 3 - horizontal),
                               (double)((int)lineY + (int)moduleLine.getDisplayHeight() + value2 - n2)
                            );
                         } else {
                            RenderUtil.emitQuadVertices2D(
-                              (double)(lx + (int)moduleLine.getFullDisplayWidth() - n + 3),
+                              (double)(lx + (int)moduleLine.getFullDisplayWidth() - n + 3 + horizontal),
                               (double)((int)lineY - value2 + n2),
-                              (double)(lx + (int)moduleLine.getFullDisplayWidth() + 3),
+                              (double)(lx + (int)moduleLine.getFullDisplayWidth() + 3 + horizontal),
                               (double)((int)lineY + (int)moduleLine.getDisplayHeight() + value2 - n2)
                            );
                         }

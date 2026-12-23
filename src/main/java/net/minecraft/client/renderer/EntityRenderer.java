@@ -2269,14 +2269,6 @@ if (flag && this.mc.thePlayer != null) {
       Config.checkDisplayMode();
       WorldClient theWorld = this.mc.theWorld;
       if (theWorld != null) {
-         if (Config.getNewRelease() != null) {
-            String str2 = "HD_U".replace("HD_U", "HD Ultra").replace("L", "Light") + " " + Config.getNewRelease();
-            ChatComponentText chatComponentText = new ChatComponentText(I18n.format("of.message.newVersion", new Object[]{"§n" + str2 + "§r"}));
-            chatComponentText.setChatStyle(new ChatStyle().setChatClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, "https://optifine.net/downloads")));
-            this.mc.ingameGUI.getChatGUI().printChatMessage(chatComponentText);
-            Config.setNewRelease((String)null);
-         }
-
          if (Config.isNotify64BitJava()) {
             Config.setNotify64BitJava(false);
             ChatComponentText chatComponentText2 = new ChatComponentText(I18n.format("of.message.java64Bit", new Object[0]));
@@ -2364,7 +2356,7 @@ if (flag && this.mc.thePlayer != null) {
       }
    }
 
-   private void loadShader(ResourceLocation location) {
+   public void loadShader(ResourceLocation location) {
       if (OpenGlHelper.isFramebufferEnabled()) {
          try {
             this.theShaderGroup = new ShaderGroup(this.mc.getTextureManager(), this.resourceManager, this.mc.getFramebuffer(), location);

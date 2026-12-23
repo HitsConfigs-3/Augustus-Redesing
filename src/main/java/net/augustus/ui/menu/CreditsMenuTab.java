@@ -48,7 +48,6 @@ public class CreditsMenuTab extends ClientMenuTab {
       new DeveloperCreditsSection(),
       new ContributorCreditsSection(),
       new SimpleCreditsSection("Redesigner", Arrays.asList("§eDream Visuals", "Augustus Redesigner."), Collections.emptyList()),
-      new SimpleCreditsSection("OpenAugustus", Arrays.asList("§eSkid Solutions", "Provided OpenAugustus."), Collections.emptyList()),
       new SimpleCreditsSection("Sponsor", Arrays.asList("§eHitsConfigs", "Official Sponsor."), Collections.emptyList())
    });
 

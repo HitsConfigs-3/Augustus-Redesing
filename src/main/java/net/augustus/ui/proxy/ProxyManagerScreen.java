@@ -5,13 +5,16 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
+import java.net.URI;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import javax.swing.JFileChooser;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import net.augustus.Augustus;
+import net.augustus.proxy.ProxyBrowserBridge;
 import net.augustus.proxy.ProxyProtocolType;
 import net.augustus.render.RenderUtil;
 import net.augustus.ui.AugustusGuiScreen;
@@ -32,6 +35,7 @@ import net.augustus.utils.render.ColorUtil;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.network.PacketThreadUtil;
 
 /**
  * Proxy Manager view: unified left frosted glass form card with recessed wells and icon buttons,
@@ -49,6 +53,8 @@ public class ProxyManagerScreen extends ClientMenuTab {
    private ProxyEntry selectedProxy;
    private GlassMenuButton removeButton;
    private GlassMenuButton disconnectButton;
+   private GlassMenuButton verifyButton;
+   private boolean verifyPending;
    private ProxyEntry previousProxy;
    public static final ConcurrentHashMap proxyListEntries = new ConcurrentHashMap();
    private GuiTextField addressField;
@@ -71,6 +77,7 @@ public class ProxyManagerScreen extends ClientMenuTab {
    private float switchRowY;
    private float connectButtonY;
    private float toolsRow1Y;
+   private float verifyRowY;
    private float toolsRow2Y;
    private float dividerY;
    private float dangerRowY;
@@ -124,6 +131,7 @@ public class ProxyManagerScreen extends ClientMenuTab {
       this.connectButtonY = this.switchRowY + row + 8.0F;
       this.dividerY = this.connectButtonY + row + 14.0F;
       this.toolsRow1Y = this.dividerY + 14.0F;
+      this.verifyRowY = this.toolsRow1Y + row + 8.0F;
       this.toolsRow2Y = this.rowsBottom + 8.0F;
       this.dangerRowY = this.toolsRow2Y;
       this.formH = this.dangerRowY + row + 4.0F - this.formY;
@@ -136,6 +144,9 @@ public class ProxyManagerScreen extends ClientMenuTab {
       this.layoutCards();
       this.removeButton.enabled = this.selectedProxy != null;
       this.disconnectButton.enabled = Augustus.getInstance().getProxy() != null;
+      if (this.verifyButton != null) {
+         this.verifyButton.enabled = !this.verifyPending && this.resolveVerificationProxy() != null;
+      }
       float columnGap = TabbedMenuScreen.gap();
       menuColumnDivider(this.listX + this.listW + columnGap * 0.5F, this.listTop, this.rowsBottom);
 
@@ -239,6 +250,9 @@ public class ProxyManagerScreen extends ClientMenuTab {
       this.addGlassButton(Math.round(innerX + columnW + this.colGap), Math.round(this.toolsRow1Y),
             Math.round(columnW), Math.round(row), "Clipboard Login", button5 -> this.connectFromClipboard())
             .withIcon(LucideIcon.CLIPBOARD);
+      this.verifyButton = this.addGlassButton(Math.round(innerX), Math.round(this.verifyRowY),
+            Math.round(innerW), Math.round(row), "Verify IP in browser", button9 -> this.onVerifyInBrowserClick())
+            .withIcon(LucideIcon.EXTERNAL_LINK);
 
       float listButtonW = (this.listW - this.colGap) * 0.5F;
       this.addGlassButton(Math.round(this.listX), Math.round(this.toolsRow2Y), Math.round(listButtonW), Math.round(row),
@@ -516,6 +530,85 @@ public class ProxyManagerScreen extends ClientMenuTab {
 
    private void onDisconnectClick(GuiButton button) {
       this.disconnectProxy();
+   }
+
+   /**
+    * Opens a private Chromium window wired to the loopback bridge so the verification page and the
+    * game leave through the same proxy IP, without relying on a browser extension for SOCKS auth.
+    */
+   private void onVerifyInBrowserClick() {
+      if (this.verifyPending) {
+         return;
+      }
+      ProxyEntry target = this.resolveVerificationProxy();
+      if (target == null) {
+         this.setStatus("Select or enter a proxy first", new Color(0xF87171));
+         return;
+      }
+      final ProxyEntry snapshot = new ProxyEntry(target);
+      final String url = verificationUrl();
+      this.verifyPending = true;
+      this.setStatus("Checking proxy IP...", new Color(0xFBBF24));
+      CompletableFuture.supplyAsync(() -> {
+         try {
+            return ProxyBrowserBridge.open(snapshot, url);
+         } catch (IOException e) {
+            throw new CompletionException(e);
+         }
+      }).whenComplete((session, error) -> PacketThreadUtil.runOnMainThreadImmediate(() -> {
+         this.verifyPending = false;
+         if (error != null) {
+            Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+            String message = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+            this.setStatus("Verify failed: " + message, new Color(0xF87171));
+         } else {
+            this.setStatus(((ProxyBrowserBridge.Session)session).browser + " open - proxy IP "
+               + ((ProxyBrowserBridge.Session)session).ip, new Color(0x4ADE80));
+         }
+      }));
+   }
+
+   /** The typed form wins, then the list selection, then the proxy currently connected. */
+   private ProxyEntry resolveVerificationProxy() {
+      String address = this.addressField == null ? "" : this.addressField.getText().trim();
+      if (!address.isEmpty()) {
+         String[] parts = address.split(":");
+         if (parts.length >= 2 && !parts[0].trim().isEmpty()) {
+            int port = parsePortOrDefault(parts[1].trim());
+            if (port > 0 && port <= 65535) {
+               String user = this.usernameField == null ? "" : this.usernameField.getText();
+               String pass = this.passwordField == null || !this.hasPasswordRow() ? "" : this.passwordField.getText();
+               ProxyEntry typed = new ProxyEntry(parts[0].trim(), port, user, pass, this.selectedProtocolType);
+               if (typed.getSocketAddress() != null) {
+                  return typed;
+               }
+            }
+         }
+      }
+      if (this.selectedProxy != null) {
+         return new ProxyEntry(this.selectedProxy);
+      }
+      ProxyEntry connected = Augustus.getInstance().getProxy();
+      return connected == null ? null : new ProxyEntry(connected);
+   }
+
+   /** A verification link copied from chat opens directly; otherwise land on a page showing the IP. */
+   private static String verificationUrl() {
+      try {
+         String clip = GuiScreen.getClipboardString();
+         if (clip != null) {
+            String trimmed = clip.trim();
+            if (trimmed.length() > 8 && trimmed.length() <= 512 && trimmed.indexOf(' ') < 0 && trimmed.indexOf('\n') < 0
+                  && (trimmed.startsWith("https://") || trimmed.startsWith("http://"))) {
+               URI uri = new URI(trimmed);
+               if (uri.getHost() != null) {
+                  return trimmed;
+               }
+            }
+         }
+      } catch (Exception ignored) {
+      }
+      return "https://api.ipify.org";
    }
 
    private void disconnectProxy() {

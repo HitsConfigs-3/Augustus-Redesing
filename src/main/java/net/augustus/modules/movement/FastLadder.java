@@ -11,6 +11,7 @@ import net.augustus.modules.modes.fastladder.MotionFastLadderMode;
 import net.augustus.modules.modes.fastladder.VulcanFastLadderMode;
 import net.augustus.modules.modes.fastladder.VerusFastLadderMode;
 import net.augustus.modules.modes.fastladder.MotionModifierFastLadderMode;
+import net.augustus.modules.modes.fastladder.PolarFastLadderMode;
 import net.augustus.events.listeners.UpdateListener;
 import net.augustus.settings.CustomSubModeFactory;
 import net.augustus.events.EventMotion;
@@ -31,11 +32,12 @@ public class FastLadder extends Module implements UpdateListener, MotionListener
 
    public FastLadder() {
        super("FastLadder", "Schnellleiter", new Color(166, 168, 50), Categorys.MOVEMENT);
-      BiFunction[] biFunctions = new BiFunction[4];
+      BiFunction[] biFunctions = new BiFunction[5];
       biFunctions[0] = (obj, obj2) -> new MotionFastLadderMode((FastLadder)obj, (SettingGroup)obj2);
       biFunctions[1] = (obj3, obj4) -> new PositionFastLadderMode((FastLadder)obj3, (SettingGroup)obj4);
       biFunctions[2] = (obj5, obj6) -> new VerusFastLadderMode((FastLadder)obj5, (SettingGroup)obj6);
       biFunctions[3] = (obj7, obj8) -> new VulcanFastLadderMode((FastLadder)obj7, (SettingGroup)obj8);
+      biFunctions[4] = (obj7, obj8) -> new PolarFastLadderMode((FastLadder)obj7, (SettingGroup)obj8);
       this.modes = new ModeSetting(this, "Modes", "Motion", biFunctions).enableCustomModes((obj9, obj10, obj11) -> new MotionModifierFastLadderMode((FastLadder)obj9, (SettingGroup)obj10, (String)obj11));
       this.timer = new DoubleValue(this, "Timer", 1.0, 0.1, 2.0, 2);
       this.stopOnEnd = new BooleanValue(this, "StopOnEnd", true);

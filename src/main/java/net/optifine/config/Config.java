@@ -54,7 +54,6 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Util;
 import net.optifine.DynamicLights;
-import net.optifine.VersionCheckThread;
 import net.optifine.gui.GuiMessage;
 import net.optifine.shaders.Shaders;
 import net.optifine.util.DisplayModeComparator;
@@ -96,7 +95,6 @@ public class Config {
    public static boolean waterOpacityChanged = false;
    public static float renderPartialTicks;
    private static String build = null;
-   private static String newRelease = null;
    private static boolean notify64BitJava = false;
    private static GameSettings gameSettings = null;
    private static final Minecraft mc = Minecraft.getMinecraft();
@@ -514,10 +512,6 @@ public class Config {
       LOGGER.warn("[OptiFine] " + str);
    }
 
-   public static void setNewRelease(String str) {
-      newRelease = str;
-   }
-
    public static String arrayToString3(int[] ints, String str) {
       if (ints == null) {
          return "";
@@ -761,10 +755,6 @@ public class Config {
       } else {
          return getDefiningResourcePack(location) != null;
       }
-   }
-
-   public static String getNewRelease() {
-      return newRelease;
    }
 
    public static TextureManager getTextureManager() {
@@ -1026,7 +1016,6 @@ public class Config {
       if (!initialized && Display.isCreated()) {
          initialized = true;
          checkOpenGlCaps();
-         startVersionCheckThread();
       }
    }
 
@@ -1099,10 +1088,6 @@ public class Config {
          int n2 = str.indexOf(32, n);
          return n2 < 0 ? "" : str.substring(n + 1, n2);
       }
-   }
-
-   private static void startVersionCheckThread() {
-      new VersionCheckThread().start();
    }
 
    public static IntBuffer createDirectIntBuffer(int n) {

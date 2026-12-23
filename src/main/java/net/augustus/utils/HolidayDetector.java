@@ -15,12 +15,7 @@ public class HolidayDetector {
    }
 
    public static ClientHoliday getCurrentHoliday() {
-      if (!checked) {
-         detectedHoliday = detectHoliday();
-         checked = true;
-      }
-
-      return detectedHoliday;
+      return null;
    }
 
 
