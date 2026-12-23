@@ -16,7 +16,7 @@ Loader de escritorio para Windows con la misma base técnica y flujo que el load
 4. Extrae los nativos de LWJGL/OpenAL/JInput del JAR a `natives\`.
 5. Lanza el cliente y muestra los créditos de Dream Visuals e HitsConfigs antes de cerrarse.
 
-Comparte `%LOCALAPPDATA%\AugustusRedesing\loader.json` con `launcher/Augustus-Redesing-Loader.bat`:
+Lee la configuración de `%LOCALAPPDATA%\AugustusRedesing\loader.json`:
 
 ```json
 {

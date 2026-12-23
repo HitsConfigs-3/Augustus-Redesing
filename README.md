@@ -41,7 +41,6 @@ Minecraft es una marca de Mojang Studios. Este proyecto no está afiliado ni res
 | Uso | Necesitas |
 | --- | --- |
 | **Loader de escritorio** (recomendado) | Windows 10 / 11 con **WebView2** (incluido en Windows 11; en Windows 10 se instala con Edge) + internet la primera vez. Descarga y actualiza el cliente solo; si falta Java 8, lo instala automáticamente. |
-| **Loader de consola `.bat`** | Windows 10 / 11 + PowerShell + internet la primera vez. Misma autoactualización con menú de RAM, Java y versión. |
 | **Lanzador local del ZIP** | Windows + **Java 8** (1.8.0_xxx) + el JAR y los nativos ya descargados. |
 | **Ejecutar desde el código** | **JDK 21 o 17** para el wrapper de Gradle (8.14.3) + un **JDK 8** para la toolchain que compila y ejecuta el cliente + internet la primera vez |
 | **Compilar** | Lo mismo que arriba |
@@ -75,8 +74,7 @@ violeta/lavanda, tipografía Inter, barra de progreso real y pantallas de crédi
      **HitsConfigs** antes de cerrarse.
 4. Vuelve a abrir el `.exe` cuando quieras: si el cliente ya está actualizado, no lo descarga otra vez.
 
-El loader comparte la configuración con el `.bat` en
-`%LOCALAPPDATA%\AugustusRedesing\loader.json`:
+El loader lee su configuración de `%LOCALAPPDATA%\AugustusRedesing\loader.json`:
 
 - `ram`: RAM asignada (`2G`, `4G`, `1536M`, etc.).
 - `java`: ruta a un `java.exe` de Java 8 (vacío = detección automática).
@@ -89,28 +87,7 @@ Los estados quedan registrados en `%LOCALAPPDATA%\AugustusRedesing\loader.log` y
 > vez (o ten una carpeta `assets\` de 1.8 junto al cliente). Si haces clic durante una carga se cierra
 > el loader; si hay un error, el clic reintenta la carga y `ESC` cierra.
 
-### Opción 2 — Loader de consola `.bat` (alternativa con menú)
-
-El release también incluye **`Augustus-Redesing-Loader.bat`**, con la misma autoactualización y
-Java automático, pero en consola y con menú de configuración:
-
-1. Descarga **`Augustus-Redesing-Loader.bat`** del release y ponlo en una carpeta propia.
-2. Doble clic en el `.bat`.
-3. El loader comprueba en GitHub la última release y:
-   - Descarga y verifica el `augustus-redesing-*-all.jar` si falta o hay una versión nueva.
-   - Instala **Temurin 8 (64-bit)** en `%LOCALAPPDATA%\AugustusRedesing\jre8` si no hay Java 8.
-   - Extrae los nativos de LWJGL del JAR a `natives\` si no están ya presentes.
-   - Arranca el cliente con la RAM configurada.
-
-Menú del loader:
-
-- **Jugar**: actualiza el cliente si hace falta, prepara Java 8 y arranca.
-- **Configuración del juego**: elige la RAM asignada (1G, 2G, 3G, 4G u otra).
-- **Ajustes del loader**: elige un Java 8 manual, vuelve al Java automático, fija una versión
-  anterior del cliente o vuelve a la última, y busca actualizaciones.
-- **Abrir carpeta de configs**: abre `augustus\configs` dentro de `.minecraft`.
-
-### Opción 3 — Lanzador local incluido (sin autoactualización)
+### Opción 2 — Lanzador local incluido (sin autoactualización)
 
 En el repositorio también está `Iniciar-Augustus-Redesing.bat` (dentro de `launcher/`), pensado para
 usar el cliente descargado localmente sin conexión a GitHub:
@@ -126,7 +103,7 @@ El lanzador funciona en dos modos y elige solo:
 - **Modo código fuente**: si encuentra `gradlew.bat` cerca, ejecuta `gradlew runClient`, que extrae los
   nativos y descarga los assets de Minecraft 1.8 automáticamente.
 
-### Opción 4 — Desde el código fuente (lo que se usa en desarrollo)
+### Opción 3 — Desde el código fuente (lo que se usa en desarrollo)
 
 ```powershell
 git clone https://github.com/HitsConfigs-3/Augustus-Redesing.git
@@ -142,7 +119,7 @@ Eso crea `run/`, extrae los nativos de LWJGL/OpenAL y descarga los assets de Min
 .\gradlew.bat runClientMinecraftDir
 ```
 
-### Opción 5 — Con el jar ya compilado
+### Opción 4 — Con el jar ya compilado
 
 ```powershell
 # El fat jar trae todas las dependencias; necesita los nativos y una carpeta con assets de 1.8
@@ -154,7 +131,7 @@ java "-Djava.library.path=natives" "-Dorg.lwjgl.librarypath=natives" ^
 La clase `Start` del fat jar resuelve los assets en este orden: `assets/`, luego `run/assets/`, luego el
 `.minecraft` del sistema.
 
-### Opción 6 — Desde un IDE
+### Opción 5 — Desde un IDE
 
 Ejecuta directamente `src/main/java/Start.java` (o `StartMinecraftDirectory.java` para usar tu
 `.minecraft`). Recuerda añadir `build/natives` a los *VM options* como `java.library.path`.
@@ -188,13 +165,10 @@ vertical para comparar perfiles.
 
 ## Novedades v3.1.0 (b4.23.4)
 
-- **Loader nuevo**:
-  - **`Augustus-Redesing-Loader.exe`**: loader de escritorio en **Tauri 2 + HTML/CSS/JS + Rust**,
-    con el mismo diseño de carga que Timewarp adaptado a Augustus Redesing (logo, barra de progreso
-    real, estados, créditos). Autoactualiza el cliente desde GitHub, verifica SHA-256, instala Java 8
-    si falta y extrae los nativos.
-  - **`Augustus-Redesing-Loader.bat`**: alternativa de consola con menú para RAM, Java manual,
-    versión del cliente y apertura de configs. Comparte `loader.json` con el loader de escritorio.
+- **Loader nuevo** (**`Augustus-Redesing-Loader.exe`**): loader de escritorio en
+  **Tauri 2 + HTML/CSS/JS + Rust**, con el mismo diseño de carga que Timewarp adaptado a Augustus
+  Redesing (logo, barra de progreso real, estados, créditos). Autoactualiza el cliente desde GitHub,
+  verifica SHA-256, instala Java 8 si falta y extrae los nativos.
 - **ClickGUI**:
   - Eliminada la capa oscura detrás de la lista de módulos y de las opciones de los módulos.
   - Las filas y componentes en hover usan el resaltado blanco/gris con texto oscuro.
@@ -253,7 +227,7 @@ El rediseño mantiene las claves de posición y tamaño persistidas (`X`, `Y`, `
 
 ```
 Augustus-Redesing/
-├── launcher/          # Augustus-Redesing-Loader.bat + lanzador local (Iniciar-Augustus-Redesing.bat + launcher.ps1)
+├── launcher/          # lanzador local clásico (Iniciar-Augustus-Redesing.bat + launcher.ps1)
 ├── loader/            # loader de escritorio Tauri 2 (src/ HTML/CSS/JS + src-tauri/ Rust)
 ├── src/main/java/     # código del cliente (net/augustus/** es el cliente; net/minecraft/** la base 1.8.9)
 ├── tools/             # scripts de verificación usados durante el desarrollo
