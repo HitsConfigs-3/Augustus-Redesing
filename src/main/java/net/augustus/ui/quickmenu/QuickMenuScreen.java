@@ -157,9 +157,8 @@ public class QuickMenuScreen extends GuiScreen {
    private long sheetToastUntilMs;
    private float sheetToastAnim;
 
-   // Module settings sheet (opened from an element's gear/double-click, or from the Modules browser).
+   // Module settings sheet (opened from an element's gear or a double-click on it).
    private HudEditorKit.Widget modWidget;
-   private Module modModule;
    private float modAnim;
    private float modU = 1.0F;
    private float modX;
@@ -281,7 +280,7 @@ public class QuickMenuScreen extends GuiScreen {
       if (this.barSheetOpen) {
          this.closeBarSheet();
       }
-      if (this.hasModuleSheet()) {
+      if (this.modWidget != null) {
          this.closeModuleSheet();
       }
       this.launcher.setPinnedTop(false);
@@ -316,13 +315,12 @@ public class QuickMenuScreen extends GuiScreen {
          this.closing ? CLOSE_SPEED : OPEN_SPEED);
       this.barSheetAnim = UiAnimation.smooth(this.barSheetAnim, this.barSheetOpen ? 1.0F : 0.0F, SHEET_SPEED);
       this.modAnim = UiAnimation.smooth(this.modAnim,
-         this.hasModuleSheet() && !this.modClosing ? 1.0F : 0.0F, SHEET_SPEED);
+         this.modWidget != null && !this.modClosing ? 1.0F : 0.0F, SHEET_SPEED);
       if (this.modClosing && this.modAnim < 0.02F) {
          this.modWidget = null;
-         this.modModule = null;
          this.modClosing = false;
       }
-      this.launcher.setPinnedTop(this.hasModuleSheet() && !this.modClosing);
+      this.launcher.setPinnedTop(this.modWidget != null && !this.modClosing);
       if (this.closing && this.openAnim <= 0.012F) {
          Minecraft.getMinecraft().displayGuiScreen((GuiScreen)null);
          return;
@@ -455,7 +453,7 @@ public class QuickMenuScreen extends GuiScreen {
       this.computeModuleSheetLayout();
 
       // Whichever settings sheet is up defines the rectangle everything else has to keep clear of.
-      boolean hasSheet = this.barSheetOpen ? this.barSheetAnim > 0.02F : this.hasModuleSheet() && this.modAnim > 0.02F;
+      boolean hasSheet = this.barSheetOpen ? this.barSheetAnim > 0.02F : this.modWidget != null && this.modAnim > 0.02F;
       float sX = this.barSheetOpen ? this.sheetX : this.modX;
       float sY = this.barSheetOpen ? this.sheetY : this.modY;
       float sW = this.barSheetOpen ? this.sheetW : this.modW;
@@ -499,16 +497,8 @@ public class QuickMenuScreen extends GuiScreen {
       }
    }
 
-   private boolean hasModuleSheet() {
-      return this.modWidget != null || this.modModule != null;
-   }
-
-   private Module currentSheetModule() {
-      return this.modWidget != null ? this.modWidget.module : this.modModule;
-   }
-
    private void computeModuleSheetLayout() {
-      if (!this.hasModuleSheet()) {
+      if (this.modWidget == null) {
          return;
       }
       this.rebuildSections();
@@ -560,21 +550,18 @@ public class QuickMenuScreen extends GuiScreen {
       this.modSectionTitles.clear();
       this.modSectionRows.clear();
       this.modSectionTab.clear();
-      Module sheetModule = this.currentSheetModule();
-      if (sheetModule == null) {
+      if (this.modWidget == null || this.modWidget.module == null) {
          return;
       }
       // Each SettingGroup becomes its own titled section; the rest is bucketed by a light heuristic so the
       // sheet still reads as several titled cards when a module does not declare groups.
       java.util.Map<String, List<Setting>> buckets = new java.util.LinkedHashMap<String, List<Setting>>();
       List<Setting> placement = new ArrayList<Setting>();
-      if (this.modWidget != null) {
-         for (Setting s : new Setting[]{ this.modWidget.posX, this.modWidget.posY, this.modWidget.activeScale() }) {
-            if (this.displayable(s) && !placement.contains(s)) placement.add(s);
-         }
+      for (Setting s : new Setting[]{ this.modWidget.posX, this.modWidget.posY, this.modWidget.activeScale() }) {
+         if (this.displayable(s) && !placement.contains(s)) placement.add(s);
       }
       if (!placement.isEmpty()) buckets.put("Position & size", placement);
-      for (Object o : sheetModule.getSettings()) {
+      for (Object o : this.modWidget.module.getSettings()) {
          Setting s = (Setting)o;
          if (s instanceof SettingGroup) {
             List<Setting> kids = new ArrayList<Setting>();
@@ -1636,37 +1623,39 @@ public class QuickMenuScreen extends GuiScreen {
    // The module settings sheet
    // ---------------------------------------------------------------------------------------------
 
+   /**
+    * Right-clicked a card in the Modules browser. HUD modules own a floating sheet: activate them
+    * automatically and open that sheet. Non-HUD modules show their settings inline in the browser
+    * itself with the same content styling as a sheet, never as a separate sheet.
+    */
+   private void openModuleSheetFromBrowser(Module module) {
+      if (module == null) {
+         return;
+      }
+      for (int i = 0; i < this.hudWidgets.size(); i++) {
+         HudEditorKit.Widget widget = this.hudWidgets.get(i);
+         if (widget != null && widget.module == module) {
+            if (!module.isToggled()) {
+               module.setToggled(true);
+            }
+            this.browser.closeImmediate();
+            this.openModuleSheet(widget);
+            return;
+         }
+      }
+      this.browser.openModuleSettings(module);
+   }
+
    /** Opens the settings sheet for one HUD element: the launcher rises to the top and the sheet appears. */
    private void openModuleSheet(HudEditorKit.Widget w) {
       if (w == null || w.module == null) {
          return;
       }
-      this.prepareModuleSheet(w.module);
-      this.modWidget = w;
-      this.modModule = null;
-      this.selectedWidget = w;
-      this.playSheetClick();
-   }
-
-   /** Opens the same sheet for any module (Modules browser right-click on a non-HUD module). */
-   private void openModuleSheet(Module module) {
-      if (module == null) {
-         return;
-      }
-      this.prepareModuleSheet(module);
-      this.playSheetClick();
-   }
-
-   private void prepareModuleSheet(Module module) {
-      if (this.hasModuleSheet()) {
+      if (this.modWidget != null) {
          this.closeModuleSheet();
       }
       this.closeBarSheet();
-      this.modWidget = null;
-      this.modModule = module;
-      this.selectedWidget = null;
-      this.draggingWidget = null;
-      this.resizingWidget = null;
+      this.modWidget = w;
       this.modAnim = 0.0F;
       this.modH = 0.0F;
       this.modScroll = 0.0F;
@@ -1682,25 +1671,12 @@ public class QuickMenuScreen extends GuiScreen {
       this.modActiveChannel = -1;
       this.sheetActiveSlider = null;
       this.sheetActiveTrack = null;
-   }
-
-   private void openModuleSheetFromBrowser(Module module) {
-      if (module == null) {
-         return;
-      }
-      this.browser.closeImmediate();
-      for (int i = 0; i < this.hudWidgets.size(); i++) {
-         HudEditorKit.Widget widget = this.hudWidgets.get(i);
-         if (widget != null && widget.module == module) {
-            this.openModuleSheet(widget);
-            return;
-         }
-      }
-      this.openModuleSheet(module);
+      this.selectedWidget = w;
+      this.playSheetClick();
    }
 
    private void closeModuleSheet() {
-      if (!this.hasModuleSheet() || this.modClosing) {
+      if (this.modWidget == null || this.modClosing) {
          return;
       }
       // Every edit is already applied and autosaved, so closing just dismisses the panel. The element is kept
@@ -1725,13 +1701,12 @@ public class QuickMenuScreen extends GuiScreen {
    private void captureModuleSnapshot() {
       this.modSnapshotSettings.clear();
       this.modSnapshotValues.clear();
-      Module sheetModule = this.currentSheetModule();
-      if (sheetModule == null) {
+      if (this.modWidget == null || this.modWidget.module == null) {
          this.modSnapshotValid = false;
          return;
       }
       List<Setting> all = new ArrayList<Setting>();
-      this.collectSettings(sheetModule, all);
+      this.collectSettings(this.modWidget.module, all);
       for (int i = 0; i < all.size(); i++) {
          Setting s = all.get(i);
          if (s instanceof DoubleValue) {
@@ -1780,13 +1755,9 @@ public class QuickMenuScreen extends GuiScreen {
 
    /** Draws the module sheet: header, a scrollable compact settings card and the shared action row. */
    private void drawModuleSheetLegacy(int mouseX, int mouseY) {
-      Module sheetModule = this.currentSheetModule();
-      if (sheetModule == null) {
+      if (this.modWidget == null) {
          return;
       }
-      String sheetTitle = this.modWidget != null ? this.modWidget.label : sheetModule.getGuiTitle();
-      String sheetHint = this.modWidget != null ? this.modWidget.hint
-         : (sheetModule.getDescription() == null ? "" : summarize(sheetModule.getDescription()));
       float a = UiAnimation.easeOutCubic(UiAnimation.clamp01(this.modAnim));
       if (a <= 0.01F) {
          return;
@@ -1815,11 +1786,11 @@ public class QuickMenuScreen extends GuiScreen {
       float blockH = titleH + subH + 3.0F * u;
       float ty = headerCy - blockH * 0.5F;
       if (bold != null) {
-         bold.drawStringAtSize(sheetTitle, x + pad, ty, titleSize,
+         bold.drawStringAtSize(this.modWidget.label, x + pad, ty, titleSize,
             this.fade(UiTheme.primaryTextColor(), a), false);
       }
       if (body != null) {
-         body.drawStringAtSize(sheetHint, x + pad, ty + titleH + 3.0F * u, subSize,
+         body.drawStringAtSize(this.modWidget.hint, x + pad, ty + titleH + 3.0F * u, subSize,
             this.fade(UiTheme.mutedTextColor(), a), false);
       }
 
@@ -2365,13 +2336,9 @@ public class QuickMenuScreen extends GuiScreen {
 
    /** Draws the redesigned module sheet: drag handle, titled section cards, scroll and the action row. */
    private void drawModuleSheet(int mouseX, int mouseY) {
-      Module sheetModule = this.currentSheetModule();
-      if (sheetModule == null) {
+      if (this.modWidget == null) {
          return;
       }
-      String sheetTitle = this.modWidget != null ? this.modWidget.label : sheetModule.getGuiTitle();
-      String sheetHint = this.modWidget != null ? this.modWidget.hint
-         : (sheetModule.getDescription() == null ? "" : summarize(sheetModule.getDescription()));
       float a = UiAnimation.easeOutCubic(UiAnimation.clamp01(this.modAnim));
       if (a <= 0.01F) {
          return;
@@ -2417,13 +2384,12 @@ public class QuickMenuScreen extends GuiScreen {
       float titleH = textHeight(bold, titleSize);
       float blockH = titleH + textHeight(body, subSize) + 3.0F * u;
       float ty = headerCy - blockH * 0.5F;
-      float headerTextMax = Math.max(40.0F, w - (titleX - x) - SHEET_PAD * u - this.modCloseR * 2.0F - 8.0F * u);
       if (bold != null) {
-         bold.drawStringAtSize(truncate(bold, sheetTitle, titleSize, headerTextMax), titleX, ty, titleSize,
+         bold.drawStringAtSize(this.modWidget.label, titleX, ty, titleSize,
             this.fade(UiTheme.primaryTextColor(), a), false);
       }
       if (body != null) {
-         body.drawStringAtSize(truncate(body, sheetHint, subSize, headerTextMax), titleX, ty + titleH + 3.0F * u, subSize,
+         body.drawStringAtSize(this.modWidget.hint, titleX, ty + titleH + 3.0F * u, subSize,
             this.fade(UiTheme.mutedTextColor(), a), false);
       }
 
@@ -3537,7 +3503,7 @@ public class QuickMenuScreen extends GuiScreen {
          this.browser.mouseScrolled(wheel / 120);
          return;
       }
-      if (!this.hasModuleSheet() || this.modAnim < 0.5F) {
+      if (this.modWidget == null || this.modAnim < 0.5F) {
          return;
       }
       // A dropdown with more rows than its window scrolls on its own, and only while the cursor is over it.
@@ -3579,8 +3545,8 @@ public class QuickMenuScreen extends GuiScreen {
 
    @Override
    public void keyTyped(char typedChar, int keyCode) throws IOException {
-      // RSHIFT is the launcher key: while the QuickMenu (including the Modules browser or a sheet) is
-      // open, pressing it again hands over to the full module ClickGUI instead of closing the overlay.
+      // RSHIFT is the launcher key: pressing it again while the QuickMenu (browser, inline module
+      // view or a sheet) is open hands over to the full module ClickGUI instead of closing it.
       if (keyCode == Keyboard.KEY_RSHIFT) {
          this.openClickGui();
          return;
@@ -3600,14 +3566,14 @@ public class QuickMenuScreen extends GuiScreen {
             this.modDropdownOpen = null;
          } else if (this.barSheetOpen) {
             this.closeBarSheet();
-         } else if (this.hasModuleSheet() && !this.modClosing) {
+         } else if (this.modWidget != null && !this.modClosing) {
             this.closeModuleSheet();
          } else {
             this.beginClose();
          }
          return;
       }
-      if (!this.barSheetOpen && !this.hasModuleSheet() && this.selectedWidget != null
+      if (!this.barSheetOpen && this.modWidget == null && this.selectedWidget != null
             && this.selectedWidget.isActive() && this.nudgeSelection(keyCode)) return;
       super.keyTyped(typedChar, keyCode);
    }

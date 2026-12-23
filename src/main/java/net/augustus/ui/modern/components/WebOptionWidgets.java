@@ -205,11 +205,27 @@ public final class WebOptionWidgets {
       int activeIndex,
       int hoverIndex
    ) {
+      drawButtonGroup(x, y, w, h, labels, activeIndex, hoverIndex, 0.0F);
+   }
+
+   public static void drawButtonGroup(
+      float x,
+      float y,
+      float w,
+      float h,
+      String[] labels,
+      int activeIndex,
+      int hoverIndex,
+      float lightRowT
+   ) {
       if (labels == null || labels.length == 0 || w <= 8.0F) {
          return;
       }
+      float L = UiAnimation.clamp01(lightRowT);
       // A single square tray, no dividers; the active segment is a flat light plate with dark text.
-      GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, UiTheme.withAlpha(0xFFFFFFFF, 12), UiTheme.withAlpha(0xFFFFFFFF, 30), 1.0F);
+      int trayFill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 12), UiTheme.withAlpha(0xFF000000, 16), L);
+      int trayBorder = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 30), UiTheme.withAlpha(0xFF15131E, 52), L);
+      GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, trayFill, trayBorder, 1.0F);
 
       float segW = w / (float)labels.length;
       for (int i = 0; i < labels.length; i++) {
@@ -217,12 +233,15 @@ public final class WebOptionWidgets {
          boolean isActive = i == activeIndex;
          boolean isHovered = i == hoverIndex;
          if (isActive) {
-            GlassRenderer.drawRoundedBox(sx, y, segW, h, 0.0F, UiTheme.withAlpha(0xFFF1F2F7, 232), 0, 0.0F);
+            int actFill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFF1F2F7, 232), UiTheme.withAlpha(0xFF000000, 34), L);
+            GlassRenderer.drawRoundedBox(sx, y, segW, h, 0.0F, actFill, 0, 0.0F);
          } else if (isHovered) {
-            GlassRenderer.drawRoundedBox(sx, y, segW, h, 0.0F, UiTheme.withAlpha(0xFFFFFFFF, 26), 0, 0.0F);
+            int hovFill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 26), UiTheme.withAlpha(0xFF000000, 18), L);
+            GlassRenderer.drawRoundedBox(sx, y, segW, h, 0.0F, hovFill, 0, 0.0F);
          }
-         int txtCol = isActive ? 0xFF15131E : (isHovered ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_SECONDARY);
-         drawFittedCentered(labels[i], sx + 2.0F, y, Math.max(4.0F, segW - 4.0F), h, txtCol, true);
+         int txtCol = isActive ? 0xFF15131E
+            : UiTheme.lerpArgb(isHovered ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_SECONDARY, 0xFF292435, L);
+         drawFittedCentered(labels[i], sx + 2.0F, y, Math.max(20.0F, segW - 4.0F), h, txtCol, true);
       }
    }
 
@@ -238,8 +257,14 @@ public final class WebOptionWidgets {
    }
 
    public static void drawSlider(float x, float y, float w, float h, float progress, String valueBadge, float hoverT) {
+      drawSlider(x, y, w, h, progress, valueBadge, hoverT, 0.0F);
+   }
+
+   public static void drawSlider(float x, float y, float w, float h, float progress, String valueBadge,
+         float hoverT, float lightRowT) {
       float p = UiAnimation.clamp01(progress);
       float hT = UiAnimation.clamp01(hoverT);
+      float L = UiAnimation.clamp01(lightRowT);
       int accent = UiTheme.accentColor();
 
       InterFontUtil small = FontManager.uiSmall();
@@ -251,7 +276,9 @@ public final class WebOptionWidgets {
       float barH = 4.5F;
       float barY = y + (h - barH) * 0.5F;
 
-      GlassRenderer.drawRoundedBox(x, barY, trackW, barH, barH * 0.5F, UiTheme.withAlpha(0xFF0A0812, 165), UiTheme.withAlpha(0xFFFFFFFF, 24), 0.75F);
+      int railFill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFF0A0812, 165), UiTheme.withAlpha(0xFF15131E, 64), L);
+      int railBorder = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 24), UiTheme.withAlpha(0xFF15131E, 92), L);
+      GlassRenderer.drawRoundedBox(x, barY, trackW, barH, barH * 0.5F, railFill, railBorder, 0.75F);
       float fillW = trackW * p;
       if (fillW > 1.0F) {
          GlassRenderer.drawRoundedGradientBoxHorizontal(
@@ -264,15 +291,26 @@ public final class WebOptionWidgets {
 
       float knobX = x + fillW;
       float knobY = barY + barH * 0.5F;
-      GlassRenderer.drawCircle(knobX, knobY, 5.2F + hT * 1.0F, UiTheme.withAlpha(accent, Math.round(90.0F + hT * 75.0F)));
-      GlassRenderer.drawCircle(knobX, knobY, 3.2F, 0xFFF8FAFC);
+      float halo = Math.max((0.35F + hT * 0.30F) * (1.0F - L), 0.0F);
+      if (halo > 0.02F) {
+         GlassRenderer.drawCircle(knobX, knobY, 5.2F + hT * 1.0F, UiTheme.withAlpha(accent, Math.round((90.0F + hT * 75.0F) * halo)));
+      }
+      int knobRing = UiTheme.withAlpha(0xFF15131E, Math.round(85.0F * L));
+      if ((knobRing >>> 24) > 0) {
+         GlassRenderer.drawCircle(knobX, knobY, 3.2F, 0xFFF8FAFC, knobRing, 0.9F);
+      } else {
+         GlassRenderer.drawCircle(knobX, knobY, 3.2F, 0xFFF8FAFC);
+      }
 
       if (badgeW > 0.0F) {
          float bx = x + trackW + gap;
          float bh = Math.min(h, 18.0F);
          float by = y + (h - bh) * 0.5F;
-         GlassRenderer.drawRoundedBox(bx, by, badgeW, bh, 0.0F, UiTheme.withAlpha(0xFFFFFFFF, 16), UiTheme.withAlpha(0xFFFFFFFF, 30), 1.0F);
-         drawFittedCentered(valueBadge, bx + 3.0F, by, badgeW - 6.0F, bh, UiTheme.TEXT_PRIMARY, true);
+         int badgeFill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 16), UiTheme.withAlpha(0xFF000000, 14), L);
+         int badgeBorder = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 30), UiTheme.withAlpha(0xFF15131E, 55), L);
+         GlassRenderer.drawRoundedBox(bx, by, badgeW, bh, 0.0F, badgeFill, badgeBorder, 1.0F);
+         drawFittedCentered(valueBadge, bx + 3.0F, by, badgeW - 6.0F, bh,
+            UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L), true);
       }
    }
 
@@ -286,37 +324,54 @@ public final class WebOptionWidgets {
       float progress,
       float hoverT
    ) {
+      drawCellSlider(x, y, w, h, leftLabel, rightValue, progress, hoverT, 0.0F);
+   }
+
+   public static void drawCellSlider(
+      float x,
+      float y,
+      float w,
+      float h,
+      String leftLabel,
+      String rightValue,
+      float progress,
+      float hoverT,
+      float lightRowT
+   ) {
       float p = UiAnimation.clamp01(progress);
       float hT = UiAnimation.clamp01(hoverT);
+      float L = UiAnimation.clamp01(lightRowT);
       int accent = UiTheme.accentColor();
       float r = Math.min(7.5F, h * 0.42F);
 
-      GlassRenderer.drawRoundedBox(
-         x, y, w, h, r,
-         UiTheme.withAlpha(0xFF0C0A16, 145),
+      int cellFill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFF0C0A16, 145), UiTheme.withAlpha(0xFF15131E, 24), L);
+      int cellBorder = UiTheme.lerpArgb(
          UiTheme.withAlpha(UiTheme.lerpArgb(0xFFFFFFFF, accent, hT * 0.7F), Math.round(36.0F + hT * 90.0F)),
-         1.0F
-      );
+         UiTheme.withAlpha(0xFF15131E, Math.round(44.0F + hT * 50.0F)), L);
+      GlassRenderer.drawRoundedBox(x, y, w, h, r, cellFill, cellBorder, 1.0F);
 
       float fillW = Math.max(0.0F, (w - 2.0F) * p);
       if (fillW > 3.0F) {
+         float fillAlpha = Math.max(0.0F, 1.0F - L * 0.72F);
          GlassRenderer.drawRoundedGradientBoxHorizontal(
             x + 1.0F,
             y + 1.0F,
             fillW,
             h - 2.0F,
             Math.max(2.0F, r - 1.0F),
-            UiTheme.withAlpha(accent, Math.round(92.0F + hT * 36.0F)),
-            UiTheme.withAlpha(UiTheme.lerpArgb(accent, UiTheme.accentSoftGlow(), 0.35F), Math.round(135.0F + hT * 42.0F)),
+            UiTheme.withAlpha(accent, Math.round((92.0F + hT * 36.0F) * fillAlpha)),
+            UiTheme.withAlpha(UiTheme.lerpArgb(accent, UiTheme.accentSoftGlow(), 0.35F), Math.round((135.0F + hT * 42.0F) * fillAlpha)),
             1.0F
          );
       }
 
       float thumbX = Math.max(x + 3.0F, Math.min(x + w - 4.0F, x + 1.0F + fillW));
-      GlassRenderer.drawRoundedBox(thumbX - 1.2F, y + 3.0F, 2.4F, h - 6.0F, 1.2F, 0xE6F8FAFC, 0, 0.0F);
+      int thumbCol = UiTheme.lerpArgb(0xE6F8FAFC, 0xFF201C2A, L);
+      GlassRenderer.drawRoundedBox(thumbX - 1.2F, y + 3.0F, 2.4F, h - 6.0F, 1.2F, thumbCol, 0, 0.0F);
 
-      drawFittedLeft(leftLabel, x + 8.0F, y, Math.max(20.0F, w * 0.58F - 8.0F), h, UiTheme.TEXT_PRIMARY, true);
-      drawFittedRight(rightValue, x + w * 0.56F, y, x + w - 8.0F, h, UiTheme.TEXT_PRIMARY, true);
+      int txt = UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L);
+      drawFittedLeft(leftLabel, x + 8.0F, y, Math.max(20.0F, w * 0.58F - 8.0F), h, txt, true);
+      drawFittedRight(rightValue, x + w * 0.56F, y, x + w - 8.0F, h, txt, true);
    }
 
    public static void drawNumberStepper(
@@ -330,26 +385,54 @@ public final class WebOptionWidgets {
       float decHoverT,
       float incHoverT
    ) {
-      GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, UiTheme.withAlpha(0xFFFFFFFF, 12), UiTheme.withAlpha(0xFFFFFFFF, 30), 1.0F);
+      drawNumberStepper(x, y, w, h, valueText, canDec, canInc, decHoverT, incHoverT, 0.0F);
+   }
+
+   public static void drawNumberStepper(
+      float x,
+      float y,
+      float w,
+      float h,
+      String valueText,
+      boolean canDec,
+      boolean canInc,
+      float decHoverT,
+      float incHoverT,
+      float lightRowT
+   ) {
+      float L = UiAnimation.clamp01(lightRowT);
+      int boxFill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 12), UiTheme.withAlpha(0xFF000000, 18), L);
+      int boxBorder = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 30), UiTheme.withAlpha(0xFF15131E, 52), L);
+      GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, boxFill, boxBorder, 1.0F);
 
       float btnW = Math.min(22.0F, w * 0.28F);
 
+      float decH = UiAnimation.clamp01(decHoverT);
+      float incH = UiAnimation.clamp01(incHoverT);
       int decFill = canDec
-         ? UiTheme.withAlpha(0xFFFFFFFF, Math.round(14.0F + 34.0F * UiAnimation.clamp01(decHoverT)))
-         : UiTheme.withAlpha(0xFFFFFFFF, 6);
+         ? UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, Math.round(14.0F + 34.0F * decH)),
+              UiTheme.withAlpha(0xFF000000, Math.round(16.0F + 24.0F * decH)), L)
+         : UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 6), UiTheme.withAlpha(0xFF000000, 8), L);
       GlassRenderer.drawRoundedBox(x, y, btnW, h, 0.0F, decFill, 0, 0.0F);
-      drawFittedCentered("-", x, y, btnW, h, canDec ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_DISABLED, true);
+      int decText = canDec
+         ? UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L)
+         : UiTheme.lerpArgb(UiTheme.TEXT_DISABLED, 0xFF7B7588, L);
+      drawFittedCentered("-", x, y, btnW, h, decText, true);
 
       float incX = x + w - btnW;
       int incFill = canInc
-         ? UiTheme.withAlpha(0xFFFFFFFF, Math.round(14.0F + 34.0F * UiAnimation.clamp01(incHoverT)))
-         : UiTheme.withAlpha(0xFFFFFFFF, 6);
+         ? UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, Math.round(14.0F + 34.0F * incH)),
+              UiTheme.withAlpha(0xFF000000, Math.round(16.0F + 24.0F * incH)), L)
+         : UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 6), UiTheme.withAlpha(0xFF000000, 8), L);
       GlassRenderer.drawRoundedBox(incX, y, btnW, h, 0.0F, incFill, 0, 0.0F);
-      drawFittedCentered("+", incX, y, btnW, h, canInc ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_DISABLED, true);
+      int incText = canInc
+         ? UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L)
+         : UiTheme.lerpArgb(UiTheme.TEXT_DISABLED, 0xFF7B7588, L);
+      drawFittedCentered("+", incX, y, btnW, h, incText, true);
 
       float midX = x + btnW + 2.0F;
       float midW = Math.max(10.0F, incX - midX - 2.0F);
-      drawFittedCentered(valueText, midX, y, midW, h, UiTheme.TEXT_PRIMARY, true);
+      drawFittedCentered(valueText, midX, y, midW, h, UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L), true);
    }
 
    public static void drawDropdownTrigger(
@@ -362,24 +445,44 @@ public final class WebOptionWidgets {
       boolean searchable,
       float hoverT
    ) {
+      drawDropdownTrigger(x, y, w, h, valueText, open, searchable, hoverT, 0.0F);
+   }
+
+   public static void drawDropdownTrigger(
+      float x,
+      float y,
+      float w,
+      float h,
+      String valueText,
+      boolean open,
+      boolean searchable,
+      float hoverT,
+      float lightRowT
+   ) {
       float hT = UiAnimation.clamp01(hoverT);
-      int fill = UiTheme.withAlpha(0xFFFFFFFF, open ? 30 : Math.round(12.0F + 26.0F * hT));
-      int ring = open
-         ? UiTheme.withAlpha(0xFFFFFFFF, 160)
-         : UiTheme.withAlpha(0xFFFFFFFF, Math.round(28.0F + 44.0F * hT));
+      float L = UiAnimation.clamp01(lightRowT);
+      int fill = UiTheme.lerpArgb(
+         UiTheme.withAlpha(0xFFFFFFFF, open ? 30 : Math.round(12.0F + 26.0F * hT)),
+         UiTheme.withAlpha(0xFF000000, open ? 26 : Math.round(12.0F + 16.0F * hT)), L);
+      int ring = UiTheme.lerpArgb(
+         open ? UiTheme.withAlpha(0xFFFFFFFF, 160) : UiTheme.withAlpha(0xFFFFFFFF, Math.round(28.0F + 44.0F * hT)),
+         open ? UiTheme.withAlpha(0xFF15131E, 135) : UiTheme.withAlpha(0xFF15131E, Math.round(44.0F + 36.0F * hT)), L);
       GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, fill, ring, 1.0F);
 
       float leftPad = 9.0F;
+      int iconCol = UiTheme.lerpArgb(UiTheme.TEXT_MUTED, 0xFF3B3545, L);
       if (searchable && LucideIcon.SEARCH.isAvailable() && w >= 66.0F) {
-         LucideIcon.SEARCH.draw(x + 8.0F, y + (h - 10.0F) * 0.5F, 10.0F, UiTheme.TEXT_MUTED, false);
+         LucideIcon.SEARCH.draw(x + 8.0F, y + (h - 10.0F) * 0.5F, 10.0F, iconCol, false);
          leftPad = 22.0F;
       }
 
       float availW = Math.max(14.0F, w - leftPad - 20.0F);
-      drawFittedLeft(valueText, x + leftPad, y, availW, h, UiTheme.TEXT_PRIMARY, true);
+      drawFittedLeft(valueText, x + leftPad, y, availW, h, UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L), true);
 
       if (LucideIcon.CHEVRON_DOWN.isAvailable()) {
-         LucideIcon.CHEVRON_DOWN.draw(x + w - 15.0F, y + (h - 10.0F) * 0.5F, 10.0F, open ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_SECONDARY, false);
+         int chev = UiTheme.lerpArgb(open ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_SECONDARY,
+            open ? 0xFF15131E : 0xFF3B3545, L);
+         LucideIcon.CHEVRON_DOWN.draw(x + w - 15.0F, y + (h - 10.0F) * 0.5F, 10.0F, chev, false);
       }
    }
 
@@ -473,23 +576,46 @@ public final class WebOptionWidgets {
       int mouseX,
       int mouseY
    ) {
+      drawButton(x, y, w, h, label, icon, primary, hoverT, enabled, mouseX, mouseY, 0.0F);
+   }
+
+   public static void drawButton(
+      float x,
+      float y,
+      float w,
+      float h,
+      String label,
+      LucideIcon icon,
+      boolean primary,
+      float hoverT,
+      boolean enabled,
+      int mouseX,
+      int mouseY,
+      float lightRowT
+   ) {
       float hT = UiAnimation.clamp01(hoverT);
+      float L = UiAnimation.clamp01(lightRowT);
 
       if (!enabled) {
-         GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, UiTheme.withAlpha(0xFFFFFFFF, 10), UiTheme.withAlpha(0xFFFFFFFF, 18), 1.0F);
-         drawButtonContent(x, y, w, h, label, icon, UiTheme.TEXT_DISABLED);
+         int fill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 10), UiTheme.withAlpha(0xFF000000, 10), L);
+         int ring = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 18), UiTheme.withAlpha(0xFF15131E, 34), L);
+         GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, fill, ring, 1.0F);
+         drawButtonContent(x, y, w, h, label, icon, UiTheme.lerpArgb(UiTheme.TEXT_DISABLED, 0xFF787286, L));
          return;
       }
 
       if (primary) {
          // The reference's emphasised control: a flat light plate with dark text, like the active tab.
-         GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, UiTheme.withAlpha(0xFFF1F2F7, 236), 0, 0.0F);
+         int fill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFF1F2F7, 236), UiTheme.withAlpha(0xFF000000, 34), L);
+         GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, fill, 0, 0.0F);
          drawButtonContent(x, y, w, h, label, icon, 0xFF15131E);
       } else {
-         int fill = UiTheme.withAlpha(0xFFFFFFFF, Math.round(14.0F + 30.0F * hT));
-         int ring = UiTheme.withAlpha(0xFFFFFFFF, Math.round(30.0F + 46.0F * hT));
+         int fill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, Math.round(14.0F + 30.0F * hT)),
+            UiTheme.withAlpha(0xFF000000, Math.round(14.0F + 18.0F * hT)), L);
+         int ring = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, Math.round(30.0F + 46.0F * hT)),
+            UiTheme.withAlpha(0xFF15131E, Math.round(44.0F + 36.0F * hT)), L);
          GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, fill, ring, 1.0F);
-         drawButtonContent(x, y, w, h, label, icon, UiTheme.TEXT_PRIMARY);
+         drawButtonContent(x, y, w, h, label, icon, UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L));
       }
    }
 

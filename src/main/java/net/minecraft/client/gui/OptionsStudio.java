@@ -23,6 +23,7 @@ import net.augustus.ui.modern.components.WebOptionWidgets;
 import net.augustus.ui.modern.font.InterFontUtil;
 import net.augustus.ui.modern.render.GlassRenderer;
 import net.augustus.ui.modern.render.LucideIcon;
+import net.augustus.ui.modern.render.UiAnimation;
 import net.augustus.ui.modern.render.UiTheme;
 import net.augustus.utils.render.BlurComponent;
 import net.minecraft.client.Minecraft;
@@ -133,7 +134,7 @@ final class OptionsStudio {
       Gui.drawModalRectWithCustomSizedTexture(x, y, 0, 0, w, h, w, h);
    }
 
-   void shaderRow(GuiOptions gui, GridEntry row, boolean selected, String name) {
+   void shaderRow(GuiOptions gui, GridEntry row, boolean selected, String name, float lightRowT) {
       ShaderGallery.Cover cover = shaders.get(name);
       int x = Math.round(row.x) + 6, y = Math.round(row.y) + 7;
       int w = Math.min(100, (int)row.w / 3);
@@ -146,9 +147,13 @@ final class OptionsStudio {
       String summary = cover == null ? "..." : !cover.compatible ? text("checkPack")
             : plain ? text("builtin") : text("stages") + " " + cover.stages + "   ·   " + text("load") + " " +
             text(cover.stages > 45 ? "high" : cover.stages > 15 ? "medium" : "low");
-      WebOptionWidgets.drawFittedLeft(row.title, x + w + 10, y + 4, row.w - w - 48, 17, WHITE, false);
-      WebOptionWidgets.drawFittedLeft(summary, x + w + 10, y + 23, row.w - w - 30, 15, MUTED, true);
-      if (selected) LucideIcon.CIRCLE_CHECK.drawCentered(row.x + row.w - 14, y + 12, 13, UiTheme.accentSoftGlow());
+      float L = UiAnimation.clamp01(lightRowT);
+      int ink = UiTheme.lerpArgb(WHITE, 0xFF15131E, L);
+      int subInk = UiTheme.lerpArgb(MUTED, 0xFF3B3545, L);
+      WebOptionWidgets.drawFittedLeft(row.title, x + w + 10, y + 4, row.w - w - 48, 17, ink, false);
+      WebOptionWidgets.drawFittedLeft(summary, x + w + 10, y + 23, row.w - w - 30, 15, subInk, true);
+      if (selected) LucideIcon.CIRCLE_CHECK.drawCentered(row.x + row.w - 14, y + 12, 13,
+            UiTheme.lerpArgb(UiTheme.accentSoftGlow(), 0xFF8E1B2B, L * 0.6F));
    }
 
    private void action(float x, float y, float w, String label, Runnable run) {

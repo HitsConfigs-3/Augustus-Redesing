@@ -1987,9 +1987,10 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          float button = Math.min(118, e.w * 0.38F);
          WebOptionWidgets.drawFittedLeft(e.badge, e.x + 8, e.y, e.w - button - 20, e.h, rowLabelColor(t), true);
          WebOptionWidgets.drawButton(e.x + e.w - button - 4, e.y + 5, button, e.h - 10,
-            e.title, running ? LucideIcon.CLOSE : LucideIcon.PLAYER_PLAY, running, t, enabled, mouseX, mouseY);
+            e.title, running ? LucideIcon.CLOSE : LucideIcon.PLAYER_PLAY, running, t, enabled, mouseX, mouseY, t);
       } else {
-         WebOptionWidgets.drawFittedLeft(e.title, e.x + 8, e.y + 2, e.w - 16, 15, UiTheme.TEXT_SECONDARY, true);
+         WebOptionWidgets.drawFittedLeft(e.title, e.x + 8, e.y + 2, e.w - 16, 15,
+            UiTheme.lerpArgb(UiTheme.TEXT_SECONDARY, 0xFF3B3545, t), true);
          WebOptionWidgets.drawFittedLeft(e.badge, e.x + 8, e.y + 17, e.w - 16, 18, rowLabelColor(t), true);
       }
    }
@@ -2240,7 +2241,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
 
       } else if(kind == ControlKind.CELL_SLIDER) {
          float progress = opt.normalizeValue(this.game_settings_1.getOptionFloatValue(opt));
-         WebOptionWidgets.drawCellSlider(e.x + 4.0F, e.y + 4.0F, e.w - 8.0F, e.h - 8.0F, label, valText, progress, this.smoothHover(e.id + "_ctl", hovered));
+         WebOptionWidgets.drawCellSlider(e.x + 4.0F, e.y + 4.0F, e.w - 8.0F, e.h - 8.0F, label, valText, progress, this.smoothHover(e.id + "_ctl", hovered), rowT);
       } else if(kind == ControlKind.SWITCH) {
          float swW = 28.0F;
          float swH = 14.0F;
@@ -2261,11 +2262,11 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             float stepW = Math.min(84.0F, ctrlW * 0.52F);
             float slW = Math.max(28.0F, ctrlW - stepW - 6.0F);
             float progress = opt.normalizeValue(this.game_settings_1.getOptionFloatValue(opt));
-            WebOptionWidgets.drawSlider(ctrlX, ctrlY, slW, ctrlH, progress, (String)null, this.smoothHover(e.id + "_sl", RenderUtil.isHovered(ctrlX, ctrlY, slW, ctrlH, mouseX, mouseY)));
+            WebOptionWidgets.drawSlider(ctrlX, ctrlY, slW, ctrlH, progress, (String)null, this.smoothHover(e.id + "_sl", RenderUtil.isHovered(ctrlX, ctrlY, slW, ctrlH, mouseX, mouseY)), rowT);
             float stX = ctrlX + slW + 6.0F;
             float bZone = Math.min(18.0F, stepW * 0.29F);
             String shortVal = Math.round(opt.normalizeValue(this.game_settings_1.getOptionFloatValue(opt)) * 100.0F) + "%";
-            WebOptionWidgets.drawNumberStepper(stX, ctrlY, stepW, ctrlH, shortVal, VideoOptionAdapter.canStepDec(this.game_settings_1, opt), VideoOptionAdapter.canStepInc(this.game_settings_1, opt), this.smoothHover(e.id + "_dec", RenderUtil.isHovered(stX, ctrlY, bZone, ctrlH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(stX + stepW - bZone, ctrlY, bZone, ctrlH, mouseX, mouseY)));
+            WebOptionWidgets.drawNumberStepper(stX, ctrlY, stepW, ctrlH, shortVal, VideoOptionAdapter.canStepDec(this.game_settings_1, opt), VideoOptionAdapter.canStepInc(this.game_settings_1, opt), this.smoothHover(e.id + "_dec", RenderUtil.isHovered(stX, ctrlY, bZone, ctrlH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(stX + stepW - bZone, ctrlY, bZone, ctrlH, mouseX, mouseY)), rowT);
          } else if(kind == ControlKind.BUTTON_GROUP) {
             String[] choices = VideoOptionAdapter.getChoices(opt);
             int cur = VideoOptionAdapter.getChoiceIndex(this.game_settings_1, opt);
@@ -2273,13 +2274,13 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             this.drawChoiceStepper(ctrlX, ctrlY, ctrlW, ctrlH, grpVal, cur, choices.length, this.smoothHover(e.id + "_grp", hovered));
          } else if(kind == ControlKind.NUMBER_STEPPER) {
             float bZone = Math.min(22.0F, ctrlW * 0.28F);
-            WebOptionWidgets.drawNumberStepper(ctrlX, ctrlY, ctrlW, ctrlH, valText, VideoOptionAdapter.canStepDec(this.game_settings_1, opt), VideoOptionAdapter.canStepInc(this.game_settings_1, opt), this.smoothHover(e.id + "_dec", RenderUtil.isHovered(ctrlX, ctrlY, bZone, ctrlH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(ctrlX + ctrlW - bZone, ctrlY, bZone, ctrlH, mouseX, mouseY)));
+            WebOptionWidgets.drawNumberStepper(ctrlX, ctrlY, ctrlW, ctrlH, valText, VideoOptionAdapter.canStepDec(this.game_settings_1, opt), VideoOptionAdapter.canStepInc(this.game_settings_1, opt), this.smoothHover(e.id + "_dec", RenderUtil.isHovered(ctrlX, ctrlY, bZone, ctrlH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(ctrlX + ctrlW - bZone, ctrlY, bZone, ctrlH, mouseX, mouseY)), rowT);
          } else if(kind == ControlKind.SLIDER) {
             float progress = opt.normalizeValue(this.game_settings_1.getOptionFloatValue(opt));
-            WebOptionWidgets.drawSlider(ctrlX, ctrlY, ctrlW, ctrlH, progress, valText, this.smoothHover(e.id + "_sl", RenderUtil.isHovered(ctrlX, ctrlY, ctrlW, ctrlH, mouseX, mouseY)));
+            WebOptionWidgets.drawSlider(ctrlX, ctrlY, ctrlW, ctrlH, progress, valText, this.smoothHover(e.id + "_sl", RenderUtil.isHovered(ctrlX, ctrlY, ctrlW, ctrlH, mouseX, mouseY)), rowT);
          } else {
             boolean searchable = kind == ControlKind.COMBOBOX;
-            WebOptionWidgets.drawDropdownTrigger(ctrlX, ctrlY, ctrlW, ctrlH, valText, popoverOpen, searchable, this.smoothHover(e.id + "_dd", RenderUtil.isHovered(ctrlX, ctrlY, ctrlW, ctrlH, mouseX, mouseY)));
+            WebOptionWidgets.drawDropdownTrigger(ctrlX, ctrlY, ctrlW, ctrlH, valText, popoverOpen, searchable, this.smoothHover(e.id + "_dd", RenderUtil.isHovered(ctrlX, ctrlY, ctrlW, ctrlH, mouseX, mouseY)), rowT);
          }
 
       }
@@ -2306,13 +2307,13 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             float stepW = Math.min(84.0F, ctrlW * 0.52F);
             float slW = Math.max(28.0F, ctrlW - stepW - 6.0F);
             float p = ClientSettingsCatalog.getDoubleProgress(item);
-            WebOptionWidgets.drawSlider(ctrlX, ctrlY, slW, ctrlH, p, (String)null, this.smoothHover(e.id + "_sl", RenderUtil.isHovered(ctrlX, ctrlY, slW, ctrlH, mouseX, mouseY)));
+            WebOptionWidgets.drawSlider(ctrlX, ctrlY, slW, ctrlH, p, (String)null, this.smoothHover(e.id + "_sl", RenderUtil.isHovered(ctrlX, ctrlY, slW, ctrlH, mouseX, mouseY)), rowT);
             float stX = ctrlX + slW + 6.0F;
             float bZone = Math.min(18.0F, stepW * 0.29F);
-            WebOptionWidgets.drawNumberStepper(stX, ctrlY, stepW, ctrlH, ClientSettingsCatalog.formatDouble(item), ClientSettingsCatalog.canStepDec(item), ClientSettingsCatalog.canStepInc(item), this.smoothHover(e.id + "_dec", RenderUtil.isHovered(stX, ctrlY, bZone, ctrlH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(stX + stepW - bZone, ctrlY, bZone, ctrlH, mouseX, mouseY)));
+            WebOptionWidgets.drawNumberStepper(stX, ctrlY, stepW, ctrlH, ClientSettingsCatalog.formatDouble(item), ClientSettingsCatalog.canStepDec(item), ClientSettingsCatalog.canStepInc(item), this.smoothHover(e.id + "_dec", RenderUtil.isHovered(stX, ctrlY, bZone, ctrlH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(stX + stepW - bZone, ctrlY, bZone, ctrlH, mouseX, mouseY)), rowT);
          } else if(item.kind == ItemKind.NUMBER_STEPPER) {
             float bZone = Math.min(22.0F, ctrlW * 0.28F);
-            WebOptionWidgets.drawNumberStepper(ctrlX, ctrlY, ctrlW, ctrlH, ClientSettingsCatalog.formatDouble(item), ClientSettingsCatalog.canStepDec(item), ClientSettingsCatalog.canStepInc(item), this.smoothHover(e.id + "_dec", RenderUtil.isHovered(ctrlX, ctrlY, bZone, ctrlH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(ctrlX + ctrlW - bZone, ctrlY, bZone, ctrlH, mouseX, mouseY)));
+            WebOptionWidgets.drawNumberStepper(ctrlX, ctrlY, ctrlW, ctrlH, ClientSettingsCatalog.formatDouble(item), ClientSettingsCatalog.canStepDec(item), ClientSettingsCatalog.canStepInc(item), this.smoothHover(e.id + "_dec", RenderUtil.isHovered(ctrlX, ctrlY, bZone, ctrlH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(ctrlX + ctrlW - bZone, ctrlY, bZone, ctrlH, mouseX, mouseY)), rowT);
          } else if(item.kind == ItemKind.BUTTON_GROUP) {
             String[] choices = ClientSettingsCatalog.getChoices(item);
             int cur = ClientSettingsCatalog.getChoiceIndex(item);
@@ -2322,7 +2323,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             String[] choices = ClientSettingsCatalog.getChoices(item);
             int cur = ClientSettingsCatalog.getChoiceIndex(item);
             String valText = cur >= 0 && cur < choices.length?choices[cur]:"";
-            WebOptionWidgets.drawDropdownTrigger(ctrlX, ctrlY, ctrlW, ctrlH, valText, popoverOpen, false, this.smoothHover(e.id + "_dd", RenderUtil.isHovered(ctrlX, ctrlY, ctrlW, ctrlH, mouseX, mouseY)));
+            WebOptionWidgets.drawDropdownTrigger(ctrlX, ctrlY, ctrlW, ctrlH, valText, popoverOpen, false, this.smoothHover(e.id + "_dd", RenderUtil.isHovered(ctrlX, ctrlY, ctrlW, ctrlH, mouseX, mouseY)), rowT);
          }
 
       } else {
@@ -2366,7 +2367,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          leftW = Math.max(32.0F, leftW - 8.0F);
       }
 
-      WebOptionWidgets.drawFittedLeft(actionName, labelX, e.y, leftW, e.h, conflict?-79158:this.rowLabelColor(rowT), true);
+      WebOptionWidgets.drawFittedLeft(actionName, labelX, e.y, leftW, e.h,
+         conflict ? UiTheme.lerpArgb(-79158, 0xFF8E1B2B, rowT) : this.rowLabelColor(rowT), true);
       float ctrlX = e.x + Math.max(44.0F, e.w * 0.44F) + 6.0F;
       float rightEdge = e.x + e.w - 6.0F;
       float btnSize = 18.0F;
@@ -2376,11 +2378,11 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       float keyW = Math.max(38.0F, unbindX - 4.0F - ctrlX);
       String keyLabel = listening?"> Key... <":(bound?GameSettings.getKeyDisplayString(kb.getKeyCode()):"NONE");
       boolean keyHov = RenderUtil.isHovered(ctrlX, ctrlY, keyW, btnSize, mouseX, mouseY);
-      WebOptionWidgets.drawButton(ctrlX, ctrlY, keyW, btnSize, keyLabel, (LucideIcon)null, listening, this.smoothHover(e.id + "_key", keyHov), true, mouseX, mouseY);
+      WebOptionWidgets.drawButton(ctrlX, ctrlY, keyW, btnSize, keyLabel, (LucideIcon)null, listening, this.smoothHover(e.id + "_key", keyHov), true, mouseX, mouseY, rowT);
       boolean clrHov = RenderUtil.isHovered(unbindX, ctrlY, btnSize, btnSize, mouseX, mouseY);
-      WebOptionWidgets.drawButton(unbindX, ctrlY, btnSize, btnSize, "", LucideIcon.CLOSE, false, this.smoothHover(e.id + "_clr", clrHov), bound, mouseX, mouseY);
+      WebOptionWidgets.drawButton(unbindX, ctrlY, btnSize, btnSize, "", LucideIcon.CLOSE, false, this.smoothHover(e.id + "_clr", clrHov), bound, mouseX, mouseY, rowT);
       boolean rstHov = RenderUtil.isHovered(rstX, ctrlY, btnSize, btnSize, mouseX, mouseY);
-      WebOptionWidgets.drawButton(rstX, ctrlY, btnSize, btnSize, "", LucideIcon.ROTATE_CCW, false, this.smoothHover(e.id + "_rst", rstHov), modified, mouseX, mouseY);
+      WebOptionWidgets.drawButton(rstX, ctrlY, btnSize, btnSize, "", LucideIcon.ROTATE_CCW, false, this.smoothHover(e.id + "_rst", rstHov), modified, mouseX, mouseY, rowT);
    }
 
    private void drawSoundCategoryCard(GuiOptions.GridEntry e, int mouseX, int mouseY) {
@@ -2402,14 +2404,18 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       WebOptionWidgets.drawFittedLeft(label, e.x + padX, e.y + 3.0F, Math.max(40.0F, muteBtnX - e.x - padX - 6.0F), 13.0F, this.rowLabelColor(rowT), true);
       RenderUtil.isHovered(muteBtnX, e.y + 3.0F, muteBtnW, 13.0F, mouseX, mouseY);
       boolean isMuted = vol <= 0.001F;
-      GlassRenderer.drawRoundedBox(muteBtnX, e.y + 3.0F, muteBtnW, 13.0F, 0.0F, UiTheme.withAlpha(-1, 16), UiTheme.withAlpha(isMuted?-1096636:-1, isMuted?120:30), 1.0F);
-      WebOptionWidgets.drawFittedCentered(valText, muteBtnX, e.y + 3.0F, muteBtnW, 13.0F, isMuted?-79158:-460036, true);
+      int muteFill = UiTheme.lerpArgb(UiTheme.withAlpha(-1, 16), UiTheme.withAlpha(0xFF000000, 16), rowT);
+      int muteBorder = UiTheme.lerpArgb(UiTheme.withAlpha(isMuted?-1096636:-1, isMuted?120:30),
+         UiTheme.withAlpha(isMuted?0xFFB91C2C:0xFF15131E, isMuted?120:46), rowT);
+      GlassRenderer.drawRoundedBox(muteBtnX, e.y + 3.0F, muteBtnW, 13.0F, 0.0F, muteFill, muteBorder, 1.0F);
+      WebOptionWidgets.drawFittedCentered(valText, muteBtnX, e.y + 3.0F, muteBtnW, 13.0F,
+         isMuted ? UiTheme.lerpArgb(-79158, 0xFF8E1B2B, rowT) : UiTheme.lerpArgb(-460036, 0xFF15131E, rowT), true);
       float stepW = Math.min(82.0F, e.w * 0.36F);
       float sliderW = Math.max(36.0F, e.w - padX * 2.0F - stepW - 8.0F);
-      WebOptionWidgets.drawSlider(e.x + padX, ctrlY, sliderW, rowH, vol, (String)null, this.smoothHover(e.id + "_sl", RenderUtil.isHovered(e.x + padX, ctrlY, sliderW, rowH, mouseX, mouseY)));
+      WebOptionWidgets.drawSlider(e.x + padX, ctrlY, sliderW, rowH, vol, (String)null, this.smoothHover(e.id + "_sl", RenderUtil.isHovered(e.x + padX, ctrlY, sliderW, rowH, mouseX, mouseY)), rowT);
       float stX = e.x + padX + sliderW + 8.0F;
       float bZone = Math.min(18.0F, stepW * 0.29F);
-      WebOptionWidgets.drawNumberStepper(stX, ctrlY, stepW, rowH, Math.round(vol * 100.0F) + "%", vol > 0.001F, vol < 0.999F, this.smoothHover(e.id + "_dec", RenderUtil.isHovered(stX, ctrlY, bZone, rowH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(stX + stepW - bZone, ctrlY, bZone, rowH, mouseX, mouseY)));
+      WebOptionWidgets.drawNumberStepper(stX, ctrlY, stepW, rowH, Math.round(vol * 100.0F) + "%", vol > 0.001F, vol < 0.999F, this.smoothHover(e.id + "_dec", RenderUtil.isHovered(stX, ctrlY, bZone, rowH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(stX + stepW - bZone, ctrlY, bZone, rowH, mouseX, mouseY)), rowT);
    }
 
    private void drawSoundPresetCard(GuiOptions.GridEntry e, int mouseX, int mouseY) {
@@ -2425,8 +2431,9 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       float btnY = e.y + (e.h - btnH) * 0.5F;
       float textW = Math.max(40.0F, btnX - e.x - 14.0F);
       WebOptionWidgets.drawFittedLeft(e.title, e.x + 9.0F, e.y + 4.0F, textW, 14.0F, this.rowLabelColor(rowT), true);
-      WebOptionWidgets.drawFittedLeft(e.badge, e.x + 9.0F, e.y + 19.0F, textW, 14.0F, -7035976, true);
-      WebOptionWidgets.drawButton(btnX, btnY, btnW, btnH, "Apply", LucideIcon.CHECK, false, this.smoothHover(e.id + "_apply", RenderUtil.isHovered(btnX, btnY, btnW, btnH, mouseX, mouseY)), true, mouseX, mouseY);
+      WebOptionWidgets.drawFittedLeft(e.badge, e.x + 9.0F, e.y + 19.0F, textW, 14.0F,
+         UiTheme.lerpArgb(-7035976, 0xFF3B3545, rowT), true);
+      WebOptionWidgets.drawButton(btnX, btnY, btnW, btnH, "Apply", LucideIcon.CHECK, false, this.smoothHover(e.id + "_apply", RenderUtil.isHovered(btnX, btnY, btnW, btnH, mouseX, mouseY)), true, mouseX, mouseY, rowT);
    }
 
    private void drawSoundToolCard(GuiOptions.GridEntry e, int mouseX, int mouseY) {
@@ -2474,10 +2481,10 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
                if(ci.kind == ItemKind.SLIDER_STEPPER) {
                   float stepW = Math.min(54.0F, ctrlW * 0.44F);
                   float slW = Math.max(24.0F, ctrlW - stepW - 6.0F);
-                  WebOptionWidgets.drawSlider(ctrlX, ctrlY, slW, ctrlH, ClientSettingsCatalog.getDoubleProgress(ci), (String)null, this.smoothHover(e.id + "_sl", RenderUtil.isHovered(ctrlX, ctrlY, slW, ctrlH, mouseX, mouseY)));
+                  WebOptionWidgets.drawSlider(ctrlX, ctrlY, slW, ctrlH, ClientSettingsCatalog.getDoubleProgress(ci), (String)null, this.smoothHover(e.id + "_sl", RenderUtil.isHovered(ctrlX, ctrlY, slW, ctrlH, mouseX, mouseY)), rowT);
                   float stX = ctrlX + slW + 6.0F;
                   float bZone = Math.min(18.0F, stepW * 0.29F);
-                  WebOptionWidgets.drawNumberStepper(stX, ctrlY, stepW, ctrlH, ClientSettingsCatalog.formatDouble(ci), ClientSettingsCatalog.canStepDec(ci), ClientSettingsCatalog.canStepInc(ci), this.smoothHover(e.id + "_dec", RenderUtil.isHovered(stX, ctrlY, bZone, ctrlH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(stX + stepW - bZone, ctrlY, bZone, ctrlH, mouseX, mouseY)));
+                  WebOptionWidgets.drawNumberStepper(stX, ctrlY, stepW, ctrlH, ClientSettingsCatalog.formatDouble(ci), ClientSettingsCatalog.canStepDec(ci), ClientSettingsCatalog.canStepInc(ci), this.smoothHover(e.id + "_dec", RenderUtil.isHovered(stX, ctrlY, bZone, ctrlH, mouseX, mouseY)), this.smoothHover(e.id + "_inc", RenderUtil.isHovered(stX + stepW - bZone, ctrlY, bZone, ctrlH, mouseX, mouseY)), rowT);
                } else {
                   String[] choices = ClientSettingsCatalog.getChoices(ci);
                   int cur = ClientSettingsCatalog.getChoiceIndex(ci);
@@ -2494,7 +2501,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
                float ctrlY = e.y + (e.h - ctrlH) * 0.5F;
                if(item.kind != SkinItemKind.CAPE_TYPE_GROUP && item.kind != SkinItemKind.ARM_STYLE_GROUP && item.kind != SkinItemKind.POSE_GROUP) {
                   String valText = item.kind == SkinItemKind.SKIN_USER_DROPDOWN?(!this.skinPreviewUser.isEmpty()?this.skinPreviewUser:"Steve"):(item.clientSetting instanceof StringValue?((StringValue)item.clientSetting).getSelectedValue():"None");
-                  WebOptionWidgets.drawDropdownTrigger(ctrlX, ctrlY, ctrlW, ctrlH, valText != null?valText:"", popoverOpen, item.kind == SkinItemKind.CAPE_DESIGN_COMBO, this.smoothHover(e.id + "_dd", RenderUtil.isHovered(ctrlX, ctrlY, ctrlW, ctrlH, mouseX, mouseY)));
+                  WebOptionWidgets.drawDropdownTrigger(ctrlX, ctrlY, ctrlW, ctrlH, valText != null?valText:"", popoverOpen, item.kind == SkinItemKind.CAPE_DESIGN_COMBO, this.smoothHover(e.id + "_dd", RenderUtil.isHovered(ctrlX, ctrlY, ctrlW, ctrlH, mouseX, mouseY)), rowT);
                } else {
                   String[] choices;
                   int cur;
@@ -2563,7 +2570,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       boolean sel = e.shaderIndex == this.shaderSelectedIndex;
       boolean hov = RenderUtil.isHovered(e.x, e.y, e.w, e.h, mouseX, mouseY);
       float rowT = this.drawRowSurface(e, hov, sel);
-      studio.shaderRow(this, e, sel, String.valueOf(shaderPackNames.get(e.shaderIndex)));
+      studio.shaderRow(this, e, sel, String.valueOf(shaderPackNames.get(e.shaderIndex)), rowT);
    }
 
    private void drawShaderActionBar(GuiOptions.GridEntry e, int mouseX, int mouseY) {
@@ -2605,7 +2612,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       int badgeFill = UiTheme.lerpArgb(UiTheme.withAlpha(-1, 16), UiTheme.withAlpha(-15396066, 46), rowT);
       int badgeBorder = UiTheme.lerpArgb(UiTheme.withAlpha(-1, 34), UiTheme.withAlpha(-15396066, 90), rowT);
       GlassRenderer.drawRoundedBox(badgeX, badgeY, badgeW, 15.0F, 0.0F, badgeFill, badgeBorder, 1.0F);
-      WebOptionWidgets.drawFittedCentered(lang.getLanguageCode().toUpperCase(Locale.ROOT), badgeX + 2.0F, badgeY, badgeW - 4.0F, 15.0F, 0xFFF4F5FC, true);
+      WebOptionWidgets.drawFittedCentered(lang.getLanguageCode().toUpperCase(Locale.ROOT), badgeX + 2.0F, badgeY, badgeW - 4.0F, 15.0F,
+         UiTheme.lerpArgb(0xFFF4F5FC, 0xFF15131E, rowT), true);
    }
 
    private void drawPackGridCard(GuiOptions.GridEntry e, int mouseX, int mouseY) {
@@ -2645,8 +2653,11 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       float controlsLeft;
       if(e.isDefaultPack) {
          controlsLeft = e.x + e.w - 64.0F;
-         GlassRenderer.drawRoundedBox(controlsLeft, btnY + 2.0F, 56.0F, 16.0F, 0.0F, UiTheme.withAlpha(-1, 16), UiTheme.withAlpha(-1, 30), 1.0F);
-         WebOptionWidgets.drawFittedCentered("Base", controlsLeft, btnY + 2.0F, 56.0F, 16.0F, -1906448, true);
+         GlassRenderer.drawRoundedBox(controlsLeft, btnY + 2.0F, 56.0F, 16.0F, 0.0F,
+            UiTheme.lerpArgb(UiTheme.withAlpha(-1, 16), UiTheme.withAlpha(0xFF000000, 16), rowT),
+            UiTheme.lerpArgb(UiTheme.withAlpha(-1, 30), UiTheme.withAlpha(0xFF15131E, 46), rowT), 1.0F);
+         WebOptionWidgets.drawFittedCentered("Base", controlsLeft, btnY + 2.0F, 56.0F, 16.0F,
+            UiTheme.lerpArgb(-1906448, 0xFF15131E, rowT), true);
       } else if(e.packActiveSide) {
          int totalActive = this.packsHelper.getSelectedPacks().size();
          boolean canUp = e.packIndex > 0;
@@ -2655,23 +2666,24 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          float dnX = remX - 4.0F - btnSize;
          float upX = dnX - 4.0F - btnSize;
          controlsLeft = upX - 8.0F;
-         WebOptionWidgets.drawButton(upX, btnY, btnSize, btnSize, "", LucideIcon.ARROW_UP, false, this.smoothHover(e.id + "_up", RenderUtil.isHovered(upX, btnY, btnSize, btnSize, mouseX, mouseY)), canUp, mouseX, mouseY);
-         WebOptionWidgets.drawButton(dnX, btnY, btnSize, btnSize, "", LucideIcon.ARROW_DOWN, false, this.smoothHover(e.id + "_dn", RenderUtil.isHovered(dnX, btnY, btnSize, btnSize, mouseX, mouseY)), canDown, mouseX, mouseY);
-         WebOptionWidgets.drawButton(remX, btnY, btnSize, btnSize, "", LucideIcon.CLOSE, false, this.smoothHover(e.id + "_rm", RenderUtil.isHovered(remX, btnY, btnSize, btnSize, mouseX, mouseY)), true, mouseX, mouseY);
+         WebOptionWidgets.drawButton(upX, btnY, btnSize, btnSize, "", LucideIcon.ARROW_UP, false, this.smoothHover(e.id + "_up", RenderUtil.isHovered(upX, btnY, btnSize, btnSize, mouseX, mouseY)), canUp, mouseX, mouseY, rowT);
+         WebOptionWidgets.drawButton(dnX, btnY, btnSize, btnSize, "", LucideIcon.ARROW_DOWN, false, this.smoothHover(e.id + "_dn", RenderUtil.isHovered(dnX, btnY, btnSize, btnSize, mouseX, mouseY)), canDown, mouseX, mouseY, rowT);
+         WebOptionWidgets.drawButton(remX, btnY, btnSize, btnSize, "", LucideIcon.CLOSE, false, this.smoothHover(e.id + "_rm", RenderUtil.isHovered(remX, btnY, btnSize, btnSize, mouseX, mouseY)), true, mouseX, mouseY, rowT);
       } else {
          float addW = 46.0F;
          float topW = 42.0F;
          float addX = e.x + e.w - 8.0F - addW;
          float topX = addX - 4.0F - topW;
          controlsLeft = topX - 8.0F;
-         WebOptionWidgets.drawButton(topX, btnY, topW, btnSize, "Top", LucideIcon.ARROW_UP, false, this.smoothHover(e.id + "_top", RenderUtil.isHovered(topX, btnY, topW, btnSize, mouseX, mouseY)), true, mouseX, mouseY);
-         WebOptionWidgets.drawButton(addX, btnY, addW, btnSize, "Add", LucideIcon.PLUS, true, this.smoothHover(e.id + "_add", RenderUtil.isHovered(addX, btnY, addW, btnSize, mouseX, mouseY)), true, mouseX, mouseY);
+         WebOptionWidgets.drawButton(topX, btnY, topW, btnSize, "Top", LucideIcon.ARROW_UP, false, this.smoothHover(e.id + "_top", RenderUtil.isHovered(topX, btnY, topW, btnSize, mouseX, mouseY)), true, mouseX, mouseY, rowT);
+         WebOptionWidgets.drawButton(addX, btnY, addW, btnSize, "Add", LucideIcon.PLUS, true, this.smoothHover(e.id + "_add", RenderUtil.isHovered(addX, btnY, addW, btnSize, mouseX, mouseY)), true, mouseX, mouseY, rowT);
       }
 
       float textX = iconX + (float)iconSize + 9.0F;
       float textW = Math.max(40.0F, controlsLeft - textX);
       WebOptionWidgets.drawFittedLeft(title, textX, e.y + 10, textW, 14, incompat ? 0xFFFFCE90 : this.rowLabelColor(rowT), true);
-      WebOptionWidgets.drawFittedLeft(incompat ? ui("incompatible") : cleanDesc, textX, e.y + 26, textW, 14, 0xFFCCD0DC, true);
+      WebOptionWidgets.drawFittedLeft(incompat ? ui("incompatible") : cleanDesc, textX, e.y + 26, textW, 14,
+         incompat ? UiTheme.lerpArgb(0xFFFFCE90, 0xFF8A4A14, rowT) : UiTheme.lerpArgb(0xFFCCD0DC, 0xFF3B3545, rowT), true);
    }
 
    private void drawChatPreviewCard(GuiOptions.GridEntry e, int mouseX, int mouseY) {
@@ -2682,7 +2694,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       float btnX = e.x + e.w - 8.0F - btnW;
       float btnY = e.y + 4.0F;
       WebOptionWidgets.drawFittedLeft("Live HUD Simulation", e.x + 8.0F, e.y + 4.0F, Math.max(40.0F, btnX - e.x - 14.0F), 15.0F, this.rowLabelColor(rowT), true);
-      WebOptionWidgets.drawButtonGroup(btnX, btnY, btnW, btnH, new String[]{"Focused", "Idle"}, this.chatPreviewFocused?0:1, this.hitSegment(btnX, btnY, btnW, btnH, 2, mouseX, mouseY));
+      WebOptionWidgets.drawButtonGroup(btnX, btnY, btnW, btnH, new String[]{"Focused", "Idle"}, this.chatPreviewFocused?0:1, this.hitSegment(btnX, btnY, btnW, btnH, 2, mouseX, mouseY), rowT);
       ChatViewHelper.drawLiveChatPreview(e.x, e.y, e.w, e.h, this.game_settings_1, this.chatPreviewFocused);
    }
 

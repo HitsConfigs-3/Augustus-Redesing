@@ -2,17 +2,30 @@ package net.augustus.ui.quickmenu;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import java.awt.Color;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import net.augustus.ClientManagers;
 import net.augustus.font.FontManager;
 import net.augustus.modules.Module;
 import net.augustus.modules.ModuleManager;
 import net.augustus.render.RenderUtil;
+import net.augustus.settings.BooleanValue;
+import net.augustus.settings.ColorSetting;
+import net.augustus.settings.DoubleValue;
+import net.augustus.settings.MultiOptionSetting;
+import net.augustus.settings.SelectableOption;
+import net.augustus.settings.Setting;
+import net.augustus.settings.SettingGroup;
+import net.augustus.settings.StringValue;
 import net.augustus.ui.icons.IconManager;
 import net.augustus.ui.modern.font.InterFontUtil;
+import net.augustus.ui.modern.popup.ColorPickerFloatingPopup;
 import net.augustus.ui.modern.render.GlassRenderer;
 import net.augustus.ui.modern.render.LucideIcon;
 import net.augustus.ui.modern.render.UiAnimation;
@@ -137,6 +150,65 @@ public final class AddHudBrowser {
    private final List<float[]> cardRects = new ArrayList<float[]>();
    private final List<Module> cardModules = new ArrayList<Module>();
 
+   // Inline module settings view (right-click on a module without a HUD sheet). It lives inside this
+   // same browser panel, reusing the sheet's section-card visual language instead of opening a sheet.
+   private Module detailModule;
+   private float detailAnim;
+   private float detailScroll;
+   private float detailScrollTarget;
+   private float detailMaxScroll;
+   private float detailViewTop;
+   private float detailViewBottom;
+   private int detailPointerX = -9999;
+   private int detailPointerY = -9999;
+   private String detailHoverId;
+   private final List<String> detailSectionTitles = new ArrayList<String>();
+   private final List<List<Setting>> detailSectionRows = new ArrayList<List<Setting>>();
+   private final Set<String> detailCollapsed = new LinkedHashSet<String>();
+   private final List<float[]> detailSectionRects = new ArrayList<float[]>();
+   private final List<String> detailSectionKeys = new ArrayList<String>();
+   private final List<float[]> detailToggleRects = new ArrayList<float[]>();
+   private final List<BooleanValue> detailToggleValues = new ArrayList<BooleanValue>();
+   private final List<float[]> detailSliderRects = new ArrayList<float[]>();
+   private final List<DoubleValue> detailSliderValues = new ArrayList<DoubleValue>();
+   private final List<double[]> detailSliderBounds = new ArrayList<double[]>();
+   private final List<float[]> detailChipRects = new ArrayList<float[]>();
+   private final List<DoubleValue> detailChipValues = new ArrayList<DoubleValue>();
+   private final List<double[]> detailChipBounds = new ArrayList<double[]>();
+   private final List<float[]> detailSegmentRects = new ArrayList<float[]>();
+   private final List<StringValue> detailSegmentValues = new ArrayList<StringValue>();
+   private final List<String[]> detailSegmentOptions = new ArrayList<String[]>();
+   private final List<Integer> detailSegmentIndex = new ArrayList<Integer>();
+   private final List<float[]> detailDropdownRects = new ArrayList<float[]>();
+   private final List<Setting> detailDropdownValues = new ArrayList<Setting>();
+   private final List<float[]> detailOptionRects = new ArrayList<float[]>();
+   private final List<Setting> detailOptionValues = new ArrayList<Setting>();
+   private final List<String[]> detailOptionOptionList = new ArrayList<String[]>();
+   private final List<Integer> detailOptionIndex = new ArrayList<Integer>();
+   private final List<float[]> detailColorRects = new ArrayList<float[]>();
+   private final List<ColorSetting> detailColorValues = new ArrayList<ColorSetting>();
+   private final List<float[]> detailKebabRects = new ArrayList<float[]>();
+   private final List<Setting> detailKebabSettings = new ArrayList<Setting>();
+   private DoubleValue detailActiveSlider;
+   private float[] detailActiveTrack;
+   private double detailActiveMin;
+   private double detailActiveMax;
+   private Setting detailDropdownOpen;
+   private float detailDropdownX;
+   private float detailDropdownY;
+   private float detailDropdownW;
+   private float detailDropdownH;
+   private float detailDropdownViewH;
+   private float detailDropdownMaxScroll;
+   private float detailDropdownScroll;
+   private float detailPopupPillX;
+   private float detailPopupPillY;
+   private float detailPopupPillW;
+   private float detailPopupPillH;
+   private ColorSetting detailColorOpen;
+   private ColorPickerFloatingPopup detailColorPopup;
+   private float detailCardRightX;
+
    public boolean isVisible() {
       return this.open || this.anim > 0.01F;
    }
@@ -186,6 +258,7 @@ public final class AddHudBrowser {
       this.searchFocused = false;
       this.hoverId = null;
       this.tabSwitch = 0.0F;
+      this.closeDetail();
    }
 
    public void close() {
@@ -193,6 +266,7 @@ public final class AddHudBrowser {
       this.searchFocused = false;
       this.sortOpen = false;
       this.scrollbarDrag = false;
+      this.closeDetail();
    }
 
    /** Closes without the slide-out envelope, used when a right-click hands over to the settings sheet. */
@@ -202,12 +276,147 @@ public final class AddHudBrowser {
       this.lastHoverId = null;
    }
 
+   public boolean isInModuleDetail() {
+      return this.detailModule != null;
+   }
+
+   /** Shows a non-HUD module's settings as an inline view inside this browser panel. */
+   public void openModuleSettings(Module module) {
+      if (module == null) {
+         return;
+      }
+      this.open = true;
+      this.searchFocused = false;
+      this.sortOpen = false;
+      this.scrollbarDrag = false;
+      this.detailModule = module;
+      this.detailAnim = 0.0F;
+      this.detailScroll = 0.0F;
+      this.detailScrollTarget = 0.0F;
+      this.detailMaxScroll = 0.0F;
+      this.detailActiveSlider = null;
+      this.detailActiveTrack = null;
+      this.detailDropdownOpen = null;
+      this.detailDropdownScroll = 0.0F;
+      this.dismissDetailColor();
+      this.detailCollapsed.clear();
+      this.buildDetailSections(module);
+   }
+
+   private void closeDetail() {
+      this.detailModule = null;
+      this.detailAnim = 0.0F;
+      this.detailScroll = 0.0F;
+      this.detailScrollTarget = 0.0F;
+      this.detailMaxScroll = 0.0F;
+      this.detailActiveSlider = null;
+      this.detailActiveTrack = null;
+      this.detailDropdownOpen = null;
+      this.dismissDetailColor();
+   }
+
+   private void dismissDetailColor() {
+      this.detailColorOpen = null;
+      this.detailColorPopup = null;
+   }
+
+   private static boolean detailDisplayable(Setting s) {
+      if (s == null || !s.isVisible()) {
+         return false;
+      }
+      return s instanceof DoubleValue || s instanceof BooleanValue || s instanceof StringValue
+         || s instanceof ColorSetting || s instanceof MultiOptionSetting;
+   }
+
+   private static String detailSectionFor(Setting s) {
+      String n = ((s.getDisplayName() == null ? "" : s.getDisplayName()) + " "
+         + (s.getName() == null ? "" : s.getName())).toLowerCase(Locale.ROOT);
+      if (n.contains("background") || n.contains("fondo") || n.contains("round")) return "Background";
+      if (n.contains("blur") || n.contains("shadow") || n.contains("glow") || n.contains("sombra")) return "Effects";
+      if (n.contains("color") || n.contains("colour")) return "Color";
+      if (n.contains("anim") || n.contains("easing") || n.contains("transition")) return "Animation";
+      if (n.contains("font") || n.contains("text") || n.contains("casing") || n.contains("case")
+         || n.contains("letter") || n.contains("char") || n.contains("suffix") || n.contains("prefix")
+         || n.contains("spacing") || n.contains("bold") || n.contains("italic")) return "Text";
+      if (n.contains("side") || n.contains("sort") || n.contains("align") || n.contains("order")
+         || n.contains("position") || n.contains("direction") || n.contains("offset")
+         || n.contains("orient") || n.contains("margin") || n.contains("padding")) return "Layout";
+      return "General";
+   }
+
+   private void buildDetailSections(Module module) {
+      this.detailSectionTitles.clear();
+      this.detailSectionRows.clear();
+      Map<String, List<Setting>> buckets = new LinkedHashMap<String, List<Setting>>();
+      for (Object o : module.getSettings()) {
+         Setting s = (Setting)o;
+         if (s instanceof SettingGroup) {
+            List<Setting> kids = new ArrayList<Setting>();
+            for (Object c : ((SettingGroup)s).getChildren()) {
+               Setting cs = (Setting)c;
+               if (detailDisplayable(cs)) {
+                  kids.add(cs);
+               }
+            }
+            if (!kids.isEmpty()) {
+               String title = s.getFormattedDisplayName();
+               List<Setting> list = buckets.get(title);
+               if (list == null) {
+                  list = new ArrayList<Setting>();
+                  buckets.put(title, list);
+               }
+               list.addAll(kids);
+            }
+            continue;
+         }
+         if (!detailDisplayable(s)) {
+            continue;
+         }
+         String key = detailSectionFor(s);
+         List<Setting> list = buckets.get(key);
+         if (list == null) {
+            list = new ArrayList<Setting>();
+            buckets.put(key, list);
+         }
+         list.add(s);
+      }
+      for (Map.Entry<String, List<Setting>> e : buckets.entrySet()) {
+         this.detailSectionTitles.add(e.getKey());
+         this.detailSectionRows.add(e.getValue());
+      }
+   }
+
+   private static String detailSummarize(String desc) {
+      if (desc == null) {
+         return "";
+      }
+      String s = desc.replaceAll("\\s*\\([^()]*\\)", " ").replaceAll("\\s+", " ").trim();
+      int end = -1;
+      for (int i = 0; i < s.length(); i++) {
+         char c = s.charAt(i);
+         if (c == ';' || c == '!' || c == '?') {
+            end = i;
+            break;
+         }
+         if (c == '.') {
+            boolean decimal = i > 0 && i + 1 < s.length() && Character.isDigit(s.charAt(i - 1))
+               && Character.isDigit(s.charAt(i + 1));
+            if (!decimal) {
+               end = i;
+               break;
+            }
+         }
+      }
+      return end > 0 ? s.substring(0, end).trim() : s;
+   }
+
    public void tick() {
       // Snappy open/close so the rise reads as a quick reveal; closing is a touch quicker than opening.
       this.anim = UiAnimation.smooth(this.anim, this.open ? 1.0F : 0.0F, this.open ? 11.0F : 16.0F);
       this.tabSwitch = UiAnimation.smooth(this.tabSwitch, 1.0F, 10.0F);
       // Eased scrolling: the wheel nudges a target and the view glides toward it, so it feels fluid.
       this.scroll = UiAnimation.smooth(this.scroll, this.scrollTarget, 17.0F);
+      this.detailAnim = UiAnimation.smooth(this.detailAnim, this.detailModule != null ? 1.0F : 0.0F, 14.0F);
    }
 
    // ---------------------------------------------------------------------------------------------
@@ -321,10 +530,19 @@ public final class AddHudBrowser {
       float slide = (1.0F - a) * 12.0F * u;
       this.drawPanelShadow(a, slide);
       this.drawMenuPanel(u, a, accent, slide, mouseX, mouseY);
-      this.drawTopBar(u, a, accent, bold, body, slide, mouseX, mouseY);
-      this.drawTabs(u, a, accent, bold, body, slide, mouseX, mouseY);
-      this.drawGrid(u, a, accent, body, slide, mouseX, mouseY);
-      this.drawSortMenu(u, a, accent, body, slide, mouseX, mouseY);
+      if (this.detailModule != null) {
+         this.drawDetailTopBar(u, a, accent, bold, body, slide, mouseX, mouseY);
+         this.drawDetailView(u, a, accent, bold, body, slide, mouseX, mouseY);
+         this.drawDetailDropdownPopup(mouseX, mouseY);
+         if (this.detailColorPopup != null) {
+            this.detailColorPopup.draw(mouseX, mouseY);
+         }
+      } else {
+         this.drawTopBar(u, a, accent, bold, body, slide, mouseX, mouseY);
+         this.drawTabs(u, a, accent, bold, body, slide, mouseX, mouseY);
+         this.drawGrid(u, a, accent, body, slide, mouseX, mouseY);
+         this.drawSortMenu(u, a, accent, body, slide, mouseX, mouseY);
+      }
 
       boolean closeHov = this.overClose(mouseX, mouseY);
       if (closeHov) {
@@ -682,6 +900,653 @@ public final class AddHudBrowser {
       }
    }
 
+   // ---------------------------------------------------------------------------------------------
+   // Inline module settings view (inside the Modules browser)
+   // ---------------------------------------------------------------------------------------------
+
+   private void drawDetailTopBar(float u, float a, int accent, InterFontUtil bold, InterFontUtil body,
+         float slide, int mouseX, int mouseY) {
+      float y = this.topBarY + slide;
+      float cy = y + this.topBarH * 0.5F;
+      boolean bHov = RenderUtil.isHovered(this.backRect[0], this.backRect[1] + slide, this.backRect[2],
+         this.backRect[3], mouseX, mouseY);
+      if (bHov) {
+         this.hoverId = "detailback";
+      }
+      float bA = UiTheme.smoothState("ahb.detailback", bHov ? 1.0F : 0.0F);
+      LucideIcon.ARROW_LEFT.drawCentered(this.backCx, cy, 13.0F * u,
+         this.fade(UiTheme.lerpArgb(UiTheme.mutedTextColor(), 0xFFFFFFFF, bA), a), false);
+      if (bold != null) {
+         float ts = 16.0F * u;
+         float tx = this.contentX + 32.0F * u;
+         float maxW = Math.max(40.0F, this.contentX + this.contentW - tx - 22.0F * u);
+         String title = this.detailModule != null ? this.detailModule.getGuiTitle() : "";
+         bold.drawStringAtSize(this.fit(bold, title, ts, maxW), tx, cy - this.textH(bold, ts) * 0.5F, ts,
+            this.fade(0xFFFFFFFF, a), false);
+      }
+   }
+
+   private void drawDetailView(float u, float a, int accent, InterFontUtil bold, InterFontUtil body,
+         float slide, int mouseX, int mouseY) {
+      if (this.detailModule == null) {
+         return;
+      }
+      float da = a * UiAnimation.easeOutCubic(UiAnimation.clamp01(this.detailAnim));
+      this.detailPointerX = mouseX;
+      this.detailPointerY = mouseY;
+      // Visibility conditions can change when a toggle is flipped (e.g. reveal more settings).
+      this.buildDetailSections(this.detailModule);
+      this.detailHoverId = null;
+      this.detailSectionRects.clear();
+      this.detailSectionKeys.clear();
+      this.detailToggleRects.clear();
+      this.detailToggleValues.clear();
+      this.detailSliderRects.clear();
+      this.detailSliderValues.clear();
+      this.detailSliderBounds.clear();
+      this.detailChipRects.clear();
+      this.detailChipValues.clear();
+      this.detailChipBounds.clear();
+      this.detailSegmentRects.clear();
+      this.detailSegmentValues.clear();
+      this.detailSegmentOptions.clear();
+      this.detailSegmentIndex.clear();
+      this.detailDropdownRects.clear();
+      this.detailDropdownValues.clear();
+      this.detailOptionRects.clear();
+      this.detailOptionValues.clear();
+      this.detailOptionOptionList.clear();
+      this.detailOptionIndex.clear();
+      this.detailColorRects.clear();
+      this.detailColorValues.clear();
+      this.detailKebabRects.clear();
+      this.detailKebabSettings.clear();
+
+      float padX = 15.0F * u;
+      float cx = this.contentX;
+      float cw = this.contentW;
+      float top = this.topBarY + this.topBarH + 9.0F * u + slide;
+      float bottom = this.panelY + this.panelH - 15.0F * u;
+      float viewH = Math.max(1.0F, bottom - top);
+      this.detailViewTop = top;
+      this.detailViewBottom = bottom;
+
+      float contentH = 0.0F;
+      for (int i = 0; i < this.detailSectionTitles.size(); i++) {
+         contentH += 26.0F * u;
+         if (!this.detailCollapsed.contains(this.detailSectionTitles.get(i))) {
+            contentH += 12.0F * u + this.detailRowsHeight(this.detailSectionRows.get(i), u);
+         }
+         contentH += 8.0F * u;
+      }
+      float maxScroll = Math.max(0.0F, contentH - viewH);
+      this.detailMaxScroll = maxScroll;
+      this.detailScrollTarget = Math.max(0.0F, Math.min(maxScroll, this.detailScrollTarget));
+      this.detailScroll = Math.max(0.0F, Math.min(maxScroll, UiAnimation.smooth(this.detailScroll, this.detailScrollTarget, 17.0F)));
+
+      Minecraft mc = Minecraft.getMinecraft();
+      float sf = mc != null && this.guiH > 0.0F ? (float)mc.displayHeight / this.guiH : 1.0F;
+      GlassRenderer.pushVerticalScissor(top * sf, bottom * sf);
+      try {
+         float cursor = top - this.detailScroll;
+         for (int i = 0; i < this.detailSectionTitles.size(); i++) {
+            String title = this.detailSectionTitles.get(i);
+            boolean collapsed = this.detailCollapsed.contains(title);
+            this.detailSectionRects.add(new float[] {cx, cursor, cw, 26.0F * u});
+            this.detailSectionKeys.add(title);
+            boolean secHov = RenderUtil.isHovered(cx, cursor, cw, 26.0F * u, mouseX, mouseY);
+            float secCy = cursor + 13.0F * u;
+            if (bold != null) {
+               bold.drawStringAtSize(title, cx + 4.0F * u, secCy - this.textH(bold, 13.0F * u) * 0.5F,
+                  13.0F * u, this.fade(UiTheme.lerpArgb(UiTheme.primaryTextColor(), 0xFFFFFFFF, 0.15F), da), false);
+            }
+            (collapsed ? LucideIcon.CHEVRON_RIGHT : LucideIcon.CHEVRON_DOWN).drawCentered(cx + cw - 10.0F * u,
+               secCy, 13.0F * u, this.fade(UiTheme.mutedTextColor(), da), false);
+            if (secHov) {
+               this.detailHoverId = "dsec:" + i;
+            }
+            cursor += 26.0F * u;
+            if (!collapsed) {
+               List<Setting> rows = this.detailSectionRows.get(i);
+               float cardH = 12.0F * u + this.detailRowsHeight(rows, u);
+               this.drawDetailCard(cx, cursor, cw, cardH, u, da);
+               float ry = cursor + 6.0F * u;
+               for (int j = 0; j < rows.size(); j++) {
+                  if (j > 0) {
+                     GlassRenderer.drawSeparator(cx + 14.0F * u, ry, cx + cw - 14.0F * u, ry, 1.0F,
+                        this.fade(UiTheme.GLASS_DIVIDER, da));
+                  }
+                  Setting s = rows.get(j);
+                  float rowH = this.detailRowHeight(s, u);
+                  this.drawDetailRow(s, cx, ry, cw, rowH, u, da, bold, body);
+                  ry += rowH;
+               }
+               cursor += cardH;
+            }
+            cursor += 8.0F * u;
+         }
+      } finally {
+         GlassRenderer.popScissor();
+      }
+
+      if (maxScroll > 0.5F) {
+         float trackH = viewH - 8.0F * u;
+         float thumbH = Math.max(18.0F * u, trackH * (viewH / Math.max(viewH, contentH)));
+         float frac = maxScroll <= 0.0F ? 0.0F : UiAnimation.clamp01(this.detailScroll / maxScroll);
+         float thumbY = top + 4.0F * u + frac * (trackH - thumbH);
+         float barX = this.panelX + this.panelW - 8.0F * u;
+         GlassRenderer.drawRoundedRect(barX, top + 4.0F * u, 3.0F * u, trackH, 1.5F * u,
+            this.fade(0x1EFFFFFF, (0.55F) * da));
+         GlassRenderer.drawRoundedRect(barX, thumbY, 3.0F * u, thumbH, 1.5F * u,
+            this.fade(UiTheme.withAlpha(0xFFFFFFFF, 140), da));
+      }
+   }
+
+   private float detailRowsHeight(List<Setting> rows, float u) {
+      float h = 0.0F;
+      if (rows != null) {
+         for (int i = 0; i < rows.size(); i++) {
+            h += this.detailRowHeight(rows.get(i), u);
+         }
+      }
+      return h;
+   }
+
+   private float detailRowHeight(Setting s, float u) {
+      return this.detailDesc(s).isEmpty() ? 34.0F * u : 44.0F * u;
+   }
+
+   private String detailDesc(Setting s) {
+      return s == null ? "" : detailSummarize(s.getDescription());
+   }
+
+   private void drawDetailCard(float cx, float cy, float cw, float ch, float u, float a) {
+      int accent = UiTheme.accentColor();
+      float cr = Math.min(12.0F * u, UiTheme.cardRadius() * u);
+      int neutral = UiTheme.glassNeutralRgb(Math.min(1.0F, UiTheme.glassDarkness() + 0.06F));
+      int top = UiTheme.withAlpha(UiTheme.lerpArgb(neutral, 0xFFFFFFFF, 0.04F), 148);
+      int bot = UiTheme.withAlpha(UiTheme.lerpArgb(neutral, 0xFF05050B, 0.28F), 176);
+      GlassRenderer.drawRoundedGradientBox(cx, cy, cw, ch, cr,
+         this.fade(top, a), this.fade(bot, a), this.fade(UiTheme.withAlpha(accent, 90), a), 1.0F, 0.0F);
+   }
+
+   private void drawDetailRow(Setting s, float x, float y, float w, float rowH, float u, float a,
+         InterFontUtil bold, InterFontUtil body) {
+      float padX = 12.0F * u;
+      float titleSize = 10.0F * u;
+      float descSize = 8.5F * u;
+      String desc = this.detailDesc(s);
+      boolean hasDesc = !desc.isEmpty();
+      float cy = y + rowH * 0.5F;
+      float controlRight = x + w - padX - 17.0F * u;
+      float trackX = 0.0F;
+      float trackW = 0.0F;
+      float chipX = 0.0F;
+      float chipW = 44.0F * u;
+      float tx0 = x + padX;
+
+      // Work out the control footprint first so the label can never collide with it.
+      float textMaxW;
+      if (s instanceof BooleanValue) {
+         textMaxW = controlRight - 30.0F * u - 16.0F * u - tx0;
+      } else if (s instanceof DoubleValue) {
+         trackX = x + w * 0.50F;
+         chipX = controlRight - chipW;
+         trackW = Math.max(24.0F * u, chipX - 8.0F * u - trackX);
+         textMaxW = trackX - 12.0F * u - tx0;
+      } else if (s instanceof StringValue && ((StringValue)s).getOptions() != null
+            && ((StringValue)s).getOptions().length > 0 && ((StringValue)s).getOptions().length <= 3) {
+         String[] opts = ((StringValue)s).getOptions();
+         float avail = Math.max(64.0F * u, controlRight - (x + w * 0.42F));
+         float segW = this.detailSegmentWidth(opts, avail, u);
+         textMaxW = controlRight - segW * (float)opts.length - 10.0F * u - tx0;
+      } else {
+         float pillW;
+         if (s instanceof MultiOptionSetting) {
+            pillW = 106.0F * u;
+         } else if (s instanceof ColorSetting) {
+            pillW = Math.max(86.0F * u, 52.0F * u + (body != null ? this.textW(body, "#000000", 10.0F * u) : 40.0F * u));
+         } else {
+            String sel = ((StringValue)s).getSelectedValue();
+            float tw = body != null ? this.textW(body, sel == null ? "" : sel, 10.0F * u) : 40.0F * u;
+            pillW = Math.max(74.0F * u, Math.min(190.0F * u, tw + 36.0F * u));
+         }
+         textMaxW = controlRight - pillW - 10.0F * u - tx0;
+      }
+      textMaxW = Math.max(40.0F * u, textMaxW);
+
+      if (bold != null) {
+         float ly = hasDesc ? y + 8.0F * u : cy - this.textH(bold, titleSize) * 0.5F;
+         bold.drawStringAtSize(this.fit(bold, s.getFormattedDisplayName(), titleSize, textMaxW), tx0, ly, titleSize,
+            this.fade(UiTheme.primaryTextColor(), a), false);
+      }
+      if (hasDesc && body != null) {
+         float dy = y + 8.0F * u + this.textH(bold, titleSize) + 2.0F * u;
+         body.drawStringAtSize(this.fit(body, desc, descSize, textMaxW), tx0, dy, descSize,
+            this.fade(UiTheme.mutedTextColor(), a), false);
+      }
+
+      float hoverRow = RenderUtil.isHovered(x, y, w, rowH, this.detailPointerX, this.detailPointerY) ? 1.0F : 0.0F;
+      if (s instanceof BooleanValue) {
+         this.drawDetailSwitch((BooleanValue)s, controlRight - 30.0F * u, cy - 8.0F * u, 30.0F * u, 16.0F * u, u, a);
+      } else if (s instanceof DoubleValue) {
+         this.drawDetailSlider((DoubleValue)s, trackX, chipX, chipW, cy, trackW, u, a);
+      } else if (s instanceof StringValue) {
+         StringValue sv = (StringValue)s;
+         String[] opts = sv.getOptions();
+         if (opts != null && opts.length > 0 && opts.length <= 3) {
+            this.drawDetailSegmented(sv, controlRight, cy, u, a);
+         } else {
+            this.drawDetailDropdownControl(sv, sv.getSelectedValue(), controlRight, cy, u, a);
+         }
+      } else if (s instanceof MultiOptionSetting) {
+         int selected = 0;
+         for (SelectableOption option : this.detailVisibleChoices((MultiOptionSetting)s)) {
+            if (option.isSelected()) {
+               selected++;
+            }
+         }
+         this.drawDetailDropdownControl(s, selected + " selected", controlRight, cy, u, a);
+      } else if (s instanceof ColorSetting) {
+         this.drawDetailColorControl((ColorSetting)s, controlRight, cy, u, a, body);
+      }
+      this.drawDetailKebab(x, y, w, u, a, s, cy);
+      if (hoverRow > 0.0F) {
+         this.detailHoverId = "drow:" + s.getName();
+      }
+   }
+
+   private float detailSegmentWidth(String[] opts, float avail, float u) {
+      InterFontUtil face = FontManager.interMedium != null ? FontManager.interMedium : FontManager.body();
+      float contentPer = 46.0F * u;
+      if (opts != null) {
+         for (String o : opts) {
+            if (face != null && o != null) {
+               contentPer = Math.max(contentPer, this.textW(face, o, 9.0F * u) + 22.0F * u);
+            }
+         }
+      }
+      return Math.max(36.0F * u, Math.min(contentPer, avail / (float)Math.max(1, opts == null ? 1 : opts.length)));
+   }
+
+   private void drawDetailSwitch(BooleanValue value, float x, float y, float w, float h, float u, float a) {
+      int accent = UiTheme.accentColor();
+      boolean hov = RenderUtil.isHovered(x - 5.0F * u, y - 5.0F * u, w + 10.0F * u, h + 10.0F * u,
+         this.detailPointerX, this.detailPointerY);
+      float anim = UiTheme.smoothState("ahb.dtog." + value.getName(), value.getValue() ? 1.0F : 0.0F);
+      float hover = UiTheme.smoothState("ahb.dtogh." + value.getName(), hov ? 1.0F : 0.0F);
+      int offTop = UiTheme.lerpArgb(0xFF6E7789, 0xFF828C9E, hover);
+      int offBot = UiTheme.lerpArgb(0xFF555D6D, 0xFF6A7486, hover);
+      int onTop = UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.18F);
+      int onBot = UiTheme.lerpArgb(accent, 0xFF07050E, 0.30F);
+      int trackTop = UiTheme.lerpArgb(offTop, onTop, anim);
+      int trackBot = UiTheme.lerpArgb(offBot, onBot, anim);
+      int trackBorder = UiTheme.lerpArgb(UiTheme.GLASS_BORDER_STRONG,
+         UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.5F), anim);
+      GlassRenderer.drawRoundedGradientBox(x, y, w, h, h * 0.5F,
+         this.fade(trackTop, a), this.fade(trackBot, a), this.fade(trackBorder, a), 1.0F, 0.06F);
+      float knobD = h - 4.0F * u;
+      float knobR = knobD * 0.5F;
+      float minX = x + 2.0F * u + knobR;
+      float maxX = x + w - 2.0F * u - knobR;
+      float knobX = minX + (maxX - minX) * anim;
+      GlassRenderer.drawCircle(knobX, y + h * 0.5F, knobR, this.fade(0xFFFFFFFF, a));
+      this.detailToggleRects.add(new float[] {x - 6.0F * u, y - 6.0F * u, w + 12.0F * u, h + 12.0F * u});
+      this.detailToggleValues.add(value);
+      if (hov) {
+         this.detailHoverId = "dtog:" + value.getName();
+      }
+   }
+
+   private void drawDetailSlider(DoubleValue value, float trackX, float chipX, float chipW, float cy,
+         float trackW, float u, float a) {
+      InterFontUtil body = FontManager.body();
+      int accent = UiTheme.accentColor();
+      float barH = 5.0F * u;
+      float barY = cy - barH * 0.5F;
+      float chipH = 16.0F * u;
+      float chipY = cy - chipH * 0.5F;
+      boolean trackHov = RenderUtil.isHovered(trackX - 5.0F * u, cy - 9.0F * u, trackW + 10.0F * u, 18.0F * u,
+         this.detailPointerX, this.detailPointerY);
+      boolean dragging = this.detailActiveSlider == value;
+      float hh = UiTheme.smoothState("ahb.dsl." + value.getName(), (trackHov || dragging) ? 1.0F : 0.0F);
+      double min = value.getMinValue();
+      double max = value.getMaxValue();
+      double val = value.getValue();
+      float frac = UiAnimation.clamp01((float)((val - min) / (max - min == 0.0 ? 1.0 : max - min)));
+
+      int railTop = UiTheme.glassRecessedFillArgb(hh, 0.0F, accent);
+      int railAlpha = railTop >>> 24;
+      GlassRenderer.drawRoundedGradientBox(trackX, barY, trackW, barH, barH * 0.5F,
+         this.fade(railTop, a),
+         this.fade(UiTheme.withAlpha(UiTheme.lerpArgb(railTop, UiTheme.glassRecessedDepthRgb(), 0.24F), railAlpha), a),
+         this.fade(UiTheme.scaleAlpha(UiTheme.glassBorderFocusedOrHover(hh * 0.65F, accent), 0.42F), a), 1.0F,
+         0.04F + hh * 0.05F);
+      float fillW = Math.max(barH, trackW * frac);
+      if (frac > 0.004F) {
+         GlassRenderer.drawRoundedGradientBox(trackX, barY, fillW, barH, barH * 0.5F,
+            this.fade(UiTheme.withAlpha(UiTheme.lerpArgb(accent, UiTheme.accentSoftGlow(), 0.12F), 214), a),
+            this.fade(UiTheme.withAlpha(UiTheme.accentSoftGlow(), 226), a), 0, 0.0F, 0.0F);
+      }
+      float knobX = trackX + frac * trackW;
+      float knobR = 5.0F * u;
+      GlassRenderer.drawCircle(knobX, barY + barH * 0.5F, knobR, this.fade(0xFFFFFFFF, a));
+
+      boolean chipHov = RenderUtil.isHovered(chipX, chipY, chipW, chipH, this.detailPointerX, this.detailPointerY);
+      float chipHovT = UiTheme.smoothState("ahb.dchip." + value.getName(), chipHov ? 1.0F : 0.0F);
+      GlassRenderer.drawRecessedWell(chipX, chipY, chipW, chipH, Math.min(chipH * 0.5F, UiTheme.controlRadius() * u),
+         chipHovT, 0.0F, this.detailPointerX, this.detailPointerY, this.fade(accent, a),
+         UiTheme.BORDER_THICKNESS, UiTheme.LEVEL_WELL_DEEP);
+      if (body != null) {
+         String s = Integer.toString((int)Math.round(val));
+         float fs = 9.5F * u;
+         float tw = this.textW(body, s, fs);
+         body.drawStringAtSize(s, chipX + (chipW - tw) * 0.5F, chipY + (chipH - this.textH(body, fs)) * 0.5F, fs,
+            this.fade(UiTheme.primaryTextColor(), a), false);
+      }
+      this.detailSliderRects.add(new float[] {trackX, barY, trackW, barH});
+      this.detailSliderValues.add(value);
+      this.detailSliderBounds.add(new double[] {min, max});
+      this.detailChipRects.add(new float[] {chipX, chipY, chipW, chipH});
+      this.detailChipValues.add(value);
+      this.detailChipBounds.add(new double[] {min, max});
+      if (trackHov || dragging) {
+         this.detailHoverId = "dsl:" + value.getName();
+      }
+   }
+
+   private void drawDetailSegmented(StringValue value, float controlRight, float cy, float u, float a) {
+      InterFontUtil face = FontManager.interMedium != null ? FontManager.interMedium : FontManager.body();
+      int accent = UiTheme.accentColor();
+      String[] opts = value.getOptions();
+      if (opts == null || opts.length == 0) {
+         return;
+      }
+      float avail = Math.max(64.0F * u, controlRight - (this.contentX + this.contentW * 0.42F));
+      float segW = this.detailSegmentWidth(opts, avail, u);
+      float total = segW * (float)opts.length;
+      float pillH = 22.0F * u;
+      float radius = Math.min(6.0F * u, pillH * 0.5F);
+      float sx = controlRight - total;
+      float py = cy - pillH * 0.5F;
+      float trayHov = UiTheme.smoothState("ahb.dsegt." + value.getName(),
+         RenderUtil.isHovered(sx, py, total, pillH, this.detailPointerX, this.detailPointerY) ? 1.0F : 0.0F);
+      GlassRenderer.drawRecessedWell(sx, py, total, pillH, radius, trayHov, 0.0F, this.detailPointerX,
+         this.detailPointerY, this.fade(accent, a), UiTheme.BORDER_THICKNESS, UiTheme.LEVEL_WELL_DEEP);
+      String sel = value.getSelectedValue();
+      float px = sx;
+      for (int i = 0; i < opts.length; i++) {
+         boolean selected = opts[i] != null && opts[i].equals(sel);
+         boolean hov = RenderUtil.isHovered(px, py, segW, pillH, this.detailPointerX, this.detailPointerY);
+         float selT = UiTheme.smoothState("ahb.dsegf." + value.getName() + "." + i, selected ? 1.0F : 0.0F);
+         float hovT = UiTheme.smoothState("ahb.dsegh." + value.getName() + "." + i, hov ? 1.0F : 0.0F);
+         float inset = 3.0F * u;
+         float fx = px + (i == 0 ? inset : 1.0F);
+         float fw = segW - (i == 0 ? inset : 1.0F) - (i == opts.length - 1 ? inset : 0.0F);
+         float rr = Math.max(2.0F, radius - inset);
+         float tl = i == 0 ? rr : 0.0F;
+         float bl = i == 0 ? rr : 0.0F;
+         float tr = i == opts.length - 1 ? rr : 0.0F;
+         float br = i == opts.length - 1 ? rr : 0.0F;
+         if (selT > 0.01F) {
+            GlassRenderer.drawRoundedGradientBox(fx, py + inset, fw, pillH - inset * 2.0F, tl, tr, br, bl,
+               this.fade(UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.16F), (0.86F + 0.10F * hovT) * selT * a),
+               this.fade(UiTheme.lerpArgb(accent, 0xFF090612, 0.30F), 0.90F * selT * a),
+               this.fade(UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.5F), 0.55F * selT * a), 1.0F, 0.10F);
+         } else if (hovT > 0.01F) {
+            GlassRenderer.drawRoundedRect(px, py + 1.0F, segW, pillH - 2.0F, 0.0F,
+               this.fade(0xFFFFFFFF, 0.06F * hovT * a));
+         }
+         if (face != null) {
+            String label = opts[i] == null ? "" : opts[i];
+            float fs = 9.0F * u;
+            float tw = this.textW(face, label, fs);
+            face.drawStringAtSize(label, px + (segW - tw) * 0.5F, py + (pillH - this.textH(face, fs)) * 0.5F, fs,
+               this.fade(selected ? 0xFFFFFFFF : UiTheme.secondaryTextColor(), a), false);
+         }
+         this.detailSegmentRects.add(new float[] {px, py, segW, pillH});
+         this.detailSegmentValues.add(value);
+         this.detailSegmentOptions.add(opts);
+         this.detailSegmentIndex.add(i);
+         if (hov) {
+            this.detailHoverId = "dseg:" + value.getName() + ":" + i;
+         }
+         px += segW;
+      }
+   }
+
+   private void drawDetailDropdownControl(Setting value, String label, float controlRight, float cy,
+         float u, float a) {
+      InterFontUtil body = FontManager.body();
+      int accent = UiTheme.accentColor();
+      String sel = label == null ? "" : label;
+      float fs = 10.0F * u;
+      float tw = body != null ? this.textW(body, sel, fs) : 40.0F * u;
+      float pillH = 22.0F * u;
+      float pillW = value instanceof MultiOptionSetting ? 106.0F * u
+         : Math.max(74.0F * u, Math.min(190.0F * u, tw + 36.0F * u));
+      float pillX = controlRight - pillW;
+      float pillY = cy - pillH * 0.5F;
+      boolean open = this.detailDropdownOpen == value;
+      boolean hov = RenderUtil.isHovered(pillX, pillY, pillW, pillH, this.detailPointerX, this.detailPointerY);
+      float hh = UiTheme.smoothState("ahb.ddrop." + value.getName(), (hov || open) ? 1.0F : 0.0F);
+      GlassRenderer.drawRecessedWell(pillX, pillY, pillW, pillH, Math.min(5.0F * u, UiTheme.controlRadius() * u),
+         hh, open ? 1.0F : 0.0F, this.detailPointerX, this.detailPointerY, this.fade(accent, a),
+         open ? UiTheme.THICK_BORDER_THICKNESS : UiTheme.BORDER_THICKNESS, UiTheme.LEVEL_WELL_DEEP);
+      if (body != null) {
+         body.drawStringAtSize(this.fit(body, sel, fs, pillW - 28.0F * u), pillX + 10.0F * u,
+            pillY + (pillH - this.textH(body, fs)) * 0.5F, fs, this.fade(UiTheme.primaryTextColor(), a), false);
+      }
+      LucideIcon.CHEVRON_DOWN.drawCentered(pillX + pillW - 10.0F * u, cy, 11.0F * u,
+         this.fade(UiTheme.secondaryTextColor(), a), false);
+      this.detailDropdownRects.add(new float[] {pillX, pillY, pillW, pillH});
+      this.detailDropdownValues.add(value);
+      if (hov) {
+         this.detailHoverId = "ddrop:" + value.getName();
+      }
+   }
+
+   private void drawDetailColorControl(ColorSetting value, float controlRight, float cy, float u, float a,
+         InterFontUtil body) {
+      int accent = UiTheme.accentColor();
+      int live = value.getColorInt((byte)0);
+      Color c = value.isClientColorEnabled() ? new Color(live, true) : value.getPrimaryColor();
+      if (c == null) {
+         c = new Color(live, true);
+      }
+      int argb = c.getRGB();
+      String hex = String.format("#%02X%02X%02X", c.getRed(), c.getGreen(), c.getBlue());
+      float fs = 10.0F * u;
+      float tw = body != null ? this.textW(body, hex, fs) : 50.0F * u;
+      float pillH = 22.0F * u;
+      float pillW = Math.max(86.0F * u, tw + 50.0F * u);
+      float pillX = controlRight - pillW;
+      float pillY = cy - pillH * 0.5F;
+      boolean open = this.detailColorOpen == value;
+      boolean hov = RenderUtil.isHovered(pillX, pillY, pillW, pillH, this.detailPointerX, this.detailPointerY);
+      float hh = UiTheme.smoothState("ahb.dcol." + value.getName(), (hov || open) ? 1.0F : 0.0F);
+      GlassRenderer.drawRecessedWell(pillX, pillY, pillW, pillH, Math.min(5.0F * u, UiTheme.controlRadius() * u),
+         hh, open ? 1.0F : 0.0F, this.detailPointerX, this.detailPointerY, this.fade(accent, a),
+         open ? UiTheme.THICK_BORDER_THICKNESS : UiTheme.BORDER_THICKNESS, UiTheme.LEVEL_WELL_DEEP);
+      GlassRenderer.drawRoundedBox(pillX + 5.0F * u, pillY + 4.0F * u, 18.0F * u, 14.0F * u, 4.5F * u,
+         this.fade(argb, a), this.fade(0xEEFFFFFF, a), 1.3F);
+      if (body != null) {
+         body.drawStringAtSize(hex, pillX + 28.0F * u, pillY + (pillH - this.textH(body, fs)) * 0.5F, fs,
+            this.fade(UiTheme.primaryTextColor(), a), false);
+      }
+      LucideIcon.PIPETTE.drawCentered(pillX + pillW - 11.0F * u, cy, 12.0F * u,
+         this.fade(hov || open ? UiTheme.accentSoftGlow() : UiTheme.secondaryTextColor(), a), false);
+      this.detailColorRects.add(new float[] {pillX, pillY, pillW, pillH});
+      this.detailColorValues.add(value);
+      if (hov) {
+         this.detailHoverId = "dcol:" + value.getName();
+      }
+   }
+
+   private void drawDetailKebab(float x, float y, float w, float u, float a, Setting s, float cy) {
+      float kx = x + w - 11.0F * u;
+      boolean hov = RenderUtil.isHovered(kx - 7.0F * u, cy - 9.0F * u, 14.0F * u, 18.0F * u,
+         this.detailPointerX, this.detailPointerY);
+      float hh = UiTheme.smoothState("ahb.dkebab." + s.getName(), hov ? 1.0F : 0.0F);
+      float dr = 0.85F * u;
+      for (int i = -1; i <= 1; i++) {
+         GlassRenderer.drawCircle(kx, cy + (float)i * 3.2F * u, dr,
+            this.fade(UiTheme.lerpArgb(UiTheme.mutedTextColor(), 0xFFFFFFFF, 0.4F * hh), a));
+      }
+      this.detailKebabRects.add(new float[] {kx - 5.5F * u, cy - 8.0F * u, 11.0F * u, 16.0F * u});
+      this.detailKebabSettings.add(s);
+      if (hov) {
+         this.detailHoverId = "dkebab:" + s.getName();
+      }
+   }
+
+   private List<SelectableOption> detailVisibleChoices(MultiOptionSetting setting) {
+      List<SelectableOption> choices = new ArrayList<SelectableOption>();
+      for (SelectableOption option : setting.getOptions()) {
+         if (option != null && option.isVisible() && option.getName() != null && !option.getName().isEmpty()) {
+            choices.add(option);
+         }
+      }
+      return choices;
+   }
+
+   private void drawDetailDropdownPopup(int mouseX, int mouseY) {
+      if (this.detailDropdownOpen == null) {
+         return;
+      }
+      float u = this.u;
+      float pillX = 0.0F;
+      float pillY = 0.0F;
+      float pillW = 0.0F;
+      float pillH = 0.0F;
+      for (int i = 0; i < this.detailDropdownRects.size(); i++) {
+         if (this.detailDropdownValues.get(i) == this.detailDropdownOpen) {
+            float[] r = this.detailDropdownRects.get(i);
+            pillX = r[0];
+            pillY = r[1];
+            pillW = r[2];
+            pillH = r[3];
+            break;
+         }
+      }
+      if (pillW == 0.0F) {
+         this.detailDropdownOpen = null;
+         return;
+      }
+      this.detailPopupPillX = pillX;
+      this.detailPopupPillY = pillY;
+      this.detailPopupPillW = pillW;
+      this.detailPopupPillH = pillH;
+      List<SelectableOption> multi = this.detailDropdownOpen instanceof MultiOptionSetting
+         ? this.detailVisibleChoices((MultiOptionSetting)this.detailDropdownOpen) : null;
+      String[] opts = multi == null
+         ? (this.detailDropdownOpen instanceof StringValue ? ((StringValue)this.detailDropdownOpen).getOptions() : new String[0])
+         : new String[multi.size()];
+      if (multi != null) {
+         for (int i = 0; i < multi.size(); i++) {
+            opts[i] = multi.get(i).getName();
+         }
+      }
+      if (opts == null || opts.length == 0) {
+         this.detailDropdownOpen = null;
+         return;
+      }
+      InterFontUtil body = FontManager.body();
+      float rowH = 26.0F * u;
+      float padV = 6.0F * u;
+      int visible = Math.min(opts.length, 5);
+      float viewH = (float)visible * rowH;
+      float ph = viewH + padV * 2.0F;
+      float maxOptW = 0.0F;
+      for (int i = 0; i < opts.length; i++) {
+         if (body != null && opts[i] != null) {
+            maxOptW = Math.max(maxOptW, this.textW(body, opts[i], 10.0F * u));
+         }
+      }
+      float pw = Math.min(Math.max(pillW, maxOptW + 42.0F * u), 220.0F * u);
+      float px = Math.max(8.0F, Math.min((float)this.guiW - pw - 8.0F, pillX));
+      float below = pillY + pillH + 3.0F * u;
+      float above = pillY - 3.0F * u - ph;
+      float py;
+      if (below + ph <= (float)this.guiH - 8.0F) {
+         py = below;
+      } else if (above >= 8.0F) {
+         py = above;
+      } else {
+         py = Math.max(8.0F, Math.min((float)this.guiH - ph - 8.0F, below));
+      }
+      this.detailDropdownX = px;
+      this.detailDropdownY = py;
+      this.detailDropdownW = pw;
+      this.detailDropdownH = ph;
+      this.detailDropdownViewH = viewH;
+      this.detailDropdownMaxScroll = Math.max(0.0F, (float)opts.length * rowH - viewH);
+      this.detailDropdownScroll = Math.max(0.0F, Math.min(this.detailDropdownMaxScroll, this.detailDropdownScroll));
+
+      float cr = 6.0F * u;
+      int neutral = UiTheme.glassNeutralRgb(Math.min(1.0F, UiTheme.glassDarkness() + 0.06F));
+      int top = UiTheme.withAlpha(UiTheme.lerpArgb(neutral, 0xFFFFFFFF, 0.04F), 220);
+      int bot = UiTheme.withAlpha(UiTheme.lerpArgb(neutral, 0xFF05050B, 0.28F), 236);
+      GlassRenderer.drawRoundedGradientBox(px, py, pw, ph, cr, top, bot,
+         UiTheme.withAlpha(UiTheme.accentColor(), 110), 1.0F, 0.0F);
+
+      String sel = multi == null ? ((StringValue)this.detailDropdownOpen).getSelectedValue() : null;
+      float fs = 10.0F * u;
+      float contentTop = py + padV;
+      float contentBottom = contentTop + viewH;
+      Minecraft mc = Minecraft.getMinecraft();
+      float sf = mc != null && this.guiH > 0.0F ? (float)mc.displayHeight / this.guiH : 1.0F;
+      GlassRenderer.pushVerticalScissor(contentTop * sf, contentBottom * sf);
+      try {
+         for (int i = 0; i < opts.length; i++) {
+            float ry = contentTop - this.detailDropdownScroll + (float)i * rowH;
+            if (ry + rowH < contentTop - 1.0F || ry > contentBottom + 1.0F) {
+               continue;
+            }
+            boolean overRow = mouseX >= px && mouseX < px + pw && mouseY >= contentTop && mouseY < contentBottom;
+            boolean hovered = overRow && RenderUtil.isHovered(px, ry, pw, rowH, mouseX, mouseY);
+            if (hovered) {
+               GlassRenderer.drawRoundedRect(px + 3.0F * u, ry, pw - 6.0F * u, rowH, 5.0F * u, 0x14FFFFFF);
+            }
+            boolean selected = multi != null ? multi.get(i).isSelected()
+               : (opts[i] != null && opts[i].equals(sel));
+            if (body != null) {
+               body.drawStringAtSize(opts[i] == null ? "" : opts[i], px + 12.0F * u,
+                  ry + (rowH - this.textH(body, fs)) * 0.5F, fs,
+                  selected ? UiTheme.accentSoftGlow() : UiTheme.primaryTextColor(), false);
+            }
+            if (selected) {
+               LucideIcon.CHECK.drawCentered(px + pw - 22.0F * u, ry + rowH * 0.5F, 11.0F * u,
+                  UiTheme.accentSoftGlow(), false);
+            }
+            float clipTop = Math.max(ry, contentTop);
+            float clipBot = Math.min(ry + rowH, contentBottom);
+            this.detailOptionRects.add(new float[] {px, clipTop, pw, clipBot - clipTop, ry, rowH});
+            this.detailOptionValues.add(this.detailDropdownOpen);
+            this.detailOptionOptionList.add(opts);
+            this.detailOptionIndex.add(i);
+         }
+      } finally {
+         GlassRenderer.popScissor();
+      }
+      if (this.detailDropdownMaxScroll > 0.5F) {
+         float trackY = contentTop + 2.0F * u;
+         float trackH = viewH - 4.0F * u;
+         float thumbH = Math.max(14.0F * u, trackH * (viewH / (viewH + this.detailDropdownMaxScroll)));
+         float frac = UiAnimation.clamp01(this.detailDropdownScroll / this.detailDropdownMaxScroll);
+         float thumbY = trackY + frac * (trackH - thumbH);
+         GlassRenderer.drawRoundedRect(px + pw - 5.0F * u, thumbY, 2.5F * u, thumbH, 1.25F * u, 0x99FFFFFF);
+      }
+   }
+
+   private void applyDetailSlider(int mouseX) {
+      if (this.detailActiveSlider == null || this.detailActiveTrack == null) {
+         return;
+      }
+      float frac = UiAnimation.clamp01((mouseX - this.detailActiveTrack[0]) / Math.max(1.0F, this.detailActiveTrack[2]));
+      this.detailActiveSlider.setValue(this.detailActiveMin + frac * (this.detailActiveMax - this.detailActiveMin));
+   }
+
    private void drawSortMenu(float u, float a, int accent, InterFontUtil body, float slide,
          int mouseX, int mouseY) {
       if (!this.sortOpen) {
@@ -723,9 +1588,168 @@ public final class AddHudBrowser {
    // Input
    // ---------------------------------------------------------------------------------------------
 
+   private boolean handleDetailMouseClicked(int mouseX, int mouseY, int button) {
+      this.detailPointerX = mouseX;
+      this.detailPointerY = mouseY;
+      if (button == 0 && RenderUtil.isHovered(this.backRect[0], this.backRect[1], this.backRect[2],
+            this.backRect[3], mouseX, mouseY)) {
+         ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+         this.closeDetail();
+         return true;
+      }
+      if (this.overClose(mouseX, mouseY)) {
+         ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+         this.close();
+         return true;
+      }
+      if (button != 0) {
+         return true;
+      }
+      if (this.detailColorPopup != null) {
+         if (this.detailColorPopup.contains(mouseX, mouseY)) {
+            this.detailColorPopup.mouseClicked(mouseX, mouseY, 0);
+            return true;
+         }
+         this.dismissDetailColor();
+      }
+      if (this.detailDropdownOpen != null) {
+         for (int i = 0; i < this.detailOptionRects.size(); i++) {
+            float[] r = this.detailOptionRects.get(i);
+            if (RenderUtil.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY)) {
+               Setting setting = this.detailOptionValues.get(i);
+               String[] opts = this.detailOptionOptionList.get(i);
+               int idx = this.detailOptionIndex.get(i);
+               if (opts != null && idx >= 0 && idx < opts.length) {
+                  if (setting instanceof MultiOptionSetting) {
+                     for (SelectableOption option : this.detailVisibleChoices((MultiOptionSetting)setting)) {
+                        if (opts[idx].equals(option.getName())) {
+                           option.setSelected(!option.isSelected());
+                           setting.notifyValueChanged();
+                           setting.notifyUserChanged();
+                           break;
+                        }
+                     }
+                     ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+                     return true;
+                  }
+                  ((StringValue)setting).setSelectedValue(opts[idx]);
+               }
+               this.detailDropdownOpen = null;
+               ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+               return true;
+            }
+         }
+         if (RenderUtil.isHovered(this.detailDropdownX, this.detailDropdownY, this.detailDropdownW,
+               this.detailDropdownH, mouseX, mouseY)) {
+            return true;
+         }
+         boolean overPill = RenderUtil.isHovered(this.detailPopupPillX, this.detailPopupPillY,
+            this.detailPopupPillW, this.detailPopupPillH, mouseX, mouseY);
+         if (!overPill) {
+            this.detailDropdownOpen = null;
+            return true;
+         }
+         // Clicking the trigger again falls through so the trigger loop toggles the popup closed.
+      }
+      if (mouseY < this.detailViewTop || mouseY > this.detailViewBottom) {
+         if (!RenderUtil.isHovered(this.panelX, this.panelY, this.panelW, this.panelH, mouseX, mouseY)) {
+            this.close();
+         }
+         return true;
+      }
+      for (int i = 0; i < this.detailSectionRects.size(); i++) {
+         float[] r = this.detailSectionRects.get(i);
+         if (RenderUtil.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY)) {
+            String key = this.detailSectionKeys.get(i);
+            if (!this.detailCollapsed.remove(key)) {
+               this.detailCollapsed.add(key);
+            }
+            this.detailScrollTarget = Math.max(0.0F, this.detailScrollTarget);
+            ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+            return true;
+         }
+      }
+      for (int i = 0; i < this.detailKebabRects.size(); i++) {
+         float[] r = this.detailKebabRects.get(i);
+         if (RenderUtil.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY)) {
+            this.detailKebabSettings.get(i).resetToDefault();
+            ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+            return true;
+         }
+      }
+      for (int i = 0; i < this.detailColorRects.size(); i++) {
+         float[] r = this.detailColorRects.get(i);
+         if (RenderUtil.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY)) {
+            ColorSetting cs = this.detailColorValues.get(i);
+            this.detailDropdownOpen = null;
+            if (this.detailColorOpen == cs && this.detailColorPopup != null) {
+               this.dismissDetailColor();
+            } else {
+               this.detailColorOpen = cs;
+               this.detailColorPopup = new ColorPickerFloatingPopup(null, cs, 0.6F);
+               this.detailColorPopup.updateAnchor(r[0], r[1] + r[3], (int)this.guiW, (int)this.guiH);
+            }
+            ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+            return true;
+         }
+      }
+      for (int i = 0; i < this.detailDropdownRects.size(); i++) {
+         float[] r = this.detailDropdownRects.get(i);
+         if (RenderUtil.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY)) {
+            Setting setting = this.detailDropdownValues.get(i);
+            this.detailDropdownOpen = this.detailDropdownOpen == setting ? null : setting;
+            this.detailDropdownScroll = 0.0F;
+            this.dismissDetailColor();
+            ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+            return true;
+         }
+      }
+      for (int i = 0; i < this.detailSegmentRects.size(); i++) {
+         float[] r = this.detailSegmentRects.get(i);
+         if (RenderUtil.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY)) {
+            StringValue sv = this.detailSegmentValues.get(i);
+            String[] opts = this.detailSegmentOptions.get(i);
+            int idx = this.detailSegmentIndex.get(i);
+            if (opts != null && idx >= 0 && idx < opts.length) {
+               sv.setSelectedValue(opts[idx]);
+            }
+            ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+            return true;
+         }
+      }
+      for (int i = 0; i < this.detailToggleRects.size(); i++) {
+         float[] r = this.detailToggleRects.get(i);
+         if (RenderUtil.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY)) {
+            BooleanValue v = this.detailToggleValues.get(i);
+            v.setValue(!v.getValue());
+            ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+            return true;
+         }
+      }
+      for (int i = 0; i < this.detailSliderRects.size(); i++) {
+         float[] r = this.detailSliderRects.get(i);
+         if (RenderUtil.isHovered(r[0] - 6.0F, r[1] - 10.0F, r[2] + 12.0F, r[3] + 20.0F, mouseX, mouseY)) {
+            this.detailActiveSlider = this.detailSliderValues.get(i);
+            this.detailActiveTrack = r;
+            this.detailActiveMin = this.detailSliderBounds.get(i)[0];
+            this.detailActiveMax = this.detailSliderBounds.get(i)[1];
+            this.applyDetailSlider(mouseX);
+            ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+            return true;
+         }
+      }
+      if (!RenderUtil.isHovered(this.panelX, this.panelY, this.panelW, this.panelH, mouseX, mouseY)) {
+         this.close();
+      }
+      return true;
+   }
+
    public boolean mouseClicked(int mouseX, int mouseY, int button) {
       if (!this.open) {
          return false;
+      }
+      if (this.detailModule != null) {
+         return this.handleDetailMouseClicked(mouseX, mouseY, button);
       }
       if (button == 1) {
          // Right-click opens the module's settings sheet (or the generic module sheet for non-HUD
@@ -834,6 +1858,18 @@ public final class AddHudBrowser {
       if (!this.open) {
          return false;
       }
+      if (this.detailModule != null) {
+         if (keyCode == 1) {
+            if (this.detailColorPopup != null) {
+               this.dismissDetailColor();
+            } else if (this.detailDropdownOpen != null) {
+               this.detailDropdownOpen = null;
+            } else {
+               this.closeDetail();
+            }
+         }
+         return true;
+      }
       if (keyCode == 1) {
          if (this.sortOpen) {
             this.sortOpen = false;
@@ -871,6 +1907,19 @@ public final class AddHudBrowser {
       if (!this.open) {
          return false;
       }
+      if (this.detailModule != null) {
+         if (this.detailDropdownOpen != null && this.detailDropdownMaxScroll > 0.5F
+               && RenderUtil.isHovered(this.detailDropdownX, this.detailDropdownY, this.detailDropdownW,
+                  this.detailDropdownH, this.detailPointerX, this.detailPointerY)) {
+            this.detailDropdownScroll -= (float)amount * 26.0F * this.u;
+            this.detailDropdownScroll = Math.max(0.0F,
+               Math.min(this.detailDropdownMaxScroll, this.detailDropdownScroll));
+            return true;
+         }
+         this.detailScrollTarget = Math.max(0.0F,
+            Math.min(this.detailMaxScroll, this.detailScrollTarget - (float)amount * 28.0F * this.u));
+         return true;
+      }
       this.scrollTarget = Math.max(0.0F,
          Math.min(this.maxScroll, this.scrollTarget - (float)amount * 26.0F * this.u));
       return true;
@@ -878,7 +1927,21 @@ public final class AddHudBrowser {
 
    /** Drags the scrollbar thumb while the primary button is held. Returns true when it consumed the move. */
    public boolean mouseDragged(int mouseX, int mouseY) {
-      if (!this.open || !this.scrollbarDrag) {
+      if (!this.open) {
+         return false;
+      }
+      if (this.detailModule != null) {
+         if (this.detailActiveSlider != null) {
+            this.detailPointerX = mouseX;
+            this.applyDetailSlider(mouseX);
+            return true;
+         }
+         if (this.detailColorPopup != null) {
+            this.detailColorPopup.mouseClickMove(mouseX, mouseY, 0, 0L);
+         }
+         return false;
+      }
+      if (!this.scrollbarDrag) {
          return false;
       }
       this.setScrollFromThumb((float)mouseY - this.scrollbarGrab);
@@ -888,6 +1951,11 @@ public final class AddHudBrowser {
    /** Ends any scrollbar drag on mouse-up. */
    public void mouseReleased() {
       this.scrollbarDrag = false;
+      this.detailActiveSlider = null;
+      this.detailActiveTrack = null;
+      if (this.detailColorPopup != null) {
+         this.detailColorPopup.mouseReleased(0, 0, 0);
+      }
    }
 
    /** Maps a thumb-top Y to the scroll offset it represents. */
@@ -1016,6 +2084,19 @@ public final class AddHudBrowser {
 
    private int fade(int argb, float factor) {
       return UiTheme.scaleAlpha(argb, UiAnimation.clamp01(factor));
+   }
+
+   /** Shortens text with an ellipsis so it never exceeds {@code maxW} at the given size. */
+   private String fit(InterFontUtil face, String text, float size, float maxW) {
+      if (face == null || text == null || this.textW(face, text, size) <= maxW) {
+         return text == null ? "" : text;
+      }
+      String ell = "...";
+      int n = text.length();
+      while (n > 0 && this.textW(face, text.substring(0, n) + ell, size) > maxW) {
+         n--;
+      }
+      return text.substring(0, n) + ell;
    }
 
    private float textW(InterFontUtil face, String text, float size) {

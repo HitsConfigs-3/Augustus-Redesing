@@ -1244,13 +1244,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // fixed outer window and strictly tighter than the content viewport.
       this.clipToShell();
 
-      if (this.activeSidebarTab != SidebarTab.CONFIGS || this.viewingModuleSettings) {
-         // Protect the reading area from bright terrain without changing the glass shell.
-         int paneX = this.layoutOffsetX() - 10;
-         GlassRenderer.drawRoundedGradientBox(paneX, GRID_TOP_Y - 8, width - paneX - 12,
-               Math.max(0, height - GRID_TOP_Y - 4), 12.0F, fadedArgb(0xA810111C), fadedArgb(0xBE0D0E17),
-               0, 0.0F, 0.0F);
-      }
+      // No opaque reading-area backing pane: module rows and their settings cards sit directly on
+      // the shared window glass, so there is no dark layer behind the modules or their options.
       this.drawSidebar(uiMouseX, uiMouseY, width, height, accentColor, textColor, dividerColor);
       this.drawHeader(uiMouseX, uiMouseY, width, accentColor, textColor, outlineColor, windowBlur);
 
