@@ -634,6 +634,14 @@ public final class GlassRenderer {
       if (width <= 0.0F || height <= 0.0F || blurRadius <= 0.05F || (shadowArgb >>> 24) == 0 || !ensureShader()) {
          return;
       }
+      // Dark drop shadows are intentionally disabled across the redesign. Only tinted accent halos
+      // are allowed through, so glass panels/cards keep their depth from the material and rim alone.
+      int sr = (shadowArgb >> 16) & 255;
+      int sg = (shadowArgb >> 8) & 255;
+      int sb = shadowArgb & 255;
+      if (Math.max(sr, Math.max(sg, sb)) <= 24) {
+         return;
+      }
       float pad = blurRadius * 2.2F + 2.0F;
       drawPrimitiveInternal(
          x - pad + offsetX,

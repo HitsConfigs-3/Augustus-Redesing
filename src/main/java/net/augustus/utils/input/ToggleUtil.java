@@ -55,8 +55,8 @@ public class ToggleUtil {
 
    private static void handleBindInput(int n, boolean flag, boolean flag2) {
       // RSHIFT is the launcher key: it opens the compact QuickMenu overlay (which doubles as the HUD
-      // editor) while in game instead of toggling the ClickGui module. RSHIFT again toggles it closed,
-      // and the overlay's CLICKGUI pill opens the traditional ClickGUI.
+      // editor) while in game instead of toggling the ClickGui module. Pressing RSHIFT again while the
+      // overlay is open is handled by QuickMenuScreen and hands over to the traditional module ClickGUI.
       if (n == Keyboard.KEY_RSHIFT && flag && !flag2
          && Minecraft.getMinecraft().currentScreen == null
          && Minecraft.getMinecraft().thePlayer != null) {

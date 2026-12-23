@@ -88,6 +88,12 @@ public final class AddHudBrowser {
    private float tabSwitch = 1.0F;
    /** Soft white wash that follows the pointer over the panel, matching the bar/module sheets. */
    private float panelCursorLight;
+   /** Opens the settings sheet for a module right-clicked in the Modules view. */
+   private final java.util.function.Consumer<Module> moduleOpenHandler;
+
+   public AddHudBrowser(java.util.function.Consumer<Module> moduleOpenHandler) {
+      this.moduleOpenHandler = moduleOpenHandler;
+   }
 
    // Geometry.
    private float u = 1.0F;
@@ -187,6 +193,13 @@ public final class AddHudBrowser {
       this.searchFocused = false;
       this.sortOpen = false;
       this.scrollbarDrag = false;
+   }
+
+   /** Closes without the slide-out envelope, used when a right-click hands over to the settings sheet. */
+   public void closeImmediate() {
+      this.close();
+      this.anim = 0.0F;
+      this.lastHoverId = null;
    }
 
    public void tick() {
@@ -715,17 +728,14 @@ public final class AddHudBrowser {
          return false;
       }
       if (button == 1) {
+         // Right-click opens the module's settings sheet (or the generic module sheet for non-HUD
+         // modules). It must never toggle the Favorites list.
          for (int i = 0; i < this.cardRects.size() && i < this.cardModules.size(); i++) {
             float[] r = this.cardRects.get(i);
             if (RenderUtil.isHovered(r[0], r[1], r[2], r[3], mouseX, mouseY)) {
                Module module = this.cardModules.get(i);
-               if (module != null) {
-                  String name = module.getName();
-                  if (!favorites.remove(name)) {
-                     favorites.add(name);
-                  }
-                  saveFavorites();
-                  ClientSounds.playSound(ClientSounds.UI_CLICK, 1.0F, 1.0F);
+               if (module != null && this.moduleOpenHandler != null) {
+                  this.moduleOpenHandler.accept(module);
                }
                return true;
             }

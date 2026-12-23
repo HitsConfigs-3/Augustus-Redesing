@@ -213,12 +213,16 @@ public class ArrayList extends Module implements GuiScaleListener, RenderListene
          this.visibleModules.clear();
          this.animationsEnabled = !this.toggleAnimationMode.getSelectedValue().equals("None");
          boolean flag = this.side.getSelectedValue().equals("Left");
-         if ((double)this.lastFontSize != this.fontSize.getValue()) {
-            this.customFont.setFontSize((int)this.fontSize.getValue());
+         // Font sizes are configured as doubles, but DynamicFontUtil rasterises integer point sizes.
+         // Comparing against the raw double made any fractional slider value (e.g. 31.16) look changed
+         // every single frame, rebuilding every module's display width and re-sorting the whole list
+         // continuously. Compare the rounded pixel size instead and only recalculate on a real change.
+         int desiredFontSize = (int)this.fontSize.getValue();
+         if (this.lastFontSize != desiredFontSize) {
+            this.customFont.setFontSize(desiredFontSize);
             this.recalculateModuleDimensions();
+            this.lastFontSize = desiredFontSize;
          }
-
-         this.lastFontSize = (int)this.fontSize.getValue();
          EasingType easingType = AnimationUtil.parseEasingType(this.toggleAnimationMode.getSelectedValue());
 
          for (Module module : (Iterable<Module>)(ClientManagers.moduleManager.getSortedModules())) {

@@ -153,7 +153,7 @@ public final class KawaseBlurEngine implements MC {
     * Draws a subtle Liquid Glass rounded panel using the pure transparent Kawase blur backdrop
     * combined with optical edge refraction, subtle specular Fresnel rim, and antialiased border.
     */
-   private static float pendingOuterShadowAlpha = 0.28F;
+   private static float pendingOuterShadowAlpha = 0.0F;
 
    public static void setNextOuterShadowAlpha(float alpha) {
       pendingOuterShadowAlpha = Math.max(0.0F, Math.min(1.0F, alpha));
@@ -654,7 +654,7 @@ public final class KawaseBlurEngine implements MC {
       liquidGlassShader.setUniform4f("borderColor", br, bg, bb, ba);
       liquidGlassShader.setUniform4f("borderColorBottom", bbr, bbg, bbb, bba);
       float outerAlpha = pendingOuterShadowAlpha;
-      pendingOuterShadowAlpha = 0.28F;
+      pendingOuterShadowAlpha = 0.0F;
       liquidGlassShader.setUniform4f("outerShadowColor", 0.0F, 0.0F, 0.0F, outerAlpha);
 
       Tessellator tessellator = Tessellator.getInstance();

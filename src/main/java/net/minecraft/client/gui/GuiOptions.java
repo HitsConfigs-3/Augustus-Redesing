@@ -699,7 +699,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          int fill = UiTheme.lerpArgb(baseFill, activeFill, aT);
          int baseBorder = UiTheme.withAlpha(UiTheme.lerpArgb(tabTint, -1, 0.55F), Math.round(70.0F + 50.0F * hovT));
          int border = UiTheme.lerpArgb(baseBorder, 0, aT);
-         GlassRenderer.drawRoundedBox(x, y, w, h, 5, UiTheme.scaleAlpha(fill, reveal), UiTheme.scaleAlpha(border, reveal), 0.8F);
+         float tabRadius = Math.max(4.0F, Math.round(7.0F * u));
+         GlassRenderer.drawRoundedBox(x, y, w, h, tabRadius, UiTheme.scaleAlpha(fill, reveal), UiTheme.scaleAlpha(border, reveal), 0.8F);
          String label = this.tabLabel(CATEGORY_ACTIONS[i]);
          int inCol = UiTheme.lerpArgb(-1513232, -1, hovT);
          int col = UiTheme.scaleAlpha(UiTheme.lerpArgb(inCol, -15396066, aT), this.reveal);
@@ -731,6 +732,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          float x = (float)this.subTabX - off;
          int active = this.activeSubTab();
          int safeActive = Math.max(0, Math.min(items.length - 1, active));
+         int accent = UiTheme.accentColor();
+         int activeText = UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.12F);
 
          for(int i = 0; i < items.length; ++i) {
             String label = persistedSidebarSection == 101 ? ui("video." + i) : OptionsStudio.localized(items[i].label);
@@ -740,17 +743,20 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
             boolean hov = RenderUtil.isHovered(x, y, w, h, mouseX, mouseY);
             float hovT = this.smoothHover("stab_" + i, hov);
             float aT = UiAnimation.clamp01(this.smoothHover("stabA_" + i, i == safeActive));
-            int fill = UiTheme.lerpArgb(UiTheme.withAlpha(-1, Math.round(14.0F + 30.0F * hovT)), UiTheme.withAlpha(-920841, 224), aT);
-            int border = UiTheme.lerpArgb(UiTheme.withAlpha(-1, Math.round(24.0F + 44.0F * hovT)), 0, aT);
-            if(aT > 0.02F || hovT > 0.02F) {
-               GlassRenderer.drawRoundedBox(x, y, w, h, 4, UiTheme.withAlpha(UiTheme.accentColor(), (int)(aT * 70 + hovT * 25)), 0, 0);
-               if (i == safeActive) GlassRenderer.drawRoundedRect(x + 5, y + h - 2, w - 10, 1.5F, 0.75F, UiTheme.accentSoftGlow());
+            // Active sub-tab: red text with a red underline indicator, no filled pill.
+            if (i != safeActive && hovT > 0.02F) {
+               GlassRenderer.drawRoundedRect(x + 6.0F, y + 3.0F, w - 12.0F, h - 6.0F, 0.0F,
+                  UiTheme.withAlpha(0xFFFFFFFF, Math.round(10.0F * hovT * this.reveal)));
+            }
+            if (aT > 0.02F) {
+               GlassRenderer.drawRoundedRect(x + 2.0F, y + h - 2.0F, w - 4.0F, 2.0F, 1.0F,
+                  UiTheme.scaleAlpha(accent, aT * this.reveal));
             }
 
-            int col = UiTheme.lerpArgb(0xFFCDD0DC, -1, Math.max(aT, hovT));
+            int col = UiTheme.lerpArgb(UiTheme.lerpArgb(0xFFCDD0DC, 0xFFFFFFFF, hovT * 0.55F), activeText, aT);
             col = UiTheme.scaleAlpha(col, this.reveal);
             if(font != null) {
-               font.drawCenteredStringInBox(FontManager.uiFit(font, label, w - 3), (double)x, (double)y, (double)w, (double)h, col);
+               font.drawCenteredStringInBox(FontManager.uiFit(font, label, w - 3), (double)x, (double)y, (double)w, (double)(h - 2.0F), col);
             } else {
                this.fontRendererObj.drawStringWithShadow(label, x + 6.0F, y + (h - 8.0F) * 0.5F, col);
             }
@@ -2138,16 +2144,20 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
    private float drawRowSurface(GuiOptions.GridEntry e, boolean hovered, boolean selected) {
       float t = UiAnimation.clamp01(this.smoothHover("row_" + e.id, hovered || selected));
       if(t > 0.01F) {
-         GlassRenderer.drawRoundedBox(e.x, e.y + 1, e.w, e.h - 2, 5, UiTheme.withAlpha(UiTheme.accentColor(), Math.round(50 * t)),
-               UiTheme.withAlpha(UiTheme.accentSoftGlow(), Math.round(95 * t)), 0.7F);
+         // Full-width sharp row highlight: opaque white on the left fading to a translucent light
+         // grey on the right, with labels switching to dark ink over it.
+         int left = UiTheme.withAlpha(0xFFF7F7F7, Math.round(248.0F * t));
+         int right = UiTheme.withAlpha(0xFFFFFFFF, Math.round(92.0F * t));
+         GlassRenderer.drawRoundedGradientBoxHorizontal(e.x, e.y + 1.0F, e.w, e.h - 2.0F, 0.0F, left, right, 1.0F);
       }
 
-      GlassRenderer.drawSeparator(e.x, e.y + e.h, e.x + e.w, e.y + e.h, 1.0F, UiTheme.withAlpha(-1, 22));
+      GlassRenderer.drawSeparator(e.x, e.y + e.h, e.x + e.w, e.y + e.h, 1.0F,
+         UiTheme.lerpArgb(UiTheme.withAlpha(-1, 22), UiTheme.withAlpha(0xFF201C2A, 70), t));
       return t;
    }
 
    private int rowLabelColor(float t) {
-      return UiTheme.lerpArgb(0xFFE7E9F2, -1, UiAnimation.clamp01(t));
+      return UiTheme.lerpArgb(0xFFE7E9F2, 0xFF15131E, UiAnimation.clamp01(t));
    }
 
    private void drawChoiceStepper(float x, float y, float w, float h, String value, int index, int count, float hoverT) {
@@ -2157,7 +2167,8 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       float right = x + w;
       boolean cycle = count > 1;
       InterFontUtil f = FontManager.uiSmall();
-      int cCol = cycle?UiTheme.lerpArgb(-1906448, -1, UiAnimation.clamp01(hoverT)):-10193781;
+      float hot = UiAnimation.clamp01(hoverT);
+      int cCol = cycle ? UiTheme.lerpArgb(0xFF64748B, 0xFF201C2A, hot) : -10193781;
       float rX = right - chev;
       float lX = rX - chev - gap;
       if(LucideIcon.CHEVRON_RIGHT.isAvailable()) {
@@ -2171,19 +2182,21 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
       String counter = Math.max(0, index + 1) + " / " + count;
       float counterW = f != null?f.getStringWidth(counter):(float)this.fontRendererObj.getStringWidth(counter);
       float counterX = lX - gap - counterW;
+      int counterCol = UiTheme.lerpArgb(0xFF94A3B8, 0xFF3B3545, hot);
       if(f != null) {
-         f.drawStringWithShadow(counter, (double)counterX, (double)(y + (h - f.getFontHeight()) * 0.5F), -7035976);
+         f.drawStringWithShadow(counter, (double)counterX, (double)(y + (h - f.getFontHeight()) * 0.5F), counterCol);
       } else {
-         this.fontRendererObj.drawStringWithShadow(counter, counterX, y + (h - 8.0F) * 0.5F, -7035976);
+         this.fontRendererObj.drawStringWithShadow(counter, counterX, y + (h - 8.0F) * 0.5F, counterCol);
       }
 
       if(value != null && !value.isEmpty()) {
          float valW = f != null?f.getStringWidthFormatted(value):(float)this.fontRendererObj.getStringWidth(value);
          float valX = counterX - (float)Math.round(10.0F * u) - valW;
+         int valueCol = UiTheme.lerpArgb(-1906448, 0xFF15131E, hot);
          if(f != null) {
-            f.drawStringFormatted(value, (double)valX, (double)(y + (h - f.getFontHeight()) * 0.5F), -1906448, false);
+            f.drawStringFormatted(value, (double)valX, (double)(y + (h - f.getFontHeight()) * 0.5F), valueCol, false);
          } else {
-            this.fontRendererObj.drawStringWithShadow(value, valX, y + (h - 8.0F) * 0.5F, -1906448);
+            this.fontRendererObj.drawStringWithShadow(value, valX, y + (h - 8.0F) * 0.5F, valueCol);
          }
       }
 
@@ -2221,7 +2234,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback {
          WebOptionWidgets.drawFittedLeft(label, e.x + 9.0F, e.y, e.w * 0.56F, e.h, this.rowLabelColor(rowT), true);
          WebOptionWidgets.drawFittedRight(value, e.x + e.w * 0.52F, e.y, valueRight, e.h, this.rowLabelColor(rowT), true);
          if(LucideIcon.CHEVRON_RIGHT.isAvailable()) {
-            int cCol = UiTheme.lerpArgb(-1906448, -1, rowT);
+            int cCol = UiTheme.lerpArgb(0xFF64748B, 0xFF201C2A, rowT);
             LucideIcon.CHEVRON_RIGHT.draw(right - chev, e.y + (e.h - 11.0F) * 0.5F, 11.0F, cCol, false);
          }
 

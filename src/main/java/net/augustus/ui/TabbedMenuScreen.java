@@ -393,15 +393,18 @@ public class TabbedMenuScreen extends AugustusGuiScreen {
             this.subTabRects.add(new float[]{x, w});
             boolean hov = (float)mouseX >= x && (float)mouseX <= x + w && (float)mouseY >= y && (float)mouseY <= y + h;
             float act = i == active ? 1.0F : 0.0F;
+            float actT = UiAnimation.clamp01(UiTheme.smoothState("framesubA_" + i, act));
             float hv = UiAnimation.clamp01(UiTheme.smoothState("framesubh_" + i, hov ? 1.0F : 0.0F));
-            int fill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, Math.round(14.0F + 30.0F * hv)), UiTheme.withAlpha(0xFFF1F2F7, 224), act);
-            int border = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, Math.round(24.0F + 44.0F * hv)), 0, act);
-            if (act > 0.02F || hv > 0.02F) {
-                GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, fill, border, 1.0F);
+            // Active sub-tab: a sharp white rectangle with dark text. Inactive sub-tabs are plain
+            // light text links with no plate or border behind them.
+            if (actT > 0.02F) {
+                GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F,
+                    UiTheme.withAlpha(0xFFF1F2F7, Math.round(238.0F * actT)), 0, 0.0F);
             }
-            int col = UiTheme.lerpArgb(UiTheme.lerpArgb(0xFF94A3B8, 0xFFF8FAFC, hv), 0xFF15131E, act);
+            int idle = UiTheme.lerpArgb(0xFFAAB0C4, 0xFFF8FAFC, hv * 0.85F);
+            int col = UiTheme.lerpArgb(idle, 0xFF15131E, actT);
             face.drawCenteredStringInBox(label, (double)x, (double)y, (double)w, (double)h, col);
-            x += w + 6.0F;
+            x += w + 8.0F;
         }
     }
 
