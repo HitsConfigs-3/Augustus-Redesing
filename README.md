@@ -148,7 +148,7 @@ vertical para comparar perfiles.
 
 ## Novedades v3.2.5 (b4.23.6)
 
-- **Base actualizada** a OpenAugustus+ b4.23.6 con todas las correcciones de b4.23.5 y b4.23.6.
+- **Base actualizada** a b4.23.6 con todas las correcciones de b4.23.5 y b4.23.6.
 - **ClickGUI**: nuevo ajuste `Style` con opciones `Modern` (interfaz de cristal de Augustus Redesing) y `Classic` (aspecto clásico de Augustus).
 - **TimerRangeV3** (experimental) y renombrado de `TimerRangeV2Fix` a `TimerRangeFix` en KillAura, compatible con TimerRangeV2 y TimerRangeV3.
 - **MoreKB**: mejora en la detección de tiempos de golpe.
@@ -207,3 +207,7 @@ Augustus-Redesing/
 ├── tools/             # scripts de verificación usados durante el desarrollo
 └── build.gradle       # tareas: runClient, runClientMinecraftDir, fatJar, compatibilityJar
 ```
+
+---
+
+<sub>*Créditos a [OpenAugustus+](https://github.com/hexwhited/OpenAugustus-Plus/) por parte de estas mejoras.*</sub>
