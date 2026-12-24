@@ -6,6 +6,7 @@ import net.augustus.modules.Module;
 import net.augustus.events.listeners.TickListener;
 import net.augustus.settings.DoubleValue;
 import net.minecraft.client.shader.Shader;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
 
 public class MotionBlur extends Module implements TickListener {
@@ -37,7 +38,7 @@ public class MotionBlur extends Module implements TickListener {
             mc.entityRenderer.loadShader(new ResourceLocation("minecraft", "shaders/post/motion_blur.json"));
          }
 
-         float uniform = (float)(1.0F - this.frameMultiplier.getValue() / 100.0F);
+         float uniform = (float)(1.0F - MathHelper.clamp_double(this.frameMultiplier.getValue() / 100.0, 0.0, 0.99));
          Shader shader = (Shader)mc.entityRenderer.getShaderGroup().getListShaders().get(0);
          shader.getShaderManager().getShaderUniform("Phosphor").set(uniform, 0.0F, 0.0F);
       } catch (Exception ignored) {

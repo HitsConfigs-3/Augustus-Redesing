@@ -256,7 +256,7 @@ public class KillAura
    public final BooleanValue smartAimEntityCheck;
    public final BooleanValue advancedRots;
    public final BooleanValue advancedRotsNotAtTarget;
-   public final BooleanValue timerRangeV2Fix;
+   public final BooleanValue timerRangeFix;
    public final BooleanValue interpolation;
    public final BooleanValue lockView;
    public final BooleanValue stopRotationInsideTarget;
@@ -635,7 +635,7 @@ public class KillAura
       BooleanValue booleanValue14 = new BooleanValue(this, "AdvancedRotsNotAtTarget", false, this.rotations);
       BooleanValue advancedRots2 = this.advancedRots;
       this.advancedRotsNotAtTarget = (BooleanValue)booleanValue14.withVisibility(() -> advancedRots2.getValue());
-      this.timerRangeV2Fix = new BooleanValue(this, "TimerRangeV2Fix", false, this.rotations);
+      this.timerRangeFix = new BooleanValue(this, "TimerRangeFix", false, this.rotations);
       this.interpolation = new BooleanValue(this, "Interpolation", false, this.rotations);
       this.lockView = new BooleanValue(this, "LockView", false, this.rotations);
       this.stopRotationInsideTarget = new BooleanValue(this, "StopRotationInsideTarget", false, this.rotations);

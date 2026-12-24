@@ -29,6 +29,7 @@ import net.augustus.commands.impl.VClipCommand;
 import net.augustus.events.EventChat;
 import net.augustus.events.EventManager;
 import net.augustus.events.listeners.ChatListener;
+import net.augustus.utils.ChatUtil;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -73,18 +74,28 @@ public class CommandManager implements ChatListener {
    @Override
    public void onChat(EventChat event) {
       String message = event.getMessage();
-
-      for (Command command : (Iterable<Command>)this.getCommands()) {
-         String[] args = message.split(" ");
-         if (args.length > 0 && args[0].equalsIgnoreCase(command.getCommand())) {
-            command.commandAction(args, message);
-            event.cancel();
-            Augustus.getInstance().getConfigManager().saveAllAsync();
-         }
+      String prefix = Augustus.getInstance().getModuleManager().clientSettings.commandPrefixes.getSelectedValue();
+      if (message == null || prefix == null || prefix.isEmpty() || !message.startsWith(prefix) || message.length() <= prefix.length()) {
+         return;
       }
 
-      if (message.startsWith(Augustus.getInstance().getModuleManager().clientSettings.commandPrefixes.getSelectedValue()) && message.length() > 1) {
-         event.cancel();
+      // Cancel before running: a command that throws must never leak into public chat.
+      event.cancel();
+      String[] args = message.split(" ");
+
+      for (Command command : (Iterable<Command>)this.getCommands()) {
+         if (args[0].equalsIgnoreCase(command.getCommand())) {
+            try {
+               command.commandAction(args, message);
+            } catch (Exception e) {
+               e.printStackTrace();
+               ChatUtil.sendChat("§cCommand failed: " + args[0] + " (" + e.getClass().getSimpleName() + ")");
+            }
+
+            Augustus.getInstance().getConfigManager().snapshotAll();
+            Augustus.getInstance().getConfigManager().saveAllAsync();
+            return;
+         }
       }
    }
 

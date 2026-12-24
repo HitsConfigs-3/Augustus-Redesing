@@ -40,7 +40,7 @@ public class Augustus {
    public final boolean betaMode = false;
    private static final Augustus INSTANCE = new Augustus();
    private final String name = "Augustus";
-   private final String version = "b4.23.4";
+   private final String version = "b4.23.6";
    private final String authors = "E-sound, DasNeueUpdate, EnZaXD";
    private int clientColor = new Color(124, 92, 255).getRGB();
    private final ModuleRegistry moduleRegistry;
@@ -157,9 +157,6 @@ public class Augustus {
          this.backgroundShaderManager.compileSelected();
       } catch (Throwable t) {
          t.printStackTrace();
-      }
-      if (this.moduleManager.noDiscordRPC == null || !this.moduleManager.noDiscordRPC.isToggled()) {
-         this.discordRpcManager.start();
       }
       net.augustus.irc.IrcManager.getInstance().init();
       if (this.moduleManager.irc != null) {
@@ -307,10 +304,10 @@ public class Augustus {
    }
 
    /**
-    * OS window title: "Augustus Redesing b4.23.4 - Dream Visuals".
+    * OS window title: "Augustus Redesing b4.23.6 - Dream Visuals".
     *
-    * <p>The version half is {@code this.version} verbatim - the redesign never rewrites b4.23.4, because
-    * that string is what the update checks, the configs and the user's own records key off.</p>
+    * <p>The version half is {@code this.version} verbatim - the redesign keeps the upstream base version
+    * string, because that string is what the update checks, the configs and the user's own records key off.</p>
     */
    public String getWindowTitle() {
       return this.getDisplayName() + " " + this.version + " - Dream Visuals";

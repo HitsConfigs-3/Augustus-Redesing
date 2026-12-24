@@ -7,7 +7,6 @@ import io.netty.buffer.ByteBufInputStream;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.base64.Base64;
 import java.awt.Color;
-import java.awt.Desktop;
 import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.File;
@@ -15,8 +14,6 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.URL;
 import java.text.DateFormat;
 import java.util.ArrayList;
@@ -369,16 +366,6 @@ public class AccountManagerScreen extends ClientMenuTab {
             "Cancel", b -> this.cancelPendingAction());
       this.confirmButton = this.addGlassButton(secondX, confirmY, Math.round(columnW), Math.round(row),
             "Remove from device", b -> this.removeConfirmed()).withVariant(GlassMenuButton.Variant.DANGER);
-
-      GuiButtonClickHandler altshopClick = button10 -> {
-         try {
-            Desktop.getDesktop().browse(new URI("https://alts.fernan.club/"));
-         } catch (URISyntaxException | IOException e2) {
-            e2.printStackTrace();
-         }
-      };
-      this.signInButtons.add(this.addGlassButton(Math.round(innerX), Math.round(this.methodsY + this.methodsH + 8.0F),
-            Math.round(innerW), Math.round(row), "Fernan's Altshop", altshopClick).withIcon(LucideIcon.SHOPPING_CART));
 
       scrollBar.setBounds(
          Math.round(this.listX + this.listW - 10.0F),

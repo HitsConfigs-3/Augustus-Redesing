@@ -1,3 +1,23 @@
+3.2.5 (23.12.2026):
+-updated base to OpenAugustus+ b4.23.6 with all b4.23.5 and b4.23.6 fixes
+-added Style setting to ClickGui with Modern and Classic options
+-added TimerRangeV3 module (experimental)
+-added RoundFactor to ArrayList
+-added LouF cape to CustomCape
+-renamed TimerRangeV2Fix to TimerRangeFix in KillAura, now works with TimerRangeV2 and TimerRangeV3
+-improved hit timing detection in MoreKB
+-reworked Discord RPC with reliable reconnects and real server addresses
+-fixed Scaffold not starting from partial blocks and aiming incorrectly at slab edges
+-fixed client commands being blocked by Baritone or sent to public chat when failing
+-fixed selected config being randomly reset
+-fixed MotionBlur freezing at 100% and resetting on perspective changes
+-fixed NoDiscordRPC not stopping Rich Presence
+-fixed Shadow rendering slightly higher than its element
+-fixed Tracers crashing, not starting from the crosshair, and moving with Blur/Shadow
+-fixed changelog not displaying correctly
+-removed Credits tab from the client menu and Fernan's Altshop button from the Alt Manager
+-removed module and setting counter from the main menu
+
 3.1.0 (23.12.2026):
 -added Horizontal Spacing setting to ArrayList
 -added Polar mode to FastLadder

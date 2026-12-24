@@ -14,7 +14,7 @@ public class AbstractMainMenuScreen extends AugustusGuiScreen {
    public final String quitLabel;
    public final String singleplayerLabel = I18n.format("menu.singleplayer", new Object[0]);
    /**
-    * Whether the shared corner diagnostics (user, module/setting counts, authors, version) are painted.
+    * Whether the shared corner diagnostics (user, authors, version) are painted.
     *
     * <p>The redesigned home screen owns its own footer and account column in its own layout space, so the
     * stock corners would land outside the composition (and, on a window whose aspect ratio letterboxes the
@@ -40,13 +40,10 @@ public class AbstractMainMenuScreen extends AugustusGuiScreen {
       }
 
       Augustus instance = Augustus.getInstance();
-      String str = ClientManagers.moduleManager.getModules().size() + " modules and " + instance.getSettingManager().getSettings().size() + " settings loaded";
-      float f = (float)(this.width - this.getStringWidth(str) - 2);
-      this.drawString(str, f, 2.0F);
       String str2 = "§e" + Augustus.getInstance().getUsername();
       this.drawString(str2, 2.0F, 2.0F);
       String str3 = "Created by " + instance.getAuthors();
-      f = (float)(this.width - this.getStringWidth(str3) - 2);
+      float f = (float)(this.width - this.getStringWidth(str3) - 2);
       this.drawString(str3, f, (float)this.height - this.getFontHeight() - 2.0F);
       String version = instance.getVersion();
       float f8 = (float)this.height - this.getFontHeight() - 2.0F;

@@ -218,6 +218,9 @@ public final class UiTheme {
             // glassBorderFocusedOrHover().
             return 0;
          }
+         if (ClientManagers.moduleManager.clickGui.isClassicStyle()) {
+            return ClientManagers.moduleManager.clickGui.outlineColor.getColorInt((byte)0);
+         }
          int configured = ClientManagers.moduleManager.clickGui.outlineColor.getColorInt((byte)0);
          float[] hsb = ColorUtil.toHsb(configured);
          if (hsb[1] > 0.30F) {

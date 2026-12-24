@@ -34,6 +34,5 @@ public class ClientTabManager {
       this.tabs.add(new ConfigMigratorMenuTab());
       this.tabs.add(new BackgroundMenuTab());
       this.tabs.add(new ChangelogMenuTab());
-      this.tabs.add(new CreditsMenuTab());
    }
 }

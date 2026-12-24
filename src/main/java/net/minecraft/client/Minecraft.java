@@ -70,7 +70,6 @@ import net.augustus.utils.math.DefaultRandomGenerator;
 import net.augustus.utils.RawMouseHelper;
 import net.augustus.events.ClickButtonType;
 import net.augustus.events.listeners.KeyListener;
-import net.augustus.discord.DiscordRpcManager;
 import net.augustus.utils.render.ResizableFramebuffer;
 import net.augustus.events.TimerEventType;
 import net.augustus.events.listeners.LoadWorldListener;
@@ -883,14 +882,14 @@ this.gameSettings.thirdPersonView++;
                                                          n10 = this.gameSettings.thirdPersonView;
 
                                                       if (n10 == 0) {
-this.entityRenderer.loadEntityShader(this.getRenderViewEntity());
+//this.entityRenderer.loadEntityShader(this.getRenderViewEntity());
 } else {
 mc4 = this;
 
 n10 = this.gameSettings.thirdPersonView;
 
                                                             if (n10 == 1) {
-                                                               this.entityRenderer.loadEntityShader((Entity)null);
+//                                                               this.entityRenderer.loadEntityShader((Entity)null);
                                                             }
 }
 
@@ -1021,7 +1020,7 @@ if (n10 != 0) {
                                                    mc6 = this;
 
 if (this.entityRenderer != null) {
-                                                      this.entityRenderer.switchUseShader();
+//                                                      this.entityRenderer.switchUseShader();
                                                    }
                                                 }
 
@@ -1221,14 +1220,14 @@ b = 61;
                                                             n10 = this.gameSettings.thirdPersonView;
 
                                                          if (n10 == 0) {
-this.entityRenderer.loadEntityShader(this.getRenderViewEntity());
+//this.entityRenderer.loadEntityShader(this.getRenderViewEntity());
 } else {
 mc7 = this;
 
 n10 = this.gameSettings.thirdPersonView;
 
                                                                if (n10 == 1) {
-                                                                  this.entityRenderer.loadEntityShader((Entity)null);
+//                                                                  this.entityRenderer.loadEntityShader((Entity)null);
                                                                }
 }
 
@@ -1871,6 +1870,7 @@ if (this.thePlayer != null) {
 
       mc15.systemTime = getSystemTime();
       ToggleUtil.flushPendingToggles();
+      Augustus.getInstance().getDiscordRpcManager().onTick();
       if (Augustus.getInstance().getModuleManager().baritone.isToggled()) {
          for (IBaritone baritone6 : (Iterable<IBaritone>)(BaritoneAPI.getProvider().getAllBaritones())) {
             IPlayerContext playerContext2 = baritone6.getPlayerContext();
@@ -4263,8 +4263,6 @@ this.loadingScreen.displayLoadingString("");
       networkManager.sendPacket(new C00Handshake(47, socketAddress.toString(), 0, EnumConnectionState.LOGIN));
       networkManager.sendPacket(new C00PacketLoginStart(this.getSession().getProfile()));
       this.myNetworkManager = networkManager;
-      DiscordRpcManager discordRpcManager = Augustus.getInstance().getDiscordRpcManager();
-      discordRpcManager.updatePresence("Dream Visuals - Singleplayer", DiscordRpcManager.DEFAULT_STATE);
    }
 
    public ListenableFuture addPriorityScheduledTask(Callable callable) {

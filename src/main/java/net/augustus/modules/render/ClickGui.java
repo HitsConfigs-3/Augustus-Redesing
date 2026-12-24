@@ -61,6 +61,7 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
    public static final float MIN_SIDEBAR_CONTENT_SCALE = 70.0F;
    public static final float MAX_SIDEBAR_CONTENT_SCALE = 135.0F;
    public final SettingGroup generalGroup;
+   public final StringValue style;
    public final StringValue guiScale;
    public final StringValue sorting;
    public BooleanValue germanMode;
@@ -197,6 +198,8 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
    public ClickGui() {
        super("ClickGui", "KlickbareGrafischeBenutzeroberfläche", new Color(124, 58, 237), Categorys.RENDER);
       this.generalGroup = new SettingGroup(this, "General", true);
+      this.style = new StringValue(this, "Style", "Modern", new String[]{"Modern", "Classic"}, this.generalGroup);
+      this.style.setDescription("Selects the ClickGui look: Modern is the Redesing glass interface, Classic uses the classic Augustus panels and outline colour.");
       this.guiScale = (StringValue)new StringValue(this, "GuiScale", "Large", new String[]{"Small", "Normal", "Large"}, this.generalGroup)
          .withDisplayName("GUI Scale")
          .withChangeListener(VisualsConfigFile::saveNow);
@@ -440,8 +443,8 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
       colors2 = this.colors;
       color3 = color2;
       str2 = "OutlineColor";
-      this.outlineColor = new ColorSetting(this, str2, color3, colors2);
-      this.outlineColor.setDescription("Sets custom border reflection tint around glass surfaces.");
+      this.outlineColor = (ColorSetting)new ColorSetting(this, str2, color3, colors2).withVisibility(() -> this.isClassicStyle());
+      this.outlineColor.setDescription("Sets the classic border colour around panels and controls when Style is Classic.");
       color2 = new Color(34, 34, 48);
       colors2 = this.colors;
       color3 = color2;
@@ -476,6 +479,10 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
       this.setToggleSoundEnabled(false);
    }
 
+   public boolean isClassicStyle() {
+      return this.style.getSelectedValue().equals("Classic");
+   }
+
    public float getTargetGuiScaleFactor() {
       if (this.guiScale != null) {
          String sel = this.guiScale.getSelectedValue();
@@ -495,7 +502,6 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
          this.toggle();
       } else {
          Augustus.getInstance().getConfigManager().snapshotAll();
-         Augustus.getInstance().getDiscordRpcManager().start();
          if (mc.thePlayer != null && mc.theWorld != null) {
             if (mc.currentScreen != null) {
                mc.thePlayer.closeScreen();

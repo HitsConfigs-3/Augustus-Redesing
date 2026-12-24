@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import net.augustus.modules.latency.TimerRangeV2;
+import net.augustus.modules.latency.TimerRangeV3;
 import net.augustus.utils.TimeHelper;
 import net.augustus.utils.interfaces.MC;
 import net.minecraft.client.entity.EntityPlayerSP;
@@ -1618,8 +1619,8 @@ public class RotationUtil implements MC {
          }
 
          TimerRangeV2 timerRangeV2 = Augustus.getInstance().getModuleManager().timerRangeV2;
-         if (timerRangeV2.hasPredictedTargetBox() && ClientManagers.moduleManager.killAura.timerRangeV2Fix.getValue()) {
-            Vec3 nearestPointInBox = getNearestPointInBox(timerRangeV2.getPredictedTargetBox());
+         if ((timerRangeV2.hasPredictedTargetBox() || TimerRangeV3.needSnap()) && ClientManagers.moduleManager.killAura.timerRangeFix.getValue()) {
+            Vec3 nearestPointInBox = getNearestPointInBox(TimerRangeV3.needSnap() ? entity.getEntityBoundingBox().expand(0.1D, 0.1D, 0.1D) : timerRangeV2.getPredictedTargetBox());
             Vec3 vec10 = new Vec3(mc.thePlayer.posX, mc.thePlayer.posY + (double)mc.thePlayer.getEyeHeight(), mc.thePlayer.posZ);
             Rotation rotation8 = new Rotation(f, f2);
             float f26 = 180.0F;
@@ -1841,7 +1842,7 @@ public class RotationUtil implements MC {
          Rotation rotation13 = applyGcdFix(f31, f32, f, f2);
          f31 = rotation13.yaw;
          f32 = rotation13.pitch;
-         if (timerRangeV2.hasPredictedTargetBox() && this.bezierRotationEngine != null && ClientManagers.moduleManager.killAura.timerRangeV2Fix.getValue()) {
+         if ((timerRangeV2.hasPredictedTargetBox() || TimerRangeV3.needSnap()) && this.bezierRotationEngine != null && ClientManagers.moduleManager.killAura.timerRangeFix.getValue()) {
             this.bezierRotationEngine.syncCurrentRotation(f31, f32, false);
             double d69 = (double)f32;
             this.bezierRotationEngine.overrideTargetPitch(d69);

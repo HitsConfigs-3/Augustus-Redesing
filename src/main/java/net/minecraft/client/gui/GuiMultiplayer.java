@@ -7,9 +7,7 @@ import com.google.common.collect.Lists;
 import java.io.IOException;
 import net.augustus.viaversion.MultiplayerProtocolMenu;
 import net.augustus.ui.multiplayer.ServerListHost;
-import net.augustus.discord.DiscordRpcManager;
 import net.augustus.ui.account.AccountEntry;
-import net.augustus.Augustus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.GuiConnecting;
 import net.minecraft.client.multiplayer.ServerData;
@@ -68,8 +66,6 @@ public class GuiMultiplayer extends GuiScreen implements ServerListHost, GuiYesN
    @Override
    public void initGui() {
       MultiplayerProtocolMenu.getSidebar().initSidebar();
-      DiscordRpcManager discordRpcManager = Augustus.getInstance().getDiscordRpcManager();
-      discordRpcManager.updatePresence("Dream Visuals - Menu", DiscordRpcManager.DEFAULT_STATE);
       Keyboard.enableRepeatEvents(true);
       // Esc in an edit or direct-connect form can return without a confirmation callback.
       this.deletingServer = this.addingServer = this.editingServer = this.directConnect = false;

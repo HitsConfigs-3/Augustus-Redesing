@@ -1079,8 +1079,9 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       int shellW = this.getWidth();
       int shellH = this.getHeight();
 
-      boolean windowBlur = ClientManagers.moduleManager.clickGui.isWindowBlurActive();
-      boolean panelBlur = ClientManagers.moduleManager.clickGui.isPanelBlurActive();
+      boolean classicStyle = this.isClassicStyle();
+      boolean windowBlur = !classicStyle && ClientManagers.moduleManager.clickGui.isWindowBlurActive();
+      boolean panelBlur = !classicStyle && ClientManagers.moduleManager.clickGui.isPanelBlurActive();
       float blurRadius = ClientManagers.moduleManager.clickGui.getBlurRadius();
       float corner = this.isFullScreen() ? 0.0F : (float)this.cornerRadius;
 
@@ -1090,7 +1091,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // content their own borders and drop shadows, which read as separate divisions of the window.)
       // Drawn border-less on purpose: renderBackgroundPass already draws the panel-blur outline around
       // the whole shell, and drawing a second rim here would double-blend the 1px border.
-      if (!windowBlur && panelBlur) {
+      if (!classicStyle && !windowBlur && panelBlur) {
          GlassRenderer.drawLiquidGlassSurface(
             0.0F,
             0.0F,
@@ -1158,51 +1159,59 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // The rail's whole surface - ambient halo, glass pane, tint and rim - is resolved behind this one
       // call, so the four draws share the slab definition (see railSlab) and the "Liquid Glass Sidebar"
       // switch has exactly one branch to keep in step with the plain-tint path.
-      int sidebarTint = UiTheme.glassSidebarTintArgb();
+      int sidebarTint;
+      if (classicStyle) {
+         int header = ClientManagers.moduleManager.clickGui.headerColor.getColorInt((byte)0);
+         sidebarTint = UiTheme.withAlpha(header, Math.round(180.0F * ClientManagers.moduleManager.clickGui.getSidebarOpacity()));
+      } else {
+         sidebarTint = UiTheme.glassSidebarTintArgb();
+      }
       sidebarTint = (sidebarTint >>> 24) > 0 ? UiTheme.scaleAlpha(sidebarTint, this.getOpenProgress()) : 0;
       this.drawRailSurface(sidebarTint, height, cornerContent);
 
-      // ---- brand wash -------------------------------------------------------------------------
-      // Under the rail's own rows and the header, above the rail's tint: the reference's violet corner
-      // glow reads through the sidebar, so it has to land on top of the sidebar veil rather than under
-      // it. Clipped by the window's silhouette inside the shader (see GlassRenderer.drawRadialGlow).
-      GlassRenderer.drawRadialGlow(
-         0.0F,
-         0.0F,
-         (float)width,
-         (float)height,
-         cornerContent,
-         BRAND_WASH_CX,
-         BRAND_WASH_CY,
-         BRAND_WASH_RX,
-         BRAND_WASH_RY,
-         BRAND_WASH_EX,
-         BRAND_WASH_EY,
-         UiTheme.scaleAlpha(brandWashColor(), this.getOpenProgress())
-      );
+      if (!classicStyle) {
+         // ---- brand wash -------------------------------------------------------------------------
+         // Under the rail's own rows and the header, above the rail's tint: the reference's violet corner
+         // glow reads through the sidebar, so it has to land on top of the sidebar veil rather than under
+         // it. Clipped by the window's silhouette inside the shader (see GlassRenderer.drawRadialGlow).
+         GlassRenderer.drawRadialGlow(
+            0.0F,
+            0.0F,
+            (float)width,
+            (float)height,
+            cornerContent,
+            BRAND_WASH_CX,
+            BRAND_WASH_CY,
+            BRAND_WASH_RX,
+            BRAND_WASH_RY,
+            BRAND_WASH_EX,
+            BRAND_WASH_EY,
+            UiTheme.scaleAlpha(brandWashColor(), this.getOpenProgress())
+         );
 
-      // ---- cursor light on the window's own glass -----------------------------------------------
-      // Same light the cards, wells and controls already carry, evaluated over the whole shell and clipped
-      // to its rounded silhouette by the glow program. Drawn here - after the shell material, the rail tint
-      // and the brand wash, before any content - so it lights the glass everything sits on instead of
-      // washing over the cards on top of it.
-      GlassRenderer.drawRadialGlow(
-         0.0F,
-         0.0F,
-         (float)width,
-         (float)height,
-         cornerContent,
-         (float)n,
-         (float)n2,
-         CURSOR_LIGHT_RADIUS,
-         CURSOR_LIGHT_RADIUS,
-         CURSOR_LIGHT_EXPONENT,
-         CURSOR_LIGHT_EXPONENT,
-         UiTheme.scaleAlpha(
-            UiTheme.withAlpha(UiTheme.lerpArgb(UiTheme.accentColor(), 0xFFE6E0FF, 0.45F), CURSOR_LIGHT_ALPHA),
-            this.getOpenProgress()
-         )
-      );
+         // ---- cursor light on the window's own glass -----------------------------------------------
+         // Same light the cards, wells and controls already carry, evaluated over the whole shell and clipped
+         // to its rounded silhouette by the glow program. Drawn here - after the shell material, the rail tint
+         // and the brand wash, before any content - so it lights the glass everything sits on instead of
+         // washing over the cards on top of it.
+         GlassRenderer.drawRadialGlow(
+            0.0F,
+            0.0F,
+            (float)width,
+            (float)height,
+            cornerContent,
+            (float)n,
+            (float)n2,
+            CURSOR_LIGHT_RADIUS,
+            CURSOR_LIGHT_RADIUS,
+            CURSOR_LIGHT_EXPONENT,
+            CURSOR_LIGHT_EXPONENT,
+            UiTheme.scaleAlpha(
+               UiTheme.withAlpha(UiTheme.lerpArgb(UiTheme.accentColor(), 0xFFE6E0FF, 0.45F), CURSOR_LIGHT_ALPHA),
+               this.getOpenProgress()
+            )
+         );
+      }
 
       // Close/open transition. The envelope cannot ride on GL state (GlassRenderer's primitive pass and
       // the font renderer both reset the colour per call), so it is multiplied into every explicit ARGB
@@ -1300,6 +1309,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       }
 
       GL11.glPopMatrix();
+      this.drawClassicOutline();
       GL11.glPopMatrix();
 
       // The radius bias lives exactly as long as this window's paint: everything above (shell, rail,
@@ -1407,8 +1417,19 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private void drawRailSurface(int tintArgb, int height, float cornerContent) {
       ClickGui clickGui = ClientManagers.moduleManager != null ? ClientManagers.moduleManager.clickGui : null;
       RailSlab slab = this.railSlab(height, cornerContent);
-      if (clickGui == null || !clickGui.isSidebarGlassEnabled()) {
+      if (clickGui == null || this.isClassicStyle() || !clickGui.isSidebarGlassEnabled()) {
          this.drawRailTint(tintArgb, slab);
+         if (clickGui != null && this.isClassicStyle() && clickGui.outline.getValue()) {
+            GlassRenderer.drawRoundedOutline(
+               slab.x,
+               slab.y,
+               slab.width,
+               slab.height,
+               slab.radius,
+               UiTheme.BORDER_THICKNESS,
+               UiTheme.scaleAlpha(clickGui.outlineColor.getColorInt((byte)0), this.getOpenProgress())
+            );
+         }
          return;
       }
 
@@ -3449,6 +3470,24 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       int outlineColor,
       boolean windowBlur
    ) {
+      if (this.isClassicStyle()) {
+         ClickGui clickGui = ClientManagers.moduleManager.clickGui;
+         int base = clickGui.backgroundColor.getColorInt((byte)0);
+         int fill = UiTheme.lerpArgb(base, clickGui.headerColor.getColorInt((byte)0), Math.max(hoverT, enableT) * 0.65F);
+         if (hovered) {
+            fill = UiTheme.lerpArgb(fill, 0xFFED4245, 0.22F * hoverT);
+         } else if (enableT > 0.0F) {
+            fill = UiTheme.lerpArgb(fill, accentColor, 0.18F * enableT);
+         }
+         if (listeningBind) {
+            fill = UiTheme.lerpArgb(fill, 0xFFF59E0B, 0.35F);
+         }
+         RenderUtil.drawRoundedRect(x, y, x + w, y + h, radius, 24, true, true, true, true, fadedArgb(fill));
+         if (clickGui.outline.getValue()) {
+            RenderUtil.drawRoundedRectOutline(x, y, x + w, y + h, radius, 1, 1, fadedArgb(UiTheme.glassBorderColor()));
+         }
+         return;
+      }
        int idleOrActiveBorder = UiTheme.lerpArgb(0x36B5BBCF, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 195), enableT);
        int hoverBorder = UiTheme.lerpArgb(0x78CBD0E2, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 230), enableT);
        int cardBorder = fadedArgb(listeningBind ? 0xFFF59E0B : UiTheme.lerpArgb(idleOrActiveBorder, hoverBorder, hoverT));

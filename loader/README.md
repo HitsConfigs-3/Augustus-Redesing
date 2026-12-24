@@ -1,10 +1,8 @@
-# Augustus Redesing Loader (Tauri 2)
+# Augustus Redesing Loader
 
-Loader de escritorio para Windows con la misma base técnica y flujo que el loader de Timewarp:
+Loader de escritorio para Windows:
 
-- **Tauri 2 + Rust** como backend y contenedor nativo.
-- **HTML + CSS + JavaScript sin framework** como frontend estático (no requiere Node ni bundler).
-- Ventana transparente, sin bordes, `492 × 292`, centrada y siempre encima.
+- Aplicación nativa con ventana transparente, sin bordes, `492 × 292`, centrada y siempre encima.
 - Logo, barra de progreso real, estados, reintento y pantallas de créditos.
 
 ## Qué hace al abrirse
@@ -28,7 +26,7 @@ Lee la configuración de `%LOCALAPPDATA%\AugustusRedesing\loader.json`:
 
 - `ram`: RAM asignada (`2G`, `4G`, `1536M`…).
 - `java`: ruta a un `java.exe` de Java 8 (vacío = automático).
-- `channel`: `latest` o una etiqueta como `v3.1.0`.
+- `channel`: `latest` o una etiqueta como `v3.2.5`.
 
 ## Compilar
 
@@ -39,7 +37,7 @@ cargo build --release --manifest-path loader/src-tauri/Cargo.toml
 # loader/src-tauri/target/release/Augustus-Redesing-Loader.exe
 ```
 
-El frontend se incrusta desde `loader/src`, así que no hace falta compilar nada aparte.
+La interfaz se incrusta desde `loader/src`, así que no hace falta compilar nada aparte.
 
 ## Estructura
 
@@ -55,7 +53,7 @@ loader/
     ├── tauri.conf.json
     ├── capabilities/
     └── src/
-        ├── main.rs       # ventana Tauri y comandos
+        ├── main.rs       # ventana y comandos
         └── engine.rs     # GitHub, descarga, SHA-256, Java 8, nativos y lanzamiento
 ```
 

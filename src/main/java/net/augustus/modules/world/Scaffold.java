@@ -2098,7 +2098,43 @@ flag3 = true;
                   event.setSneak(true);
                }
             }
+
+            if (!this.godBridgeResetting && this.getPartialEdgePitch(ClientManagers.rotationController.getPreviousRotation().yaw) != null) {
+               event.setMoveForward(0.0F);
+               event.setJump(false);
+            }
          }
+      }
+   }
+
+   private float getGodBridgePitch() {
+      return RotationUtil.isNearCardinalYaw(Augustus.getInstance().getYawPitchHelper().realYaw) ? 75.83F : 76.5F;
+   }
+
+   private Float getPartialEdgePitch(float yaw) {
+      BlockPos gap = new BlockPos(mc.thePlayer.posX, mc.thePlayer.posY - 0.5, mc.thePlayer.posZ);
+      if (this.godBridgePlacedBlocks > 0
+         || !mc.thePlayer.onGround
+         || !RotationUtil.isNearCardinalYaw(Augustus.getInstance().getYawPitchHelper().realYaw)
+         || !mc.theWorld.isAirBlock(gap)) {
+         return null;
+      } else {
+         List<Float> hits = new ArrayList<>();
+         double eyeY = mc.thePlayer.posY + 1.62;
+
+         for (float pitch = 60.0F; pitch < 90.0F; pitch += 0.1F) {
+            Vec3 look = mc.thePlayer.getVectorForRotation(pitch, yaw);
+            MovingObjectPosition hit = mc.theWorld
+               .rayTraceBlocks(mc.thePlayer.posX, eyeY, mc.thePlayer.posZ, mc.thePlayer.posX + look.xCoord * 4.5, eyeY + look.yCoord * 4.5, mc.thePlayer.posZ + look.zCoord * 4.5, false, false, true);
+            if (hit != null
+               && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
+               && gap.equals(hit.getBlockPos().offset(hit.sideHit))
+               && !mc.theWorld.getBlockState(hit.getBlockPos()).getBlock().isFullCube()) {
+               hits.add(pitch);
+            }
+         }
+
+         return hits.isEmpty() ? null : hits.get(hits.size() / 2);
       }
    }
 
@@ -2764,9 +2800,12 @@ if (!this.isTellyBridgeEnabled() || this.shouldRotateBackwardInTelly()) {
                return new TuplePair(this.applyMinimalMouseMovement(rotation2), true);
             }
 
-            return this.godBridge.getValue()
-               ? new TuplePair(new Rotation(f, RotationUtil.isNearCardinalYaw(Augustus.getInstance().getYawPitchHelper().realYaw) ? 75.83F : 76.5F), true)
-               : new TuplePair(new Rotation(f, pitch), false);
+            if (this.godBridge.getValue()) {
+               Float edgePitch = this.getPartialEdgePitch(f);
+               return new TuplePair(new Rotation(f, edgePitch != null ? edgePitch : this.getGodBridgePitch()), true);
+            }
+
+            return new TuplePair(new Rotation(f, pitch), false);
          }
       }
    }
@@ -3225,7 +3264,9 @@ if (!this.isTellyBridgeEnabled() || this.shouldRotateBackwardInTelly()) {
          }
       }
 
-      if (this.godBridge.getValue() && (f != ClientManagers.rotationController.getPreviousRotation().yaw || f2 != ClientManagers.rotationController.getPreviousRotation().pitch)) {
+      float previousPitch = ClientManagers.rotationController.getPreviousRotation().pitch;
+      boolean settlingOnGodBridgePitch = !this.godBridgeResetting && Math.abs(f2 - this.getGodBridgePitch()) < Math.abs(previousPitch - this.getGodBridgePitch());
+      if (this.godBridge.getValue() && (f != ClientManagers.rotationController.getPreviousRotation().yaw || f2 != previousPitch && !settlingOnGodBridgePitch)) {
          this.resetGodBridgeState();
       }
 

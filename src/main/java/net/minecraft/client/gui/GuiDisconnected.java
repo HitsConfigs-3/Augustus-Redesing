@@ -48,7 +48,7 @@ public class GuiDisconnected extends GuiScreen {
             new GuiButton(0, this.width / 2 - 100, this.height / 2 + this.textHeight / 2 + this.lineHeight(), I18n.format("gui.toMenu", new Object[0]))
          );
       this.buttonList.add(new GuiButton(1, this.width / 2 - 100, this.height / 2 + this.textHeight / 2 + this.lineHeight() + 25, "Reconnect"));
-      this.buttonList.add(new GuiButton(4, this.width / 2 - 100, this.height / 2 + this.textHeight / 2 + this.lineHeight() + 50, "Augustus Menu"));
+      this.buttonList.add(new GuiButton(4, this.width / 2 - 100, this.height / 2 + this.textHeight / 2 + this.lineHeight() + 50, "Client"));
       this.buttonList.add(new GuiButton(2, this.width / 2 - 100, this.height / 2 + this.textHeight / 2 + this.lineHeight() + 75, "Copy Error"));
       this.buttonList.add(new GuiButton(3, 5, 5, 98, 20, "Flush DNS Cache"));
    }

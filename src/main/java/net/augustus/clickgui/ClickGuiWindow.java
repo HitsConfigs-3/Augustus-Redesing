@@ -228,6 +228,12 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
       return (Boolean)this.fullScreen.getValue();
    }
 
+   protected boolean isClassicStyle() {
+      return ClientManagers.moduleManager != null
+         && ClientManagers.moduleManager.clickGui != null
+         && ClientManagers.moduleManager.clickGui.isClassicStyle();
+   }
+
    protected boolean renderDefaultTitleBar() {
       return true;
    }
@@ -328,6 +334,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
          int colorInt = clickGui.backgroundColor.getColorInt((byte)0);
          BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderBackgroundPass(colorInt, clickGui, shaderRenderPass));
          int colorInt2 = clickGui.headerColor.getColorInt((byte)0);
+         boolean classicStyle = this.isClassicStyle();
          if (!this.isFullScreen()) {
             // Grip and separators fade through their own ARGB: they are raw tessellator draws, which bypass
             // the shader's alpha path, so each one is scaled explicitly by the overlay envelope.
@@ -339,7 +346,9 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
          float width3 = (float)this.getWidth();
          float f8 = this.isFullScreen() ? 0.0F : (float)this.cornerRadius;
          if (this.renderDefaultTitleBar()) {
-            if (!windowBlur) {
+            if (classicStyle) {
+               RenderUtil.drawTopRoundedRect(0.0F, 0.0F, width3, 34.0F, f8, (byte)1, fadedArgb(colorInt2));
+            } else if (!windowBlur) {
                // Title bar, not sidebar: use the unscaled level-1 tint so lowering Sidebar Opacity
                // never dims this header.
                int hdrFill = fadedArgb(UiTheme.glassTitleBarTintArgb());
@@ -378,6 +387,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
 
             this.titleFont = FontManager.interBold;
             this.titleFont.drawVerticallyCenteredString(this.title, 14.0, 0.0, 34.0, fadedArgb(UiTheme.TEXT_PRIMARY));
+            this.drawClassicOutline();
          }
          this.lastMouseX = n;
          this.lastMouseY = n2;
@@ -534,10 +544,36 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
       return UiAnimation.easeOutCubic(this.openAnim) * screenTransition();
    }
 
+   protected void drawClassicOutline() {
+      ClickGui clickGui = ClientManagers.moduleManager != null ? ClientManagers.moduleManager.clickGui : null;
+      if (clickGui != null && !this.isFullScreen() && clickGui.outline.getValue() && this.isClassicStyle()) {
+         RenderUtil.drawRoundedRectOutline(
+            0.0F,
+            0.0F,
+            (float)this.getWidth(),
+            (float)this.getHeight(),
+            (float)this.cornerRadius,
+            1,
+            1,
+            fadedArgb(clickGui.outlineColor.getColorInt((byte)0))
+         );
+      }
+   }
+
    private void renderBackgroundPass(int n, ClickGui clickGui, ShaderRenderPass shaderRenderPass) {
       float width2 = (float)this.getWidth();
       float height2 = (float)this.getHeight();
       float radius = this.isFullScreen() ? 0.0F : (float)this.cornerRadius;
+      if (this.isClassicStyle()) {
+         float openAlpha = this.getOpenProgress();
+         if (shaderRenderPass == ShaderRenderPass.SHADOW) {
+            int shadow = clickGui.clickGui.resolveShadowColor(ColorUtil.resolvePassColor(shaderRenderPass, n));
+            RenderUtil.drawRoundedRect(0.0F, 0.0F, width2, height2, radius, (byte)1, UiTheme.scaleAlpha(shadow, openAlpha));
+         } else {
+            RenderUtil.drawRoundedRect(0.0F, 0.0F, width2, height2, radius, (byte)1, UiTheme.scaleAlpha(n, openAlpha));
+         }
+         return;
+      }
       boolean outlineOn = clickGui.outline.getValue();
       int borderArgb = outlineOn ? UiTheme.glassBorderColor() : 0;
       float borderW = outlineOn ? UiTheme.BORDER_THICKNESS : 0.0F;

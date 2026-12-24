@@ -7,7 +7,7 @@ plugins {
 }
 
 group = 'net.augustus'
-version = 'b4.23.4'
+version = 'b4.23.6'
 
 def currentOs = OperatingSystem.current()
 def osClassifier = currentOs.isWindows() ? 'windows' : (currentOs.isMacOsX() ? 'osx' : 'linux')
@@ -451,7 +451,7 @@ def fatJar = tasks.register('fatJar', Jar) {
     description = 'Builds a standalone runnable fat JAR (java -jar) with all dependencies and natives bundled.'
     dependsOn tasks.named('classes'), downgradeJava8Deps, mergeFatJarServices
 
-    // Fixed release artifact name: augustus-redesing-b4.23.4-all.jar. The version part still comes from
+    // Fixed release artifact name: augustus-redesing-b4.23.6-all.jar. The version part still comes from
     // `version`, so the client version string is untouched; only the file name is branded.
     archiveFileName = "augustus-redesing-${version}-all.jar"
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE

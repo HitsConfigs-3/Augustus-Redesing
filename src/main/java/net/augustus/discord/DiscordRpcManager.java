@@ -1,15 +1,24 @@
 package net.augustus.discord;
 
-import com.google.gson.JsonObject;
 import java.io.File;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import net.augustus.Augustus;
 import net.arikia.dev.drpc.DiscordEventHandlers;
 import net.arikia.dev.drpc.DiscordRPC;
+import net.arikia.dev.drpc.DiscordRichPresence;
 import net.arikia.dev.drpc.DiscordUser;
-import net.arikia.dev.drpc.DiscordEventHandlers.Builder;
-import net.augustus.utils.TimeHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiDisconnected;
+import net.minecraft.client.gui.GuiMultiplayer;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiScreenAddServer;
+import net.minecraft.client.gui.GuiScreenServerList;
+import net.minecraft.client.multiplayer.GuiConnecting;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.util.Util;
 
 public class DiscordRpcManager {
    public static final String DEFAULT_APPLICATION_ID = "1576365783783571547";
@@ -26,20 +35,49 @@ public class DiscordRpcManager {
          "https://raw.githubusercontent.com/HitsConfigs-3/Augustus-Redesing/main/discord/augustus_rdc_v3.gif";
    public static final String DEFAULT_DETAILS = "Dream Visuals";
    public static final String DEFAULT_STATE = "In discord.gg/hitsconfigs";
-   public static final String REPO_BUTTON_LABEL = "Augustus Redesing";
-   public static final String REPO_BUTTON_URL = "https://github.com/HitsConfigs-3/Augustus-Redesing";
-
-   private boolean started;
-   private boolean connected;
-   private boolean usingIpc;
    public static String discordUserTag = "";
-   private final TimeHelper timeHelper = new TimeHelper();
-   private final DiscordIpcClient ipcClient = new DiscordIpcClient();
-   private Thread callbackThread;
-   private long startTimestamp;
-   private String pendingDetails = DEFAULT_DETAILS;
-   private String pendingState = DEFAULT_STATE;
+   private final long startTimestamp = System.currentTimeMillis();
+   private boolean running;
+   private boolean connected;
+   private String presence;
+   private long nextDiscordCheck;
+   private long shutdownTime;
    private String largeImageCache;
+   // The native library keeps raw pointers to these JNA callbacks, so they must stay reachable for the whole session.
+   private final DiscordEventHandlers handlers = new DiscordEventHandlers.Builder()
+      .setReadyEventHandler(this::onReady)
+      .setErroredEventHandler((code, message) -> System.err.println("Discord RPC error " + code + ": " + message))
+      .setDisconnectedEventHandler((code, message) -> {
+         this.connected = false;
+         System.err.println("Discord RPC disconnected " + code + ": " + message);
+      })
+      .build();
+
+   private void onReady(DiscordUser discordUser) {
+      this.connected = true;
+      System.out.println("Discord RPC connected");
+      if (discordUser != null) {
+         discordUserTag = discordUser.userId + "###" + discordUser.username;
+      }
+   }
+
+   private static String resolveApplicationId() {
+      String prop = System.getProperty("augustus.discordAppId");
+      if (prop != null && !prop.trim().isEmpty()) {
+         return prop.trim();
+      }
+      try {
+         File file = new File(Augustus.getInstance().getName().toLowerCase(), "discord_rpc_id.txt");
+         if (file.isFile()) {
+            String content = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim();
+            if (!content.isEmpty()) {
+               return content;
+            }
+         }
+      } catch (Throwable ignored) {
+      }
+      return DEFAULT_APPLICATION_ID;
+   }
 
    /** Large image value sent to Discord: an external URL (animated) or an asset key. */
    private String resolveLargeImage() {
@@ -64,175 +102,119 @@ public class DiscordRpcManager {
       return value;
    }
 
-   private void onReady(DiscordUser discordUser) {
-      this.connected = true;
-      if (discordUser != null) {
-         discordUserTag = discordUser.userId + "###" + discordUser.username;
+   public void onTick() {
+      if (Augustus.getInstance().getModuleManager().noDiscordRPC.isToggled()) {
+         if (this.presence != null) {
+            // Discord can keep the activity after the pipe closes (it is bound to our pid), so clear it first
+            // and give the native IO thread (wakes within 500 ms) time to send that before shutting down.
+            this.presence = null;
+            this.shutdownTime = System.currentTimeMillis() + 1000L;
+            DiscordRPC.discordClearPresence();
+         } else if (System.currentTimeMillis() >= this.shutdownTime) {
+            this.shutdown();
+         }
+
+         return;
       }
-      this.updatePresence(this.pendingDetails, this.pendingState);
+
+      if (!DiscordRPC.isAvailable()) {
+         return;
+      }
+
+      // discord-rpc retries with a growing backoff (up to 60 s) that also delays reading Discord's handshake reply
+      // once it is back, and Shutdown/Initialize do not reset it. So only keep a session while Discord's IPC endpoint exists.
+      long now = System.currentTimeMillis();
+      if (!this.connected && now >= this.nextDiscordCheck) {
+         this.nextDiscordCheck = now + 1000L;
+         if (!isDiscordRunning()) {
+            this.shutdown();
+         } else if (!this.running) {
+            this.running = true;
+            DiscordRPC.discordInitialize(resolveApplicationId(), this.handlers, false);
+         }
+      }
+
+      if (!this.running) {
+         return;
+      }
+
+      Minecraft mc = Minecraft.getMinecraft();
+      if (mc.theWorld == null) {
+         GuiScreen screen = mc.currentScreen;
+         boolean multiplayerMenu = screen instanceof GuiMultiplayer
+            || screen instanceof GuiScreenServerList
+            || screen instanceof GuiScreenAddServer
+            || screen instanceof GuiConnecting
+            || screen instanceof GuiDisconnected;
+         this.updatePresence("Idle", multiplayerMenu ? "Multiplayer Menu" : "Main Menu");
+      } else if (mc.isSingleplayer()) {
+         this.updatePresence("Playing lonely in singleplayer", "Ingame");
+      } else {
+         // Joins that bypass the server list (e.g. --server) have no ServerData, so fall back to the live connection.
+         ServerData serverData = mc.getCurrentServerData();
+         SocketAddress address = mc.getNetHandler() != null ? mc.getNetHandler().getNetworkManager().getRemoteAddress() : null;
+         String ip = serverData != null ? serverData.serverIP : address instanceof InetSocketAddress ? ((InetSocketAddress)address).getHostString() : "a server";
+         this.updatePresence("Maybe cheating on " + ip, "Cheating");
+      }
+
+      DiscordRPC.discordRunCallbacks();
    }
 
-   public DiscordRpcManager() {
-      this.connected = false;
-      this.startTimestamp = System.currentTimeMillis() / 1000L;
-      this.started = false;
-      this.callbackThread = null;
+   // The native library queues the presence until Discord is connected and resends it after every reconnect,
+   // so it only has to be pushed when it changes.
+   private void updatePresence(String details, String state) {
+      String presence = details + '\n' + state;
+      if (presence.equals(this.presence)) {
+         return;
+      }
+
+      this.presence = presence;
+      DiscordRPC.discordUpdatePresence(
+         new DiscordRichPresence.Builder(state)
+            .setDetails(details)
+            .setBigImage(this.resolveLargeImage(), LARGE_IMAGE_TEXT)
+            .setStartTimestamps(this.startTimestamp)
+            .build()
+      );
    }
 
-   public static boolean setConnected(DiscordRpcManager discordRpcManager, boolean flag) {
-      return discordRpcManager.connected = flag;
+   // Same endpoints discord-rpc connects to: \\?\pipe\discord-ipc-N on Windows, <temp dir>/discord-ipc-N elsewhere.
+   private static boolean isDiscordRunning() {
+      if (Util.getOSType() == Util.EnumOS.WINDOWS) {
+         String[] pipes = new File("\\\\.\\pipe\\").list();
+         if (pipes == null) {
+            return true;
+         }
+
+         for (String pipe : pipes) {
+            if (pipe.startsWith("discord-ipc-")) {
+               return true;
+            }
+         }
+
+         return false;
+      }
+
+      String dir = System.getenv("XDG_RUNTIME_DIR");
+      dir = dir != null ? dir : System.getenv("TMPDIR");
+      dir = dir != null ? dir : System.getenv("TMP");
+      dir = dir != null ? dir : System.getenv("TEMP");
+      dir = dir != null ? dir : "/tmp";
+      for (int i = 0; i < 10; i++) {
+         if (new File(dir, "discord-ipc-" + i).exists()) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
    public void shutdown() {
-      this.started = false;
-      if (this.callbackThread != null) {
-         this.callbackThread.interrupt();
-         this.callbackThread = null;
-      }
-      if (this.usingIpc) {
-         this.usingIpc = false;
+      if (this.running) {
+         this.running = false;
          this.connected = false;
-         this.ipcClient.close();
-         return;
-      }
-      if (this.connected) {
-         this.connected = false;
+         this.presence = null;
          DiscordRPC.discordShutdown();
       }
-   }
-
-   public static TimeHelper getConnectTimer(DiscordRpcManager discordRpcManager) {
-      return discordRpcManager.timeHelper;
-   }
-
-   private static String resolveApplicationId() {
-      String prop = System.getProperty("augustus.discordAppId");
-      if (prop != null && !prop.trim().isEmpty()) {
-         return prop.trim();
-      }
-      try {
-         File file = new File(Augustus.getInstance().getName().toLowerCase(), "discord_rpc_id.txt");
-         if (file.isFile()) {
-            String content = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim();
-            if (!content.isEmpty()) {
-               return content;
-            }
-         }
-      } catch (Throwable ignored) {
-      }
-      return DEFAULT_APPLICATION_ID;
-   }
-
-   public void start() {
-      if (Augustus.getInstance().getModuleManager() != null
-            && Augustus.getInstance().getModuleManager().noDiscordRPC != null
-            && Augustus.getInstance().getModuleManager().noDiscordRPC.isToggled()) {
-         return;
-      }
-      this.started = true;
-      if (!this.connected) {
-         if (this.callbackThread != null) {
-            this.callbackThread.interrupt();
-         }
-
-         this.startTimestamp = System.currentTimeMillis() / 1000L;
-         this.timeHelper.reset();
-         String appId = resolveApplicationId();
-
-         JsonObject readyJson = this.ipcClient.connect(appId);
-         if (readyJson != null) {
-            this.usingIpc = true;
-            this.connected = true;
-            String tag = DiscordIpcClient.extractUserTag(readyJson);
-            if (!tag.isEmpty()) {
-               discordUserTag = tag;
-            }
-            this.updatePresence(this.pendingDetails, this.pendingState);
-            this.callbackThread = new DiscordRpcCallbackThread(this, "Discord RPC Callback", null);
-            this.callbackThread.start();
-            return;
-         }
-
-         this.usingIpc = false;
-         if (!DiscordRPC.isAvailable()) {
-            return;
-         }
-         try {
-            DiscordEventHandlers handlers = new Builder()
-                  .setReadyEventHandler(this::onReady)
-                  .setErroredEventHandler((code, msg) -> {
-                     System.err.println("[DiscordRPC] Error (" + code + "): " + msg);
-                     this.connected = false;
-                  })
-                  .setDisconnectedEventHandler((code, msg) -> {
-                     System.err.println("[DiscordRPC] Disconnected (" + code + "): " + msg);
-                     this.connected = false;
-                  })
-                  .build();
-            DiscordRPC.discordInitialize(appId, handlers, true);
-            if (!DiscordRPC.isAvailable()) {
-               return;
-            }
-            this.callbackThread = new DiscordRpcCallbackThread(this, "Discord RPC Callback", handlers);
-            this.callbackThread.start();
-         } catch (Throwable t) {
-            this.connected = false;
-         }
-      }
-   }
-
-   public void updatePresence(String details, String state) {
-      this.pendingDetails = (details != null && !details.trim().isEmpty()) ? details : DEFAULT_DETAILS;
-      this.pendingState = (state != null && !state.trim().isEmpty()) ? state : DEFAULT_STATE;
-      if (Augustus.getInstance().getModuleManager() == null) {
-         return;
-      }
-      if (Augustus.getInstance().getModuleManager().noDiscordRPC.isToggled() || !this.connected) {
-         return;
-      }
-      if (this.usingIpc) {
-         if (!this.ipcClient.isConnected()) {
-            this.connected = false;
-            return;
-         }
-         this.ipcClient.sendPresence(
-               this.pendingDetails,
-               this.pendingState,
-               this.startTimestamp,
-               this.resolveLargeImage(),
-               LARGE_IMAGE_TEXT,
-               REPO_BUTTON_LABEL,
-               REPO_BUTTON_URL);
-         return;
-      }
-      net.arikia.dev.drpc.DiscordRichPresence.Builder builder = new net.arikia.dev.drpc.DiscordRichPresence.Builder(
-            this.pendingState);
-      builder.setBigImage(this.resolveLargeImage(), LARGE_IMAGE_TEXT);
-      builder.setDetails(this.pendingDetails);
-      builder.setStartTimestamps(this.startTimestamp);
-      DiscordRPC.discordUpdatePresence(builder.build());
-   }
-
-   public boolean isUsingIpc() {
-      return this.usingIpc;
-   }
-
-   public void pollIpc() {
-      if (this.usingIpc) {
-         this.ipcClient.poll();
-         if (!this.ipcClient.isConnected()) {
-            this.connected = false;
-         }
-      }
-   }
-
-   public void refreshPresence() {
-      if (this.connected) {
-         this.updatePresence(this.pendingDetails, this.pendingState);
-      }
-   }
-
-   public static boolean isConnected(DiscordRpcManager discordRpcManager) {
-      return discordRpcManager.connected;
    }
 }

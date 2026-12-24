@@ -46,6 +46,7 @@ import net.augustus.modules.latency.Ping;
 import net.augustus.modules.latency.PulseBlink;
 import net.augustus.modules.latency.TimerRange;
 import net.augustus.modules.latency.TimerRangeV2;
+import net.augustus.modules.latency.TimerRangeV3;
 import net.augustus.modules.legit.AimAssist;
 import net.augustus.modules.legit.AutoBlock;
 import net.augustus.modules.legit.AutoClicker;
@@ -283,6 +284,7 @@ public class ModuleManager {
    public final AutoGapple autoGapple;
    public final BowAimbot bowAimbot;
    public final TimerRangeV2 timerRangeV2;
+   public final TimerRangeV3 timerRangeV3;
    public final KeepSprint keepSprint;
    public final LagRange lagRange;
    public final BackTrack backTrack;
@@ -538,6 +540,7 @@ public class ModuleManager {
       this.autoGapple = new AutoGapple();
       this.bowAimbot = new BowAimbot();
       this.timerRangeV2 = new TimerRangeV2();
+      this.timerRangeV3 = new TimerRangeV3();
       this.keepSprint = new KeepSprint();
       this.lagRange = new LagRange();
       this.backTrack = new BackTrack();

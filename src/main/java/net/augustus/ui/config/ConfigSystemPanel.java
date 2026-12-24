@@ -91,7 +91,9 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    private final ModernButton shareButton = new ModernButton();
    private final ModernButton importButton = new ModernButton();
    private int userConfigsScrollOffset = 0;
-   private volatile AbstractConfigListItem selectedConfig;
+   // Tracked by name: list entries are recreated whenever a config file changes (file watcher, refresh, save),
+   // so holding on to the item object made the highlight silently disappear after such a rebuild.
+   private volatile String selectedConfigName;
    public CompletableFuture refreshFuture;
    private boolean initialLoadTriggered = false;
 
@@ -269,7 +271,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
 
       int listWidth = this.getWidth() * 3 / 4;
       int sidebarWidth = this.getWidth() - listWidth;
-      if (!ClientManagers.moduleManager.clickGui.isWindowBlurActive() && ClientManagers.moduleManager.clickGui.isPanelBlurActive()) {
+      if (!this.isClassicStyle() && !ClientManagers.moduleManager.clickGui.isWindowBlurActive() && ClientManagers.moduleManager.clickGui.isPanelBlurActive()) {
          float blurRadius = ClientManagers.moduleManager.clickGui.getBlurRadius();
          float corner = this.isFullScreen() ? 0.0F : (float)this.cornerRadius;
          GlassRenderer.drawLiquidGlassSurface(0.0F, 34.0F, (float)listWidth, (float)(this.getHeight() - 34), 0.0F, 0.0F, 0.0F, corner, blurRadius, UiTheme.BORDER_THICKNESS, faded(UiTheme.glassBorderColor()));
@@ -311,7 +313,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
             int itemX = 14;
             int itemY = 92 + offsetY + this.userConfigsScrollOffset;
             if (itemY + itemHeight >= 80 && itemY <= bottomLimit + 10) {
-               boolean isSelected = this.selectedConfig != null && item.equals(this.selectedConfig);
+               boolean isSelected = item.getConfigName().equals(this.selectedConfigName);
                boolean rowHover = RenderUtil.isHovered((float)itemX, (float)itemY, (float)itemAreaWidth, (float)itemHeight, mouseX, mouseY);
                float selT = UiAnimation.smoothState("csp_sel_" + item.getConfigName(), isSelected ? 1.0F : 0.0F, 16.0F);
                float hovT = UiAnimation.smoothState("csp_hov_" + item.getConfigName(), rowHover ? 1.0F : 0.0F, 16.0F);
@@ -412,21 +414,21 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          mc.displayGuiScreen(new CreateConfigScreen(Augustus.getInstance().getClickGui()));
       }
 
-      if (mouseButton == 0 && this.loadButton.isHovered(mouseX, mouseY) && this.selectedConfig != null) {
+      AbstractConfigListItem selectedConfig = this.getSelectedConfig();
+      if (mouseButton == 0 && this.loadButton.isHovered(mouseX, mouseY) && selectedConfig != null) {
          Augustus.getInstance().getConfigManager().snapshotAll();
-         Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(this.selectedConfig.getConfigName(), "configs");
+         Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(selectedConfig.getConfigName(), "configs");
       }
 
       if (mouseButton == 0
          && Augustus.getInstance().isConfigEditingEnabled()
          && this.saveButton.isHovered(mouseX, mouseY)
-         && this.selectedConfig != null) {
-         String configName = this.selectedConfig.getConfigName();
+         && selectedConfig != null) {
+         String configName = selectedConfig.getConfigName();
          ModuleConfigStorage storage = Augustus.getInstance().getConfigManager().moduleConfigStorage;
-         storage.saveConfig(configName, "configs", this.selectedConfig.isEditable());
+         storage.saveConfig(configName, "configs", selectedConfig.isEditable());
          this.loadLocalConfigEntry(new File(storage.getDirectoryPath() + File.separator + "configs", configName + ".json"));
          this.sortUserConfigs();
-         this.selectedConfig = this.userConfigs.stream().filter(item -> item.getConfigName().equals(configName)).findFirst().orElse(null);
       }
 
       if (mouseButton == 0 && this.folderButton.isHovered(mouseX, mouseY)) {
@@ -456,13 +458,13 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          }
       }
 
-      if (mouseButton == 0 && this.deleteButton.isHovered(mouseX, mouseY) && this.selectedConfig != null) {
-         String configName = this.selectedConfig.getConfigName();
+      if (mouseButton == 0 && this.deleteButton.isHovered(mouseX, mouseY) && selectedConfig != null) {
+         String configName = selectedConfig.getConfigName();
          if (this.refreshFuture == null || this.refreshFuture.isDone()) {
             this.refreshFuture = CompletableFuture.runAsync(() -> {
-               if (this.selectedConfig != null) {
-                  ClientFileUtil.moveToTrashOrDelete(new File(CONFIGS_DIRECTORY + File.separator + this.selectedConfig.getConfigName() + ".json"));
-                  this.selectedConfig = null;
+               ClientFileUtil.moveToTrashOrDelete(new File(CONFIGS_DIRECTORY + File.separator + configName + ".json"));
+               if (configName.equals(this.selectedConfigName)) {
+                  this.selectedConfigName = null;
                }
                this.reloadAllConfigs();
             });
@@ -483,7 +485,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          int y = 92 + this.userConfigsScrollOffset;
          for (AbstractConfigListItem item : this.userConfigs) {
             if (mouseButton == 0 && RenderUtil.isHovered(14.0F, (float)y, (float)rowW, 32.0F, mouseX, mouseY)) {
-               this.selectedConfig = item;
+               this.selectedConfigName = item.getConfigName();
             }
             item.mouseClicked(mouseX, mouseY, mouseButton);
             y += 38;
@@ -498,11 +500,6 @@ public class ConfigSystemPanel extends ClickGuiWindow {
 
    private void reloadAllConfigs() {
       this.scanLocalConfigDirectory();
-      AbstractConfigListItem selection = this.selectedConfig;
-      if (selection != null) {
-         String name = selection.getConfigName();
-         this.selectedConfig = this.userConfigs.stream().filter(item -> item.getConfigName().equals(name)).findFirst().orElse(null);
-      }
    }
 
    @Override
@@ -532,11 +529,22 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    }
 
    public AbstractConfigListItem getSelectedConfig() {
-      return this.selectedConfig;
+      String name = this.selectedConfigName;
+      if (name == null) {
+         return null;
+      }
+
+      for (AbstractConfigListItem item : this.userConfigs) {
+         if (item.getConfigName().equals(name)) {
+            return item;
+         }
+      }
+
+      return null;
    }
 
    public void setSelectedConfig(AbstractConfigListItem item) {
-      this.selectedConfig = item;
+      this.selectedConfigName = item == null ? null : item.getConfigName();
    }
 
    public void openCreateConfigScreen() {
@@ -547,7 +555,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    }
 
    public void loadSelectedConfig() {
-      AbstractConfigListItem selected = this.selectedConfig;
+      AbstractConfigListItem selected = this.getSelectedConfig();
       if (selected != null && ConfigAutosave.flush(false)) {
          Augustus.getInstance().getConfigManager().snapshotAll();
          Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(selected.getConfigName(), "configs");
@@ -581,7 +589,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          }
           Augustus.getInstance().getConfigManager().saveAllAsync();
       }
-      this.selectedConfig = null;
+      this.selectedConfigName = null;
       ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
       String msg = unloadedName.isEmpty()
          ? "Config descargada (módulos desactivados)"
@@ -590,13 +598,13 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    }
 
    public void saveSelectedConfig() {
-      if (Augustus.getInstance().isConfigEditingEnabled() && this.selectedConfig != null) {
-         String configName = this.selectedConfig.getConfigName();
+      AbstractConfigListItem selectedConfig = this.getSelectedConfig();
+      if (Augustus.getInstance().isConfigEditingEnabled() && selectedConfig != null) {
+         String configName = selectedConfig.getConfigName();
          ModuleConfigStorage storage = Augustus.getInstance().getConfigManager().moduleConfigStorage;
-         storage.saveConfig(configName, "configs", this.selectedConfig.isEditable());
+         storage.saveConfig(configName, "configs", selectedConfig.isEditable());
          this.loadLocalConfigEntry(new File(storage.getDirectoryPath() + File.separator + "configs", configName + ".json"));
          this.sortUserConfigs();
-         this.selectedConfig = this.userConfigs.stream().filter(item -> item.getConfigName().equals(configName)).findFirst().orElse(null);
       }
    }
 
@@ -618,7 +626,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    }
 
    public void deleteSelectedConfig() {
-      AbstractConfigListItem selected = selectedConfig;
+      AbstractConfigListItem selected = this.getSelectedConfig();
       if (selected == null || refreshFuture != null && !refreshFuture.isDone()) return;
       String name = selected.getConfigName();
       if (name.equalsIgnoreCase(ConfigAutosave.getActiveName())) {
@@ -631,7 +639,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          notifyConfigStatus("Could not delete " + name, NotificationLevel.ERROR);
          return;
       }
-      selectedConfig = null;
+      selectedConfigName = null;
       removeConfigEntryForFile(file);
       ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
       notifyConfigStatus("Deleted: " + name, NotificationLevel.INFO);
@@ -645,7 +653,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
     * True when a config row is selected, so a host can grey out or hide the Share action.
     */
    public boolean isConfigSelected() {
-      return this.selectedConfig != null;
+      return this.selectedConfigName != null;
    }
 
    public void shareSelectedConfig() {
@@ -654,7 +662,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
 
    /** Sharing a selection must never serialize an unrelated, currently active profile. */
    public void shareSelectedConfig(boolean online) {
-      AbstractConfigListItem selected = this.selectedConfig;
+      AbstractConfigListItem selected = this.getSelectedConfig();
       if (selected == null) {
          notifyConfigStatus("Selecciona una config para compartirla", NotificationLevel.WARNING);
          return;
@@ -813,7 +821,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
                .findFirst()
                .orElse(null);
             if (found != null) {
-               this.selectedConfig = found;
+               this.selectedConfigName = found.getConfigName();
             }
          });
       };

@@ -3,6 +3,7 @@ package net.augustus.modules.render;
 import java.awt.Color;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -119,6 +120,7 @@ public class CustomCape extends Module implements TickListener {
       ClientFileUtil.extractResource("assets/augustus/cape/E.png", str, false);
       ClientFileUtil.extractResource("assets/augustus/cape/Grim.png", str, false);
       ClientFileUtil.extractResource("assets/augustus/cape/Otter.png", str, false);
+      this.loadBundledCapes();
       this.loadCustomCapes();
       this.loadMojangCapes();
       DirectoryWatcher directoryWatcher = DirectoryWatchService.watch(this.customCapesDir);
@@ -269,6 +271,14 @@ public class CustomCape extends Module implements TickListener {
       }
 
       this.updateCustomCapeOptions();
+   }
+
+   private void loadBundledCapes() {
+      try (InputStream inputStream = CustomCape.class.getClassLoader().getResourceAsStream("assets/augustus/cape/LouF.png")) {
+         this.customCapeTextures.put("LouF", BufferedImageTextureUtil.uploadTexture(CapeUtils.parseCape(ImageIO.read(inputStream))));
+      } catch (IOException e) {
+         e.printStackTrace();
+      }
    }
 
    private void loadCapeFile(File file) {

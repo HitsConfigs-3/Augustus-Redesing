@@ -52,11 +52,10 @@ funciona en JVM modernas. El JDK 21 que uses para Gradle es solo el motor del bu
 
 ## Cómo ejecutar Augustus Redesing
 
-### Opción 1 — Loader de escritorio Tauri (recomendado)
+### Opción 1 — Loader de escritorio (recomendado)
 
-El release incluye **`Augustus-Redesing-Loader.exe`**: un loader nativo con la misma base técnica y
-el mismo flujo visual que el loader de Timewarp (**Tauri 2 + HTML/CSS/JS + Rust**, ventana transparente
-sin bordes de 492 × 292), adaptado a la identidad de Augustus Redesing: logo hexagonal, paleta
+El release incluye **`Augustus-Redesing-Loader.exe`**: un loader nativo para Windows con una ventana
+transparente sin bordes de 492 × 292 y la identidad visual de Augustus Redesing: logo hexagonal, paleta
 violeta/lavanda, tipografía Inter, barra de progreso real y pantallas de créditos.
 
 1. Descarga **`Augustus-Redesing-Loader.exe`** del release y ponlo en una carpeta propia
@@ -78,7 +77,7 @@ El loader lee su configuración de `%LOCALAPPDATA%\AugustusRedesing\loader.json`
 
 - `ram`: RAM asignada (`2G`, `4G`, `1536M`, etc.).
 - `java`: ruta a un `java.exe` de Java 8 (vacío = detección automática).
-- `channel`: `latest` o una etiqueta como `v3.1.0` para fijar una versión anterior.
+- `channel`: `latest` o una etiqueta como `v3.2.5` para fijar una versión anterior.
 
 Si GitHub no responde pero ya existe un JAR junto al loader, arranca ese cliente en modo offline.
 Los estados quedan registrados en `%LOCALAPPDATA%\AugustusRedesing\loader.log` y `client.log`.
@@ -87,23 +86,7 @@ Los estados quedan registrados en `%LOCALAPPDATA%\AugustusRedesing\loader.log` y
 > vez (o ten una carpeta `assets\` de 1.8 junto al cliente). Si haces clic durante una carga se cierra
 > el loader; si hay un error, el clic reintenta la carga y `ESC` cierra.
 
-### Opción 2 — Lanzador local incluido (sin autoactualización)
-
-En el repositorio también está `Iniciar-Augustus-Redesing.bat` (dentro de `launcher/`), pensado para
-usar el cliente descargado localmente sin conexión a GitHub:
-
-1. Descarga el ZIP del release y descomprímelo (por ejemplo en `C:\AugustusRedesing`).
-2. Doble clic en **`Iniciar-Augustus-Redesing.bat`**.
-3. El lanzador busca Java 8, avisa qué modo va a usar y arranca el cliente.
-
-El lanzador funciona en dos modos y elige solo:
-
-- **Modo jar**: si encuentra `augustus-redesing-*-all.jar` junto a él (o en `build/libs/`), lo ejecuta con los
-  nativos en `-Djava.library.path`.
-- **Modo código fuente**: si encuentra `gradlew.bat` cerca, ejecuta `gradlew runClient`, que extrae los
-  nativos y descarga los assets de Minecraft 1.8 automáticamente.
-
-### Opción 3 — Desde el código fuente (lo que se usa en desarrollo)
+### Opción 2 — Desde el código fuente (lo que se usa en desarrollo)
 
 ```powershell
 git clone https://github.com/HitsConfigs-3/Augustus-Redesing.git
@@ -119,19 +102,19 @@ Eso crea `run/`, extrae los nativos de LWJGL/OpenAL y descarga los assets de Min
 .\gradlew.bat runClientMinecraftDir
 ```
 
-### Opción 4 — Con el jar ya compilado
+### Opción 3 — Con el jar ya compilado
 
 ```powershell
 # El fat jar trae todas las dependencias; necesita los nativos y una carpeta con assets de 1.8
 java "-Djava.library.path=natives" "-Dorg.lwjgl.librarypath=natives" ^
      "-Dnet.java.games.input.librarypath=natives" -Xms512m -Xmx2g ^
-     -jar augustus-redesing-b4.23.4-all.jar
+     -jar augustus-redesing-b4.23.6-all.jar
 ```
 
 La clase `Start` del fat jar resuelve los assets en este orden: `assets/`, luego `run/assets/`, luego el
 `.minecraft` del sistema.
 
-### Opción 5 — Desde un IDE
+### Opción 4 — Desde un IDE
 
 Ejecuta directamente `src/main/java/Start.java` (o `StartMinecraftDirectory.java` para usar tu
 `.minecraft`). Recuerda añadir `build/natives` a los *VM options* como `java.library.path`.
@@ -163,30 +146,22 @@ El `1% low` se calcula a partir del tiempo medio del 1% de fotogramas más lento
 Repite el mismo recorrido con la misma resolución, límite de FPS y sincronización
 vertical para comparar perfiles.
 
-## Novedades v3.1.0 (b4.23.4)
+## Novedades v3.2.5 (b4.23.6)
 
-- **Loader nuevo** (**`Augustus-Redesing-Loader.exe`**): loader de escritorio en
-  **Tauri 2 + HTML/CSS/JS + Rust**, con el mismo diseño de carga que Timewarp adaptado a Augustus
-  Redesing (logo, barra de progreso real, estados, créditos). Autoactualiza el cliente desde GitHub,
-  verifica SHA-256, instala Java 8 si falta y extrae los nativos.
-- **ClickGUI**:
-  - Eliminada la capa oscura detrás de la lista de módulos y de las opciones de los módulos.
-  - Las filas y componentes en hover usan el resaltado blanco/gris con texto oscuro.
-- **QuickMenu / Modules**:
-  - En módulos sin sheet (por ejemplo Cosmetics) el clic derecho abre una vista de ajustes
-    **dentro del mismo panel**, con el estilo visual de las sheets.
-  - En módulos con sheet (elementos HUD) el clic derecho **activa el módulo automáticamente**
-    antes de abrir su hoja.
-  - **RSHIFT** con el QuickMenu abierto abre la ClickGUI de módulos en lugar de cerrar el menú.
-- **Estilos de pestañas**:
-  - Options: pestañas superiores redondeadas con activa blanca; subtabs inferiores con texto e
-    indicador rojo en la activa.
-  - Menús con pestañas superiores inclinadas; subtabs con activa en rectángulo blanco afilado y
-    las inactivas como enlaces de texto.
-- **Sombras**: eliminadas las sombras oscuras de paneles, tarjetas, filas, sheets y
-  componentes, conservando únicamente glows de acento.
-- **ArrayList**: corregido el bajón de FPS cuando `FontSize` tenía decimales, que obligaba a
-  recalcular y reordenar los módulos en cada frame.
+- **Base actualizada** a OpenAugustus+ b4.23.6 con todas las correcciones de b4.23.5 y b4.23.6.
+- **ClickGUI**: nuevo ajuste `Style` con opciones `Modern` (interfaz de cristal de Augustus Redesing) y `Classic` (aspecto clásico de Augustus).
+- **TimerRangeV3** (experimental) y renombrado de `TimerRangeV2Fix` a `TimerRangeFix` en KillAura, compatible con TimerRangeV2 y TimerRangeV3.
+- **MoreKB**: mejora en la detección de tiempos de golpe.
+- **Discord RPC**: reconexión más fiable y direcciones de servidor reales; `NoDiscordRPC` ahora detiene Rich Presence correctamente.
+- **Scaffold**: corregido el inicio desde bloques parciales y la puntería en bordes de slabs.
+- **Comandos del cliente**: ya no los bloquea Baritone ni se envían al chat público cuando fallan.
+- **Configs**: corregido el reinicio aleatorio de la configuración seleccionada.
+- **MotionBlur**: corregido el congelado al 100 % y el reinicio al cambiar de perspectiva.
+- **Shadow / Tracers**: mejor alineación de sombras, y Tracers sin cierres inesperados, iniciando desde la mira y respetando Blur/Shadow.
+- **ArrayList**: nuevo ajuste `RoundFactor` para esquinas redondeadas.
+- **CustomCape**: añadida la capa `LouF`.
+- **Changelog**: corregida la carga y visualización del registro de cambios.
+- **Limpieza**: eliminada la pestaña de Créditos del menú del cliente, el botón de Altshop de Fernan y el contador de módulos/ajustes del menú principal.
 
 ---
 
@@ -194,11 +169,11 @@ vertical para comparar perfiles.
 
 ```powershell
 # desde la raíz del repositorio clonado
-.\gradlew.bat clean build      # build/libs/openaugustus-b4.23.4.jar
-.\gradlew.bat fatJar           # build/libs/augustus-redesing-b4.23.4-all.jar  (todo incluido, es el del release)
+.\gradlew.bat clean build      # build/libs/openaugustus-b4.23.6.jar
+.\gradlew.bat fatJar           # build/libs/augustus-redesing-b4.23.6-all.jar  (todo incluido, es el del release)
 .\gradlew.bat compatibilityJar # variante para JRE 8 con políticas JCE restringidas
 
-# loader de escritorio Tauri 2 (frontend estático, no necesita Node)
+# compilar el loader de escritorio (solo necesario si modificas el loader)
 cargo build --release --manifest-path loader/src-tauri/Cargo.toml
 # salida: loader/src-tauri/target/release/Augustus-Redesing-Loader.exe
 ```
@@ -227,8 +202,7 @@ El rediseño mantiene las claves de posición y tamaño persistidas (`X`, `Y`, `
 
 ```
 Augustus-Redesing/
-├── launcher/          # lanzador local clásico (Iniciar-Augustus-Redesing.bat + launcher.ps1)
-├── loader/            # loader de escritorio Tauri 2 (src/ HTML/CSS/JS + src-tauri/ Rust)
+├── loader/            # loader de escritorio (interfaz en src/ y backend en src-tauri/)
 ├── src/main/java/     # código del cliente (net/augustus/** es el cliente; net/minecraft/** la base 1.8.9)
 ├── tools/             # scripts de verificación usados durante el desarrollo
 └── build.gradle       # tareas: runClient, runClientMinecraftDir, fatJar, compatibilityJar
