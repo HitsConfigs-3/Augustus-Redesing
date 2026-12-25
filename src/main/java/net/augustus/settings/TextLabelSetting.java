@@ -39,7 +39,7 @@ public class TextLabelSetting extends Setting {
    @Override
    public void render(int n, int n2, int n3, int n4, int n5, int n6, CustomFontUtil customFontUtil, boolean flag) {
       super.render(n, n2, n3, n4, n5, n6, customFontUtil, flag);
-      String display = this.text != null ? this.text : this.getDisplayName();
+      String display = SettingNameManager.translate(this.text != null ? this.text : this.getDisplayName());
       float cardW = ModernSettingsPanel.resolveCardWidth(n3, n5);
       CustomFontUtil font = FontManager.interMedium;
       float innerW = Math.max(120.0F, cardW - ModernSettingsPanel.CARD_PAD_X * 2.0F - 8.0F);

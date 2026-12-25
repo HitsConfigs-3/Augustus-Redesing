@@ -58,11 +58,11 @@ public class AutoDisable extends Module implements TickListener, LoadWorldListen
       if (this.moduleDisableSettings.isEmpty()) {
          for (Categorys categorys2 : Categorys.values()) {
             if (!categorys2.hidden) {
-               SettingGroup settingGroup = (SettingGroup)(new SettingGroup(this, categorys2.name())).markVisualOnly();
+               SettingGroup settingGroup = (SettingGroup)new SettingGroup(this, categorys2.name()).markVisualOnly().markName();
 
                for (Module module : (Iterable<Module>)(moduleManager.getModulesByCategory(categorys2))) {
                   if (!(module instanceof AutoDisable)) {
-                     BooleanValue booleanValue = (BooleanValue)(new BooleanValue(this, module.getModuleName(), false, settingGroup)).markVisualOnly();
+                     BooleanValue booleanValue = (BooleanValue)new BooleanValue(this, module.getModuleName(), false, settingGroup).markVisualOnly().markName();
                      SettingGroup settingGroup2 = (SettingGroup)new SettingGroup(this, module.getModuleName() + "Settings", settingGroup).visibleWhen(() -> this.isExpertModuleOptionVisible(booleanValue)).markVisualOnly();
                      HashMap moduleDisableSettings2 = this.moduleDisableSettings;
                      Setting setting = new DoubleValue(

@@ -19,6 +19,7 @@ import net.augustus.render.RenderUtil;
 import net.augustus.settings.Setting;
 import net.augustus.settings.SettingChangeListener;
 import net.augustus.settings.SettingGroup;
+import net.augustus.settings.SettingNameManager;
 import net.augustus.settings.SettingVisibilityRegistry;
 import net.augustus.settings.property.StringProperty;
 import net.augustus.ui.config.ConfigHubView;
@@ -4540,26 +4541,26 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    private void drawSettingContextMenu(int n, int n2) {
       if (Augustus.getInstance().isConfigEditingEnabled()) {
          this.drawContextMenuBackground(this.contextMenuX, this.contextMenuY, 154, 56, 3);
-         this.drawContextMenuItem("Import Settings", LucideIcon.UPLOAD, this.contextMenuX, this.contextMenuY + 4, 154, 24, n, n2);
-         this.drawContextMenuItem("Export Settings", LucideIcon.DOWNLOAD, this.contextMenuX, this.contextMenuY + 28, 154, 24, n, n2);
+         this.drawContextMenuItem(SettingNameManager.translate("Import Settings"), LucideIcon.UPLOAD, this.contextMenuX, this.contextMenuY + 4, 154, 24, n, n2);
+         this.drawContextMenuItem(SettingNameManager.translate("Export Settings"), LucideIcon.DOWNLOAD, this.contextMenuX, this.contextMenuY + 28, 154, 24, n, n2);
       }
    }
 
    private void drawModuleContextMenu(int n, int n2) {
       if (Augustus.getInstance().isConfigEditingEnabled()) {
          this.drawContextMenuBackground(this.contextMenuX, this.contextMenuY, 154, 56, 3);
-         this.drawContextMenuItem("Import Settings", LucideIcon.UPLOAD, this.contextMenuX, this.contextMenuY + 4, 154, 24, n, n2);
-         this.drawContextMenuItem("Export Settings", LucideIcon.DOWNLOAD, this.contextMenuX, this.contextMenuY + 28, 154, 24, n, n2);
+         this.drawContextMenuItem(SettingNameManager.translate("Import Settings"), LucideIcon.UPLOAD, this.contextMenuX, this.contextMenuY + 4, 154, 24, n, n2);
+         this.drawContextMenuItem(SettingNameManager.translate("Export Settings"), LucideIcon.DOWNLOAD, this.contextMenuX, this.contextMenuY + 28, 154, 24, n, n2);
       }
    }
 
    private void drawCategoryContextMenu(int n, int n2) {
       if (Augustus.getInstance().isConfigEditingEnabled()) {
          this.drawContextMenuBackground(this.contextMenuX, this.contextMenuY, 154, 104, 39);
-         this.drawContextMenuItem("Import Settings", LucideIcon.UPLOAD, this.contextMenuX, this.contextMenuY + 4, 154, 24, n, n2);
-         this.drawContextMenuItem("Export Settings", LucideIcon.DOWNLOAD, this.contextMenuX, this.contextMenuY + 28, 154, 24, n, n2);
-         this.drawContextMenuItem("LoadFromConfig", LucideIcon.FOLDER, this.contextMenuX, this.contextMenuY + 52, 154, 24, n, n2);
-         this.drawContextMenuItem("ShowInArrayList", LucideIcon.EYE, this.contextMenuX, this.contextMenuY + 76, 154, 24, n, n2);
+         this.drawContextMenuItem(SettingNameManager.translate("Import Settings"), LucideIcon.UPLOAD, this.contextMenuX, this.contextMenuY + 4, 154, 24, n, n2);
+         this.drawContextMenuItem(SettingNameManager.translate("Export Settings"), LucideIcon.DOWNLOAD, this.contextMenuX, this.contextMenuY + 28, 154, 24, n, n2);
+         this.drawContextMenuItem(SettingNameManager.translate("LoadFromConfig"), LucideIcon.FOLDER, this.contextMenuX, this.contextMenuY + 52, 154, 24, n, n2);
+         this.drawContextMenuItem(SettingNameManager.translate("ShowInArrayList"), LucideIcon.EYE, this.contextMenuX, this.contextMenuY + 76, 154, 24, n, n2);
       }
    }
 

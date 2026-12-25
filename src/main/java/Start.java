@@ -24,15 +24,15 @@ public class Start {
    }
 
    private static String resolveAssetsDir() {
-      if (new File("assets/indexes").isDirectory()) {
+      if (new File("assets/indexes/1.8.json").isFile()) {
          return "assets";
       }
-      if (new File("run/assets/indexes").isDirectory()) {
+      if (new File("run/assets/indexes/1.8.json").isFile()) {
          return "run/assets";
       }
       try {
          File mcAssets = new File(OSUtil.detectOS().getMinecraftDirectory(), "assets");
-         if (new File(mcAssets, "indexes").isDirectory()) {
+         if (new File(mcAssets, "indexes/1.8.json").isFile()) {
             return mcAssets.getAbsolutePath();
          }
       } catch (Exception ignored) {

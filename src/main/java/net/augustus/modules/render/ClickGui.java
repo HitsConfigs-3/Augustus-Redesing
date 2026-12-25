@@ -64,7 +64,7 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
    public final StringValue style;
    public final StringValue guiScale;
    public final StringValue sorting;
-   public BooleanValue germanMode;
+   public final StringValue language;
    public final BooleanValue openInInventory;
    public final DoubleValue dynamicKeyTime;
    public final SettingGroup visualsGroup;
@@ -213,15 +213,14 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
       };
       this.sorting = (StringValue)setting.withChangeListener(listener);
 
-      BooleanValue booleanValue = new BooleanValue(this, "GermanMode", false, this.generalGroup);
-      booleanValue.setDescription("Switches displayed module names to their legacy German labels.");
+      StringValue languageSetting = new StringValue(this, "Language", "English", new String[]{"English", "German", "Russian"}, this.generalGroup);
+      languageSetting.setDescription("Selects the ClickGUI and settings language: English, German or Russian.");
       listener = () -> {
-         for (Module module : (Iterable<Module>)(ClientManagers.moduleManager.getModules())) {
-            module.setName(this.germanMode.getValue() ? module.getGermanName() : module.getName());
-         }
+         this.applyModuleNames();
+         this.reloadSettingNames();
          VisualsConfigFile.saveNow();
       };
-      this.germanMode = (BooleanValue)booleanValue.withChangeListener(listener);
+      this.language = (StringValue)languageSetting.withChangeListener(listener);
 
       this.openInInventory = (BooleanValue)new BooleanValue(this, "OpenInInventory", true, this.generalGroup)
          .withChangeListener(VisualsConfigFile::saveNow);
@@ -427,10 +426,10 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
       StringValue setting3 = new StringValue(this, "SettingNames", "English_Default", new String[]{"English_Default", "English_New"}, this.visibilityGroup);
       setting3.setDescription("Chooses the display naming convention used across module settings.");
       listener = () -> {
-         CompletableFuture.runAsync(() -> this.reloadSettingNames());
+         this.reloadSettingNames();
          VisualsConfigFile.saveNow();
       };
-      this.settingNames = (StringValue)setting3.withChangeListener(listener);
+      this.settingNames = (StringValue)setting3.withChangeListener(listener).withVisibility(() -> !this.isRussian());
 
       this.colors = new SettingGroup(this, "Colors", true);
       Color color2 = new Color(14, 16, 26, 224);
@@ -537,9 +536,22 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
 
    @Override
    public void onDownloadTerrain() {
+      this.applyModuleNames();
+   }
+
+   public boolean isGerman() {
+      return this.language.getSelectedValue().equals("German");
+   }
+
+   public boolean isRussian() {
+      return this.language.getSelectedValue().equals("Russian");
+   }
+
+   private void applyModuleNames() {
+      boolean german = this.isGerman();
 
       for (Module module : (Iterable<Module>)(ClientManagers.moduleManager.getModules())) {
-         module.setName(this.germanMode.getValue() ? module.getGermanName() : module.getName());
+         module.setName(german ? module.getGermanName() : module.getName());
       }
    }
 
@@ -576,7 +588,7 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
    }
 
    private void reloadSettingNames() {
-      Augustus.getInstance().getSettingNameManager().loadLanguageFile(this.settingNames.getSelectedValue());
+      Augustus.getInstance().getSettingNameManager().requestReload();
    }
 
    private void reloadSettingDescriptionsAsync() {

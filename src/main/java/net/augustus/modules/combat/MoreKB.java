@@ -4,6 +4,7 @@ import net.minecraft.util.MovingObjectPosition;
 import java.awt.Color;
 import net.augustus.modules.Categorys;
 import net.augustus.modules.Module;
+import net.augustus.modules.latency.TimerRangeV3;
 import net.augustus.events.EventPacket;
 import net.augustus.settings.RandomizedRangeSettings;
 import net.augustus.events.EventOrientCamera;
@@ -25,7 +26,6 @@ import net.augustus.events.listeners.AttackEntityListener;
 import net.augustus.utils.UnaryFunction;
 import net.augustus.settings.options.MoreKbModeOption;
 import net.augustus.events.listeners.PacketListener;
-import net.augustus.settings.SettingVisibilityCondition;
 import net.augustus.settings.BooleanValue;
 import net.augustus.settings.SettingGroup;
 import net.augustus.settings.DoubleValue;
@@ -307,7 +307,9 @@ n = this.ticksSinceHit;
          }
       }
 
-      this.ticksSinceHit++;
+      if (!TimerRangeV3.teleporting) {
+         this.ticksSinceHit++;
+      }
    }
 
    private EntityLivingBase findTarget() {

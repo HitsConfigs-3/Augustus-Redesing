@@ -77,7 +77,7 @@ El loader lee su configuración de `%LOCALAPPDATA%\AugustusRedesing\loader.json`
 
 - `ram`: RAM asignada (`2G`, `4G`, `1536M`, etc.).
 - `java`: ruta a un `java.exe` de Java 8 (vacío = detección automática).
-- `channel`: `latest` o una etiqueta como `v3.2.5` para fijar una versión anterior.
+- `channel`: `latest` o una etiqueta como `v3.3.0` para fijar una versión anterior.
 
 Si GitHub no responde pero ya existe un JAR junto al loader, arranca ese cliente en modo offline.
 Los estados quedan registrados en `%LOCALAPPDATA%\AugustusRedesing\loader.log` y `client.log`.
@@ -108,7 +108,7 @@ Eso crea `run/`, extrae los nativos de LWJGL/OpenAL y descarga los assets de Min
 # El fat jar trae todas las dependencias; necesita los nativos y una carpeta con assets de 1.8
 java "-Djava.library.path=natives" "-Dorg.lwjgl.librarypath=natives" ^
      "-Dnet.java.games.input.librarypath=natives" -Xms512m -Xmx2g ^
-     -jar augustus-redesing-b4.23.6-all.jar
+     -jar augustus-redesing-b4.23.7-all.jar
 ```
 
 La clase `Start` del fat jar resuelve los assets en este orden: `assets/`, luego `run/assets/`, luego el
@@ -146,6 +146,19 @@ El `1% low` se calcula a partir del tiempo medio del 1% de fotogramas más lento
 Repite el mismo recorrido con la misma resolución, límite de FPS y sincronización
 vertical para comparar perfiles.
 
+## Novedades v3.3.0 (b4.23.7)
+
+- **ClickGUI**: nuevo ajuste `Language` (English / German / Russian) que sustituye a `GermanMode`, con nombres y valores de ajustes traducidos.
+- **Online Configs**: nueva lista de configs online en el men? de configs con acci?n `Refresh`/`Download`.
+- **HUD**: nuevo modo `Redesing` con p?ldoras de informaci?n (nombre, versi?n, ping, FPS, cabeza, nickname y hora) y ajustes `Elements`, `Font`, `InfoColor` y `RoundFactor`.
+- **TimerRangeV3 / TimeManipulation**: reescritos con simulaci?n de movimiento; nuevos `OnlyWhileKillAura`, `PreAimRange`, `Threshold` y `MaxTargetHurtTime`. `TimerRangeFix` en KillAura tambi?n funciona con TimeManipulation y apunta al hitbox completo.
+- **Rendimiento**: mejoras en Blur, Shadow, ESP, StorageESP, BedPlates, 2DItems, nametags, items y texto.
+- **Scaffold / bloques**: Scaffold, FastPlace AutoSwap, AutoEagle y AirPlace Fly toman primero el bloque m?s a la derecha de la hotbar; corregido el godbridge diagonal que se desviaba.
+- **Velocity (Legit)**: mejor timing de salto tras recibir un golpe.
+- **Ping / Start**: movimiento suave del modelo en Ping ESP y correcci?n de sonidos cuando faltaba una carpeta de assets incompleta.
+- **Eliminado**: m?dulo y comando `CustomName`.
+- **Interfaz**: nuevo estilo de ClickGui `Solid` con superficies opacas r?pidas y sin blur; iconos de cristal PNG personalizados; iconos m?s grandes en el navegador de HUD; superficies s?lidas en QuickMenu, LauncherBar y paneles.
+
 ## Novedades v3.2.5 (b4.23.6)
 
 - **Base actualizada** a b4.23.6 con todas las correcciones de b4.23.5 y b4.23.6.
@@ -169,8 +182,8 @@ vertical para comparar perfiles.
 
 ```powershell
 # desde la raíz del repositorio clonado
-.\gradlew.bat clean build      # build/libs/openaugustus-b4.23.6.jar
-.\gradlew.bat fatJar           # build/libs/augustus-redesing-b4.23.6-all.jar  (todo incluido, es el del release)
+.\gradlew.bat clean build      # build/libs/openaugustus-b4.23.7.jar
+.\gradlew.bat fatJar           # build/libs/augustus-redesing-b4.23.7-all.jar  (todo incluido, es el del release)
 .\gradlew.bat compatibilityJar # variante para JRE 8 con políticas JCE restringidas
 
 # compilar el loader de escritorio (solo necesario si modificas el loader)

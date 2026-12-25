@@ -117,6 +117,7 @@ public class M2DItems extends Module implements RenderListener, TickListener, Lo
    public void onRender3D(float partialTicks) {
       this.projectedItemCoords.clear();
       ScaledResolution sr = new ScaledResolution(mc);
+      ProjectionUtil.updateMatrices();
 
       for (EntityItem entityItem : (Iterable<EntityItem>)(this.filteredItemEntities)) {
          Vec3 vec = new Vec3(
@@ -124,7 +125,7 @@ public class M2DItems extends Module implements RenderListener, TickListener, Lo
             entityItem.lastTickPosY + (entityItem.posY - entityItem.lastTickPosY) * (double)partialTicks + 0.4 - mc.getRenderManager().getRenderPosY(),
             entityItem.lastTickPosZ + (entityItem.posZ - entityItem.lastTickPosZ) * (double)partialTicks - mc.getRenderManager().getRenderPosZ()
          );
-         this.projectedItemCoords.put(entityItem, ProjectionUtil.project3DTo2D(vec.xCoord, vec.yCoord, vec.zCoord, sr));
+         this.projectedItemCoords.put(entityItem, ProjectionUtil.project3DTo2DCached(vec.xCoord, vec.yCoord, vec.zCoord, sr));
       }
    }
 

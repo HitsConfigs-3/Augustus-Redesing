@@ -46,7 +46,7 @@ public class MultiModeSetting extends Setting implements ModuleToggleListener {
       for (int i = 0; i < biFunctions.length; i++) {
          int n = i;
          String name = ((AbstractSubMode)biFunctions[i].apply(null, null)).getName();
-         SettingGroup settingGroup = (SettingGroup)(new SettingGroup(module, str + name + "Group_MCSV", true)).withDisplayName(name);
+         SettingGroup settingGroup = (SettingGroup)(new SettingGroup(module, str + name + "Group_MCSV", true).withDisplayName(name).markName());
          settingGroup.visibleWhen(() -> this.isSubModeGroupVisible(n, settingGroup));
          AbstractSubMode subMode = (AbstractSubMode)biFunctions[i].apply(module, settingGroup);
          subMode.setVisibilitySupplier(() -> this.enabledStates[n]);
@@ -80,7 +80,7 @@ public class MultiModeSetting extends Setting implements ModuleToggleListener {
       for (int i = 0; i < biFunctions.length; i++) {
          int n = i;
          String name = ((AbstractSubMode)biFunctions[i].apply(null, null)).getName();
-         SettingGroup settingGroup = (SettingGroup)(new SettingGroup(module, str + name + "Group_MCSV", true)).withDisplayName(name);
+         SettingGroup settingGroup = (SettingGroup)(new SettingGroup(module, str + name + "Group_MCSV", true).withDisplayName(name).markName());
          settingGroup.visibleWhen(() -> this.isNestedSubModeGroupVisible(n, settingGroup));
          AbstractSubMode subMode = (AbstractSubMode)biFunctions[i].apply(module, settingGroup);
          subMode.setVisibilitySupplier(() -> this.enabledStates[n]);

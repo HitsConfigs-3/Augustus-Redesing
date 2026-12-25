@@ -8,9 +8,23 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.augustus.modules.ModuleManager;
+import net.augustus.utils.file.ClientPaths;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URL;
+import java.net.URLConnection;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.stream.Collectors;
 
 public class ConfigManager {
    public static final ArrayList CONFIG_FILES = new ArrayList();
+   public static final String ONLINE_CONFIGS_DIRECTORY = ClientPaths.CLIENT_DIR + File.separator + "onlineConfigs";
+   private static final String ONLINE_CONFIGS_URL = "https://raw.githubusercontent.com/hexwhites/OpenAugustus-Plus-Configs/main/";
    private final Object ioLock = new Object();
    private volatile boolean shuttingDown = false;
    private final ExecutorService saveExecutor = Executors.newSingleThreadExecutor(r -> {
@@ -128,6 +142,45 @@ public class ConfigManager {
       if (jsonConfigFile.isAutoManaged()) {
          jsonConfigFile.captureSnapshot();
       }
+   }
+
+   public static boolean downloadOnlineConfigs() {
+      File directory = new File(ONLINE_CONFIGS_DIRECTORY);
+      directory.mkdirs();
+      try {
+         List<String> names;
+         try (BufferedReader reader = new BufferedReader(new InputStreamReader(openOnline("Configs.txt"), StandardCharsets.UTF_8))) {
+            names = reader.lines().collect(Collectors.toList());
+         }
+
+         File[] oldFiles = directory.listFiles();
+         if (oldFiles != null) {
+            for (File oldFile : oldFiles) {
+               oldFile.delete();
+            }
+         }
+
+         for (String name : names) {
+            if (name == null || name.trim().isEmpty()) {
+               continue;
+            }
+            String cleanName = name.trim();
+            try (InputStream in = openOnline("Configs/" + URLEncoder.encode(cleanName, "UTF-8").replace("+", "%20") + ".json")) {
+               Files.copy(in, new File(directory, cleanName + ".json").toPath());
+            }
+         }
+
+         return true;
+      } catch (IOException e) {
+         System.err.println("Failed to download online configs");
+         return false;
+      }
+   }
+
+   private static InputStream openOnline(String path) throws IOException {
+      URLConnection connection = new URL(ONLINE_CONFIGS_URL + path).openConnection();
+      connection.setConnectTimeout(20000);
+      return connection.getInputStream();
    }
 
 }

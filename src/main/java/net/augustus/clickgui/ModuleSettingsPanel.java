@@ -17,6 +17,7 @@ import net.augustus.render.RenderUtil;
 import net.augustus.settings.DynamicSettingList;
 import net.augustus.settings.Setting;
 import net.augustus.settings.SettingGroup;
+import net.augustus.settings.SettingNameManager;
 import net.augustus.ui.modern.components.ModernButton;
 import net.augustus.ui.modern.components.ModernSettingsPanel;
 import net.augustus.ui.modern.components.ModernToggleSwitch;
@@ -280,7 +281,7 @@ public class ModuleSettingsPanel {
       float resetW = 68.0F;
       float resetX = divX - 10.0F - resetW;
       float actionY = heroY + (heroH - 24.0F) * 0.5F;
-      this.resetButton.render(resetX, actionY, resetW, 24.0F, "Reset", LucideIcon.ROTATE_CCW, ModernButton.Variant.GLASS, n, n2);
+      this.resetButton.render(resetX, actionY, resetW, 24.0F, SettingNameManager.translate("Reset"), LucideIcon.ROTATE_CCW, ModernButton.Variant.GLASS, n, n2);
       int bindW = this.currentModule.renderKeybindPill((int)(resetX - 8.0F), (int)actionY, n, n2);
 
       // Left hierarchy: SemiBold Title + Category badge + Regular #94A3B8 Description

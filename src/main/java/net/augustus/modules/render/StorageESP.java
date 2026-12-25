@@ -79,7 +79,7 @@ public class StorageESP extends Module implements RenderListener, TickListener, 
    public StorageESP() {
        super("StorageESP", "SpeicherRöntgenBlick", new Color(100, 166, 148, 255), Categorys.RENDER);
       this.modes = new MultiOptionSetting(this, "Modes", StorageEspRenderModeOption.values());
-      this.box = new SettingGroup(this, "Box", true).visibleWhen(StorageEspRenderModeOption.BOX::isSelected);
+      this.box = (SettingGroup)new SettingGroup(this, "Box", true).visibleWhen(StorageEspRenderModeOption.BOX::isSelected).markName();
       Color color2 = new Color(21, 121, 230, 65);
       SettingGroup box2 = this.box;
       Color color3 = color2;
@@ -98,7 +98,7 @@ public class StorageESP extends Module implements RenderListener, TickListener, 
       SettingChangeListener listener = () -> this.rebuild3DRenderQueue();
       this.boxPriority = (DoubleValue)boxPrioritySetting.withChangeListener(listener);
       this.boxShader = new BlurShadowSettings(this, "BoxShader", this.box).withCustomShadowColor(Color.black).disableBlurByDefault();
-      this.blockBox = new SettingGroup(this, "BlockBox", true).visibleWhen(StorageEspRenderModeOption.BLOCK_BOX::isSelected);
+      this.blockBox = (SettingGroup)new SettingGroup(this, "BlockBox", true).visibleWhen(StorageEspRenderModeOption.BLOCK_BOX::isSelected).markName();
       color2 = new Color(21, 121, 230, 65);
       box2 = this.blockBox;
       color3 = color2;
@@ -116,7 +116,7 @@ public class StorageESP extends Module implements RenderListener, TickListener, 
       listener = () -> this.rebuild3DRenderQueue();
       this.blockBoxPriority = (DoubleValue)blockBoxPrioritySetting.withChangeListener(listener);
       this.blockBoxShader = new BlurShadowSettings(this, "BlockBoxShader", this.blockBox).withCustomShadowColor(Color.black).disableBlurByDefault();
-      this.n3DCorner = new SettingGroup(this, "3DCorner", true).visibleWhen(StorageEspRenderModeOption.CORNER_3D::isSelected);
+      this.n3DCorner = (SettingGroup)new SettingGroup(this, "3DCorner", true).visibleWhen(StorageEspRenderModeOption.CORNER_3D::isSelected).markName();
       color2 = new Color(21, 121, 230, 65);
       box2 = this.n3DCorner;
       color3 = color2;
@@ -132,7 +132,7 @@ public class StorageESP extends Module implements RenderListener, TickListener, 
       SettingChangeListener listener4 = () -> this.rebuild3DRenderQueue();
       this.corner3DPriority = (DoubleValue)corner3DPrioritySetting.withChangeListener(listener4);
       this.corner3DShader = new BlurShadowSettings(this, "Corner3DShader", this.n3DCorner).withCustomShadowColor(Color.black).disableBlurByDefault();
-      this.real2D = new SettingGroup(this, "Real2D", true).visibleWhen(StorageEspRenderModeOption.REAL_2D::isSelected);
+      this.real2D = (SettingGroup)new SettingGroup(this, "Real2D", true).visibleWhen(StorageEspRenderModeOption.REAL_2D::isSelected).markName();
       color4 = new Color(21, 121, 230, 65);
       box2 = this.real2D;
       color3 = color4;
@@ -157,7 +157,7 @@ public class StorageESP extends Module implements RenderListener, TickListener, 
       listener4 = () -> this.rebuild2DRenderQueue();
       this.real2DPriority = (DoubleValue)real2DPrioritySetting.withChangeListener(listener4);
       this.real2DShader = new BlurShadowSettings(this, "Real2DShader", this.real2D).withCustomShadowColor(Color.black).disableBlurByDefault();
-      this.corner = new SettingGroup(this, "Corner", true).visibleWhen(StorageEspRenderModeOption.CORNER::isSelected);
+      this.corner = (SettingGroup)new SettingGroup(this, "Corner", true).visibleWhen(StorageEspRenderModeOption.CORNER::isSelected).markName();
       color4 = new Color(21, 121, 230);
       box2 = this.corner;
       color3 = color4;
@@ -255,6 +255,7 @@ public class StorageESP extends Module implements RenderListener, TickListener, 
 
          if (StorageEspRenderModeOption.REAL_2D.isSelected() || StorageEspRenderModeOption.CORNER.isSelected()) {
             ScaledResolution sr = new ScaledResolution(mc);
+            ProjectionUtil.updateMatrices();
 
             for (TileEntity tileEntity : (Iterable<TileEntity>)(this.visibleTileEntities)) {
                AxisAlignedBB selectedBoundingBox = tileEntity.getBlockType().getSelectedBoundingBox(mc.theWorld, tileEntity.getPos());
@@ -271,7 +272,7 @@ public class StorageESP extends Module implements RenderListener, TickListener, 
                   }
                }
 
-               this.projectedTileBounds.put(tileEntity, ProjectionUtil.projectBoundingBox(selectedBoundingBox, sr));
+               this.projectedTileBounds.put(tileEntity, ProjectionUtil.projectBoundingBoxCached(selectedBoundingBox, sr));
             }
          }
       }

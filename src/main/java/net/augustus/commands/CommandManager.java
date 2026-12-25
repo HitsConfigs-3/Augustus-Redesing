@@ -9,7 +9,6 @@ import net.augustus.commands.impl.BindsCommand;
 import net.augustus.commands.impl.ClickerCommand;
 import net.augustus.commands.impl.ClientSpooferCommand;
 import net.augustus.commands.impl.CrashCommand;
-import net.augustus.commands.impl.CustomNameCommand;
 import net.augustus.commands.impl.DeathMessageCommand;
 import net.augustus.commands.impl.FriendCommand;
 import net.augustus.commands.impl.FuckerCommand;
@@ -49,7 +48,6 @@ public class CommandManager implements ChatListener {
       this.commands.add(new ClickerCommand());
       this.commands.add(new ArrayListSuffixCommand());
       this.commands.add(new KillMessageCommand());
-      this.commands.add(new CustomNameCommand());
       this.commands.add(new FriendCommand());
       this.commands.add(new VClipCommand());
       this.commands.add(new HClipCommand());

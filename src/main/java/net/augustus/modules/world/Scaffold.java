@@ -372,6 +372,7 @@ public class Scaffold
    private boolean wasCardinalDirection;
    private boolean safeWalkEdgeDetected;
    private boolean godBridgeJumpHeld;
+   private float godBridgeAxisYaw, godBridgeDrift;
    private int blocksPlacedSinceJump;
    private boolean yawRandomizationTriggered;
    private boolean pitchRandomizationTriggered;
@@ -2699,6 +2700,7 @@ switch (mc.thePlayer.getHorizontalFacing(f - 180.0F)) {
          }
       }
 
+      if (this.godBridgeResetting) this.godBridgeAxisYaw = f;
       if (selectedValue.equals("Jump")) {
          f += (float)(mc.thePlayer.ticksExisted % 2 == 0 ? 1 : 0);
       }
@@ -3266,8 +3268,11 @@ if (!this.isTellyBridgeEnabled() || this.shouldRotateBackwardInTelly()) {
 
       float previousPitch = ClientManagers.rotationController.getPreviousRotation().pitch;
       boolean settlingOnGodBridgePitch = !this.godBridgeResetting && Math.abs(f2 - this.getGodBridgePitch()) < Math.abs(previousPitch - this.getGodBridgePitch());
+      float godBridgeOffset = MathHelper.wrapAngleTo180_float(f - this.godBridgeAxisYaw);
       if (this.godBridge.getValue() && (f != ClientManagers.rotationController.getPreviousRotation().yaw || f2 != previousPitch && !settlingOnGodBridgePitch)) {
          this.resetGodBridgeState();
+      } else if (this.godBridge.getValue() && !this.godBridgeResetting && (this.godBridgeDrift += godBridgeOffset) * Math.signum(godBridgeOffset) > 13.0F) {
+         f -= Math.signum(godBridgeOffset) * (float)Math.pow(mc.gameSettings.mouseSensitivity * 0.6F + 0.2F, 3.0) * 1.2F;
       }
 
       ClientManagers.rotationController.requestRotation(new float[]{f, f2}, (byte)-1, this, this.getRotationPriority());
@@ -3769,7 +3774,7 @@ if (!this.isTellyBridgeEnabled() || this.shouldRotateBackwardInTelly()) {
       int n = -1;
       int n2 = -1;
 
-      for (int i = 36; i < mc.thePlayer.inventoryContainer.inventorySlots.size(); i++) {
+      for (int i = mc.thePlayer.inventoryContainer.inventorySlots.size() - 1; i >= 36; i--) {
          ItemStack stack = mc.thePlayer.inventoryContainer.getSlot(i).getStack();
          if (stack != null
             && stack.getItem() instanceof ItemBlock

@@ -1,3 +1,23 @@
+3.3.0 (25.12.2026):
+-updated base to b4.23.7 with all b4.23.7 fixes
+-added Language setting to ClickGui with English, German and Russian (replaces GermanMode)
+-added Online Configs to the config menu with Refresh/Download
+-added Redesing HUD mode with info pills (name, version, ping, FPS, head, nickname, time) and Elements, Font, InfoColor and RoundFactor settings
+-reworked TimerRangeV3 with movement simulation, OnlyWhileKillAura and PreAimRange
+-reworked TimeManipulation timer range with Threshold and MaxTargetHurtTime
+-KillAura TimerRangeFix now also works with TimeManipulation and snaps to the full hitbox
+-improved rendering performance for Blur, Shadow, ESP, StorageESP, BedPlates, 2DItems, name tags, items and text
+-Scaffold, FastPlace AutoSwap, AutoEagle and AirPlace Fly now take blocks from the rightmost hotbar slot first
+-improved jump timing in Velocity Legit
+-fixed Scaffold diagonal godbridge drifting off its line
+-fixed Ping player model ESP not moving smoothly
+-fixed missing sounds when an incomplete assets folder was present
+-removed CustomName module and command
+-added Solid ClickGUI style with fast opaque surfaces and no blur
+-updated ClickGui Style setting to Modern/Solid (Classic kept as alias)
+-added custom glass PNG icon overrides for module and HUD browser icons
+-increased AddHudBrowser icon size and added solid surfaces for QuickMenu, LauncherBar and panels
+
 3.2.5 (23.12.2026):
 -updated base to OpenAugustus+ b4.23.6 with all b4.23.5 and b4.23.6 fixes
 -added Style setting to ClickGui with Modern and Classic options

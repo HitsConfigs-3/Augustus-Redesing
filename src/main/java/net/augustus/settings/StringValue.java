@@ -1,6 +1,7 @@
 package net.augustus.settings;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,7 +35,14 @@ public class StringValue extends Setting {
    private final DropdownFloatingPopup.Source dropdownSource = new DropdownFloatingPopup.Source() {
       @Override
       public List<String> getOptions() {
-         return StringValue.this.options != null ? Arrays.asList(StringValue.this.options) : Arrays.asList();
+         if (StringValue.this.options == null) {
+            return Arrays.asList();
+         }
+         List<String> labels = new ArrayList<>(StringValue.this.options.length);
+         for (String option : StringValue.this.options) {
+            labels.add(option == null ? null : SettingNameManager.displayOption(StringValue.this, option));
+         }
+         return labels;
       }
 
       @Override
@@ -91,7 +99,21 @@ public class StringValue extends Setting {
    private void updateLabelWidth() {
       if (this.consumeLabelDirty(this.labelWidth == -1)) {
          this.labelWidth = (int)FontManager.interSemiBold.getStringWidth(this.getFormattedDisplayName());
+         if (this.options != null) {
+            this.applyOptions(this.options);
+         }
       }
+   }
+
+   private String[] getDisplayOptions() {
+      if (this.options == null) {
+         return null;
+      }
+      String[] labels = new String[this.options.length];
+      for (int i = 0; i < this.options.length; i++) {
+         labels[i] = this.options[i] == null ? null : SettingNameManager.displayOption(this, this.options[i]);
+      }
+      return labels;
    }
 
    public StringValue(Module module, String str, String str2, String[] strings) {
@@ -159,7 +181,7 @@ public class StringValue extends Setting {
                dropY,
                dropW,
                24.0F,
-               this.getSelectedValue(),
+               SettingNameManager.displayOption(this, this.getSelectedValue()),
                n,
                n2,
                host,
@@ -171,7 +193,8 @@ public class StringValue extends Setting {
          return;
       }
 
-      float groupW = this.modeSelector.measureSingleRowWidth(this.options);
+      String[] displayOptions = this.getDisplayOptions();
+      float groupW = this.modeSelector.measureSingleRowWidth(displayOptions);
       float maxSingleRowW = Math.min(440.0F, cardW * 0.50F);
       if (groupW > 0.0F && groupW <= maxSingleRowW) {
          ModernSettingsPanel.CardMetrics m = ModernSettingsPanel.drawSettingCard(
@@ -196,11 +219,20 @@ public class StringValue extends Setting {
          this.lastControlX = gx;
          this.lastControlW = groupW;
          if (flag) {
-            this.modeSelector.renderConnectedSingle(gx, gy, 24.0F, this.options, this.getSelectedValue(), true, n, n2);
+            this.modeSelector.renderConnectedSegments(
+               gx,
+               gy,
+               24.0F,
+               displayOptions,
+               idx -> this.options != null && idx >= 0 && idx < this.options.length && this.options[idx] != null && this.options[idx].equals(this.getSelectedValue()),
+               true,
+               n,
+               n2
+            );
          }
       } else {
          float bodyW = Math.max(160.0F, cardW - ModernSettingsPanel.CARD_PAD_X * 2.0F);
-         int bodyH = this.modeSelector.measureWrappedHeight(bodyW, this.options);
+         int bodyH = this.modeSelector.measureWrappedHeight(bodyW, displayOptions);
          ModernSettingsPanel.CardMetrics m = ModernSettingsPanel.drawStackedCard(
             n3,
             n4,
@@ -208,7 +240,7 @@ public class StringValue extends Setting {
             label,
             this.getDescription(),
             this.shouldShowInlineDescription(),
-            this.getSelectedValue(),
+            SettingNameManager.displayOption(this, this.getSelectedValue()),
             bodyH,
             false,
             false,
@@ -227,7 +259,7 @@ public class StringValue extends Setting {
             bx,
             by,
             bodyW,
-            this.options,
+            displayOptions,
             idx -> this.options != null && idx >= 0 && idx < this.options.length && this.options[idx] != null && this.options[idx].equals(this.getSelectedValue()),
             flag,
             n,
@@ -238,7 +270,7 @@ public class StringValue extends Setting {
 
    @Override
    public void randomize() {
-      if (!this.getDisplayName().contains("Point selection mode") && this.options != null && this.options.length > 0) {
+      if (!this.getBaseDisplayName().contains("Point selection mode") && this.options != null && this.options.length > 0) {
          this.setSelectedValue(this.options[ThreadLocalRandom.current().nextInt(this.options.length)]);
       }
    }
@@ -278,7 +310,7 @@ public class StringValue extends Setting {
 
       for (String str : strings) {
          if (str != null) {
-            this.optionWidthCache.put(str, (int)FontManager.consolas30Booleans.getStringWidth(str));
+            this.optionWidthCache.put(str, (int)FontManager.consolas30Booleans.getStringWidth(SettingNameManager.displayOption(this, str)));
          }
       }
    }

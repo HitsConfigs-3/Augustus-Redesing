@@ -88,13 +88,13 @@ render:
       style: |
         Selects the ClickGui look:
         - Modern: The Augustus Redesing glass look
-        - Classic: The original Augustus look
+        - Solid: Fast opaque solid surfaces without blur
       sorting: |
         Sorts modules in ClickGui categories:
         - Random: Modules in their initialization order
         - Length: Modules sorted by text length descending
         - Alphabet: Modules sorted alphabetically
-      germanmode: Every module name is in German
+      language: Selects the ClickGui and settings language (English, German or Russian)
       openininventory: Allows opening the ClickGui even when an inventory screen is open
       clickguiblur: Add the blur effect to ClickGui. Only works if Blur module is
         enabled
@@ -434,6 +434,11 @@ render:
         - Amogus: Alternative logo image
         - Logo: Alternative logo variant
         - Fanart: Community fanart logo
+        - Redesing: Info pill bar with client name, version, ping, FPS, head, nickname and time
+      elements: Selects which pills are shown in Redesing HUD mode
+      font: Selects the font used by Redesing HUD mode
+      infocolor: Sets the info text color in Redesing HUD mode
+      pillroundfactor: Sets the corner radius of Redesing HUD pills
       side: Determines which side of the screen the HUD is aligned to (Left or Right)
       casing: |
         Controls the text casing for Simple mode:

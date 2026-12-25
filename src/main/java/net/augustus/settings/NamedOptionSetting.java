@@ -41,6 +41,9 @@ public class NamedOptionSetting extends Setting {
    private void updateLabelWidth() {
       if (this.consumeLabelDirty(this.labelWidth == -1)) {
          this.labelWidth = (int)FontManager.interSemiBold.getStringWidth(this.getFormattedDisplayName());
+         if (this.options != null) {
+            this.applyOptions(this.options);
+         }
       }
    }
 
@@ -50,7 +53,7 @@ public class NamedOptionSetting extends Setting {
       }
       String[] names = new String[this.options.length];
       for (int i = 0; i < this.options.length; i++) {
-         names[i] = this.options[i] != null ? this.options[i].getDisplayName() : "";
+         names[i] = this.options[i] != null ? SettingNameManager.displayOption(this, this.options[i].getDisplayName()) : "";
       }
       return names;
    }
@@ -83,7 +86,7 @@ public class NamedOptionSetting extends Setting {
       String label = this.getFormattedDisplayName();
       float cardW = ModernSettingsPanel.resolveCardWidth(n3, n5);
       String[] names = this.getOptionNamesArray();
-      String selectedName = this.selectedOption != null ? this.selectedOption.getDisplayName() : "";
+      String selectedName = this.selectedOption != null ? SettingNameManager.displayOption(this, this.selectedOption.getDisplayName()) : "";
 
       float groupW = this.modeSelector.measureSingleRowWidth(names);
       float maxSingleRowW = Math.min(440.0F, cardW * 0.50F);
@@ -158,7 +161,7 @@ public class NamedOptionSetting extends Setting {
 
    @Override
    public void randomize() {
-      if (!this.getDisplayName().contains("Point selection mode") && this.options != null && this.options.length > 0) {
+      if (!this.getBaseDisplayName().contains("Point selection mode") && this.options != null && this.options.length > 0) {
          this.setSelectedOption(this.options[ThreadLocalRandom.current().nextInt(this.options.length)]);
       }
    }
@@ -203,7 +206,7 @@ public class NamedOptionSetting extends Setting {
          if (enumSettingOption != null) {
             String displayName2 = enumSettingOption.getDisplayName();
             if (displayName2 != null) {
-               this.optionWidthCache.put(displayName2, (int)FontManager.consolas30Booleans.getStringWidth(displayName2));
+               this.optionWidthCache.put(displayName2, (int)FontManager.consolas30Booleans.getStringWidth(SettingNameManager.displayOption(this, displayName2)));
             }
          }
       }

@@ -47,7 +47,7 @@ public class MultiOptionSetting extends Setting {
          List<SelectableOption> visible = this.getVisibleOptions();
          List<String> names = new ArrayList<>(visible.size());
          for (SelectableOption opt : visible) {
-            names.add(opt.getName());
+            names.add(SettingNameManager.displayOption(MultiOptionSetting.this, opt.getName()));
          }
          return names;
       }
@@ -140,7 +140,7 @@ public class MultiOptionSetting extends Setting {
                if (selectableOption.isVisible()) {
                   String name = selectableOption.getName();
                   if (!name.isEmpty()) {
-                     int stringWidth = (int)this.renderFont.getStringWidth(name);
+                     int stringWidth = (int)this.renderFont.getStringWidth(SettingNameManager.displayOption(this, name));
                      renderX2 = (float)(n + stringWidth);
                      String str2;
                      if (i < this.options.length - 1) {
@@ -164,7 +164,7 @@ public class MultiOptionSetting extends Setting {
                         break;
                      }
 
-                     n += (int)this.renderFont.getStringWidth(name);
+                     n += (int)this.renderFont.getStringWidth(SettingNameManager.displayOption(this, name));
                      if (i < this.options.length - 1) {
                         String str4 = ", ";
                         n += (int)this.renderFont.getStringWidth(str4);
@@ -285,16 +285,16 @@ public class MultiOptionSetting extends Setting {
             if (opt != null && opt.isVisible() && opt.getName() != null && !opt.getName().isEmpty()) {
                visibleCount++;
                if (opt.isSelected()) {
-                  selectedNames.add(opt.getName());
+                  selectedNames.add(SettingNameManager.displayOption(this, opt.getName()));
                }
             }
          }
       }
       if (selectedNames.isEmpty()) {
-         return "None";
+         return SettingNameManager.translate("None");
       }
       if (visibleCount > 2 && selectedNames.size() == visibleCount) {
-         return "All (" + visibleCount + ")";
+         return SettingNameManager.translate("All") + " (" + visibleCount + ")";
       }
       if (selectedNames.size() <= 2) {
          return String.join(", ", selectedNames);

@@ -125,8 +125,7 @@ public class LegitVelocityMode extends VelocityMode implements MoveInputListener
 
       this.tickCounter.increment();
       if (!this.canApplyVelocity()) {
-         double fallDistance = (double)mc.thePlayer.fallDistance;
-         this.fallDistanceHistory.add(fallDistance);
+         this.fallDistanceHistory.add(mc.thePlayer.fallDistance);
       } else {
          if (this.debug.getValue()
             && !mc.thePlayer.onGround
@@ -187,7 +186,7 @@ public class LegitVelocityMode extends VelocityMode implements MoveInputListener
    private boolean canPerformLegitJump() {
       return mc.thePlayer.isSprinting()
          && (mc.isNotInGui() || this.jumpInInv.getValue())
-         && (this.fallDistanceHistory.max() < this.fallDistanceLegit.getValue() || !this.checkFallDamageLegit.getValue())
+//         && (this.fallDistanceHistory.max() < this.fallDistanceLegit.getValue() || !this.checkFallDamageLegit.getValue())
          && !mc.thePlayer.isBurning()
          && mc.thePlayer.onGround
          && this.passesPotionChecks();

@@ -40,7 +40,7 @@ import org.lwjgl.opengl.GL11;
 public final class ConfigHubView {
    private enum Page { LIBRARY, MORE, DELETE, COMPARE, HISTORY }
    private enum Action {
-      FAVORITES("Favorites", LucideIcon.STAR), CREATE("Create", LucideIcon.PLUS),
+      FAVORITES("Favorites", LucideIcon.STAR), ONLINE("Online", LucideIcon.GLOBE), CREATE("Create", LucideIcon.PLUS),
       IMPORT("Import", LucideIcon.CLIPBOARD), FOLDER("Folder", LucideIcon.FOLDER),
       REFRESH("Refresh", LucideIcon.REFRESH_CW), UNLOAD("Unload", LucideIcon.CLOSE),
       LOAD("Load", LucideIcon.UPLOAD), SAVE("Save", LucideIcon.DOWNLOAD),
@@ -74,6 +74,7 @@ public final class ConfigHubView {
    private String query = "";
    private String subject;
    private boolean favorites;
+   private boolean online;
    private boolean focused;
    private long cursor;
    private int offset, left, right, top, bottom, mx, my;
@@ -191,40 +192,45 @@ public final class ConfigHubView {
    private void drawLibraryHeader(int width) {
       int action = width >= 530 ? 90 : width >= 380 ? 67 : 36;
       int fav = width >= 580 ? 112 : 34;
-      int inputWidth = width - 2 * action - fav - 21;
-      search.renderString(left, 66, inputWidth, 28, query, focused, inputWidth < 250 ? "Search…" : "Search name or author",
+      int onlineW = width >= 580 ? 104 : 34;
+      int inputWidth = width - 2 * action - fav - onlineW - 28;
+      search.renderString(left, 66, inputWidth, 28, query, focused, inputWidth < 250 ? "Search\u2026" : "Search name or author",
          LucideIcon.SEARCH, true, mx, my, cursor, FontManager.interMedium);
-      button(Action.FAVORITES, right - 2 * action - fav - 14, 66, fav, true);
-      button(Action.IMPORT, right - 2 * action - 7, 66, action, true);
-      button(Action.CREATE, right - action, 66, action, Augustus.getInstance().isConfigEditingEnabled());
+      button(Action.ONLINE, right - 2 * action - fav - onlineW - 21, 66, onlineW, true);
+      button(Action.FAVORITES, right - 2 * action - fav - 14, 66, fav, !online);
+      button(Action.IMPORT, right - 2 * action - 7, 66, action, !online);
+      button(Action.CREATE, right - action, 66, action, !online && Augustus.getInstance().isConfigEditingEnabled());
 
       String filter = query.trim().toLowerCase(Locale.ROOT);
       rows.clear();
-      for (AbstractConfigListItem item : panel.userConfigs) {
-         if (favorites && !data.favorite(item.getConfigName())) continue;
+      for (AbstractConfigListItem item : (online ? panel.onlineConfigs : panel.userConfigs)) {
+         if (!online && favorites && !data.favorite(item.getConfigName())) continue;
          if (filter.isEmpty() || item.getConfigName().toLowerCase(Locale.ROOT).contains(filter)
             || item.getAuthor().toLowerCase(Locale.ROOT).contains(filter)) rows.add(item);
       }
       String active = ConfigAutosave.getActiveName();
       int tool = width >= 630 ? 88 : 32;
       button(Action.REFRESH, right - tool, 105, tool, !refreshing());
-      button(Action.FOLDER, right - tool * 2 - 6, 105, tool, true);
+      button(Action.FOLDER, right - tool * 2 - 6, 105, tool, !online);
       int toolsLeft = right - tool * 2 - 6;
-      if (active != null) {
+      if (active != null && !online) {
          toolsLeft -= 86;
          button(Action.UNLOAD, toolsLeft, 105, 80, true);
       }
-      String count = refreshing() ? "Refreshing…" : rows.size() + (rows.size() == 1 ? " profile" : " profiles");
-      String state = active == null ? "" : "   ·   Active: " + active + (ConfigAutosave.isDirty() ? " *" : "");
+      String count = refreshing() ? "Refreshing\u2026" : rows.size() + (online ? (rows.size() == 1 ? " online profile" : " online profiles") : (rows.size() == 1 ? " profile" : " profiles"));
+      String state = online || active == null ? "" : "   \u00b7   Active: " + active + (ConfigAutosave.isDirty() ? " *" : "");
       text(FontManager.interMedium, count + state, left + 2, 105, toolsLeft - left - 9, 28, UiTheme.TEXT_SECONDARY);
    }
 
    private boolean refreshing() {
+      if (online) {
+         return panel.onlineDownloadFuture != null && !panel.onlineDownloadFuture.isDone();
+      }
       return panel.refreshFuture != null && !panel.refreshFuture.isDone();
    }
 
    private AbstractConfigListItem selection() {
-      AbstractConfigListItem selected = panel.getSelectedConfig();
+      AbstractConfigListItem selected = online ? panel.getSelectedOnlineConfig() : panel.getSelectedConfig();
       return selected != null && rows.contains(selected) ? selected : null;
    }
 
@@ -235,6 +241,7 @@ public final class ConfigHubView {
       for (int i = 0; i < actions.length; i++) {
          Action action = actions[i];
          boolean enabled = selected != null && !pending && !refreshing();
+         if (online) enabled = action == Action.LOAD && selected != null && !pending && !refreshing();
          if (action == Action.SAVE) enabled &= Augustus.getInstance().isConfigEditingEnabled();
          int x = left + (w + 6) * i;
          button(action, x, y, i == 4 ? right - x : w, enabled || action == Action.BACK);
@@ -246,7 +253,7 @@ public final class ConfigHubView {
       visible.add(action);
       b.setEnabled(enabled);
       ModernButton.Variant variant = ModernButton.Variant.GLASS;
-      if (action == Action.CREATE || action == Action.LOAD || action == Action.FAVORITES && favorites) variant = ModernButton.Variant.PRIMARY;
+      if (action == Action.CREATE || action == Action.LOAD || action == Action.ONLINE && online || action == Action.FAVORITES && favorites) variant = ModernButton.Variant.PRIMARY;
       if (action == Action.CONFIRM || action == Action.DELETE) variant = ModernButton.Variant.DANGER;
       float labelWidth = FontManager.interMedium.getStringWidth(action.label);
       boolean iconOnly = labelWidth + 8 > w;
@@ -259,6 +266,8 @@ public final class ConfigHubView {
          if (action == Action.LINK) return "Upload the saved profile to a public host";
          if (action == Action.CODE) return "Copy a share code without uploading";
          if (action == Action.SAVE) return "Save current settings to the selected profile";
+         if (action == Action.ONLINE) return online ? "Show local profiles" : "Show online configs";
+         if (action == Action.REFRESH) return online ? "Download the latest online configs" : "Rescan local profiles";
          return action.label;
       }
       return null;
@@ -272,7 +281,8 @@ public final class ConfigHubView {
       offset = Math.max(Math.min(0, height - content), Math.min(0, offset));
       if (count == 0 || pending || failure != null) {
          String hint = page == Page.COMPARE ? "No differences found." : page == Page.HISTORY ? "No backups yet. Save a change to create one."
-            : refreshing() ? "Reading profiles…" : !query.isEmpty() || favorites ? "No matches. Clear search or favorites."
+            : refreshing() ? "Reading profiles…" : online ? (!query.isEmpty() ? "No matches." : "Press Refresh to download online configs.")
+            : !query.isEmpty() || favorites ? "No matches. Clear search or favorites."
             : "Create a profile or import a shared code.";
          text(FontManager.interMedium, failure != null ? failure : pending ? "Working…" : hint,
             left + 8, top, width - 16, Math.min(height, 66), failure == null ? UiTheme.TEXT_SECONDARY : UiTheme.DANGER_ACCENT);
@@ -308,17 +318,18 @@ public final class ConfigHubView {
 
    private void drawProfile(AbstractConfigListItem item, int y, int w, boolean hot) {
       String name = item.getConfigName();
-      boolean selected = item == panel.getSelectedConfig();
-      boolean active = name.equalsIgnoreCase(ConfigAutosave.getActiveName());
+      boolean selected = item == (online ? panel.getSelectedOnlineConfig() : panel.getSelectedConfig());
+      boolean active = !online && name.equalsIgnoreCase(ConfigAutosave.getActiveName());
       surface(y, w, hot, selected);
-      int star = data.favorite(name) ? 0xFFFFCC65 : hot && mx < left + 38 ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_MUTED;
-      LucideIcon.STAR.drawCentered(left + 20, y + 22, 16, ClickGuiScreen.fadeArgb(star));
+      int icon = online ? UiTheme.accentSoftGlow()
+         : (data.favorite(name) ? 0xFFFFCC65 : hot && mx < left + 38 ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_MUTED);
+      (online ? LucideIcon.GLOBE : LucideIcon.STAR).drawCentered(left + 20, y + 22, 16, ClickGuiScreen.fadeArgb(icon));
       int available = w - 54 - (active ? 76 : 0);
       text(FontManager.interSemiBold, name, left + 41, y + 3, available, 21, UiTheme.TEXT_PRIMARY);
       String author = item.getAuthor();
       String updated = item.getUpdated();
       String detail = author.isEmpty() ? updated : updated.isEmpty() ? author : author + "   ·   " + updated;
-      text(FontManager.interSmall, detail.isEmpty() ? "Local profile" : detail, left + 41, y + 22, available, 18, UiTheme.TEXT_SECONDARY);
+      text(FontManager.interSmall, detail.isEmpty() ? (online ? "Online profile" : "Local profile") : detail, left + 41, y + 22, available, 18, UiTheme.TEXT_SECONDARY);
       if (active) {
          LucideIcon.CIRCLE_CHECK.drawCentered(left + w - 66, y + 22, 14, ClickGuiScreen.fadeArgb(UiTheme.enabledColor()));
          text(FontManager.interSmall, "Active", left + w - 54, y, 52, ROW - 5, UiTheme.enabledColor());
@@ -366,7 +377,8 @@ public final class ConfigHubView {
       int index = at / ROW;
       if (library() && index < rows.size()) {
          AbstractConfigListItem item = rows.get(index);
-         if (x < left + 38) favorite(item.getConfigName());
+         if (online) panel.setSelectedOnlineConfig(item);
+         else if (x < left + 38) favorite(item.getConfigName());
          else panel.setSelectedConfig(item);
       } else if (page == Page.HISTORY && index < history.size()) {
          copy(subject, history.get(index));
@@ -383,10 +395,27 @@ public final class ConfigHubView {
 
    private void act(Action action) {
       AbstractConfigListItem selected = selection();
+      if (action == Action.ONLINE) {
+         online = !online;
+         favorites = false;
+         resetScroll();
+         return;
+      }
+      if (action == Action.REFRESH) {
+         if (online) panel.downloadOnlineConfigs();
+         else panel.refreshConfigsAsync();
+         return;
+      }
+      if (action == Action.LOAD && online) {
+         if (selected != null && !refreshing() && !pending) panel.loadSelectedOnlineConfig();
+         return;
+      }
+      if (online && action != Action.BACK && action != Action.CANCEL) {
+         return;
+      }
       switch (action) {
          case CREATE: clearFilters(); panel.openCreateConfigScreen(); return;
          case IMPORT: clearFilters(); panel.beginShareImport(); return;
-         case REFRESH: panel.refreshConfigsAsync(); return;
          case FOLDER: panel.openConfigsFolder(); return;
          case UNLOAD: panel.unloadCurrentConfig(); return;
          case FAVORITES: favorites = !favorites; resetScroll(); return;

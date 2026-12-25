@@ -5,6 +5,7 @@ import net.augustus.ClientManagers;
 import net.augustus.clickgui.ClickGuiWindow;
 import net.augustus.clickgui.CreateConfigScreen;
 import net.augustus.config.ConfigAutosave;
+import net.augustus.config.ConfigManager;
 import net.augustus.config.ModuleConfigStorage;
 import net.augustus.config.share.ConfigShareCodec;
 import net.augustus.config.share.ConfigShareImportScreen;
@@ -35,8 +36,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -79,7 +82,9 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    private static final String RESERVED_FILE_NAMES = "|CON|PRN|AUX|NUL|COM1|COM2|COM3|COM4|COM5|COM6|COM7|COM8|COM9|LPT1|LPT2|LPT3|LPT4|LPT5|LPT6|LPT7|LPT8|LPT9|";
 
    public final CopyOnWriteArrayList<AbstractConfigListItem> userConfigs = new CopyOnWriteArrayList<>();
+   public final CopyOnWriteArrayList<AbstractConfigListItem> onlineConfigs = new CopyOnWriteArrayList<>();
    private final SmoothScrollBar userConfigsScrollBar = new SmoothScrollBar();
+   private final SmoothScrollBar onlineConfigsScrollBar = new SmoothScrollBar();
    private final CustomFontUtil itemFont = FontManager.interSemiBold;
    private final CustomFontUtil headerFont = FontManager.interBold;
    private final ModernButton createButton = new ModernButton();
@@ -91,6 +96,10 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    private final ModernButton shareButton = new ModernButton();
    private final ModernButton importButton = new ModernButton();
    private int userConfigsScrollOffset = 0;
+   private int onlineConfigsScrollOffset = 0;
+   private boolean onlineTab = false;
+   private volatile String selectedOnlineConfigName;
+   public CompletableFuture<Boolean> onlineDownloadFuture;
    // Tracked by name: list entries are recreated whenever a config file changes (file watcher, refresh, save),
    // so holding on to the item object made the highlight silently disappear after such a rebuild.
    private volatile String selectedConfigName;
@@ -134,6 +143,49 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       } catch (Exception ignored) {
       }
       this.sortUserConfigs();
+   }
+
+   private void scanOnlineConfigDirectory() {
+      List<AbstractConfigListItem> items = new ArrayList<>();
+      try {
+         File[] files = new File(ConfigManager.ONLINE_CONFIGS_DIRECTORY).listFiles(file -> !file.isDirectory() && file.getName().endsWith(".json"));
+         if (files != null) {
+            for (File file : files) {
+               String name = file.getName().substring(0, file.getName().length() - 5);
+               String[] info = Augustus.getInstance().getConfigManager().moduleConfigStorage.getConfigHeaderInfo(name, "onlineConfigs");
+               items.add(new AbstractConfigListItem(name, info == null ? "" : info[info.length - 1], info == null ? "" : info[1], info == null ? "" : info[2], false) {
+                  @Override
+                  public void loadConfig() {
+                     Augustus.getInstance().getConfigManager().snapshotAll();
+                     Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(this.getConfigName(), "onlineConfigs");
+                  }
+               });
+            }
+         }
+      } catch (Exception ignored) {
+      }
+      items.sort(Comparator.comparing(item -> item.getConfigName().toLowerCase(Locale.ROOT)));
+      this.onlineConfigs.clear();
+      this.onlineConfigs.addAll(items);
+   }
+
+   public void downloadOnlineConfigs() {
+      if (this.onlineDownloadFuture != null && !this.onlineDownloadFuture.isDone()) {
+         notifyConfigStatus("The download is still running...", NotificationLevel.INFO);
+         return;
+      }
+
+      notifyConfigStatus("Started online configs download...", NotificationLevel.INFO);
+      this.onlineDownloadFuture = CompletableFuture.supplyAsync(ConfigManager::downloadOnlineConfigs);
+      this.onlineDownloadFuture.thenAccept(success -> {
+         this.reloadAllConfigs();
+         PacketThreadUtil.runOnMainThreadImmediate(
+            () -> notifyConfigStatus(
+               success ? "Finished online configs download." : "Failed to download online configs.",
+               success ? NotificationLevel.INFO : NotificationLevel.ERROR
+            )
+         );
+      });
    }
 
    private void onLocalConfigFileModified(File file) {
@@ -290,7 +342,18 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          1.0
       );
 
-      this.headerFont.drawVerticallyCenteredString("Local Configs", 16.0, 34.0, 44.0, faded(UiTheme.TEXT_PRIMARY));
+      float localTabW = this.headerFont.getStringWidth("Local Configs");
+      float onlineTabX = 16.0F + localTabW + 18.0F;
+      float onlineTabW = this.headerFont.getStringWidth("Online Configs");
+      this.headerFont.drawVerticallyCenteredString(
+         "Local Configs", 16.0, 34.0, 44.0, faded(!this.onlineTab ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_MUTED)
+      );
+      this.headerFont.drawVerticallyCenteredString(
+         "Online Configs", (double)onlineTabX, 34.0, 44.0, faded(this.onlineTab ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_MUTED)
+      );
+      float activeTabX = this.onlineTab ? onlineTabX : 16.0F;
+      float activeTabW = this.onlineTab ? onlineTabW : localTabW;
+      GlassRenderer.drawRoundedRect(activeTabX, 78.0F, activeTabW, 2.0F, 1.0F, faded(this.onlineTab ? UiTheme.accentColor() : UiTheme.accentSoftGlow()));
       this.drawAutosaveStatus((float)listWidth);
 
       RenderUtil.scissorRectScaled(
@@ -302,6 +365,10 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       );
 
       int bottomLimit = this.getHeight() - this.cornerRadius;
+      List<AbstractConfigListItem> displayedConfigs = this.onlineTab ? this.onlineConfigs : this.userConfigs;
+      SmoothScrollBar activeScrollBar = this.onlineTab ? this.onlineConfigsScrollBar : this.userConfigsScrollBar;
+      int activeScrollOffset = this.onlineTab ? this.onlineConfigsScrollOffset : this.userConfigsScrollOffset;
+      String activeSelectedName = this.onlineTab ? this.selectedOnlineConfigName : this.selectedConfigName;
       boolean fadeCaptured = ScrollFadeCompositor.beginRegion(
          (float)(this.getX() + this.cornerRadius), 90.0F + (float)this.getY(), (float)(listWidth - this.cornerRadius - 3), (float)(bottomLimit - 90)
       );
@@ -309,14 +376,15 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       int itemAreaWidth = listWidth - 28;
       int itemHeight = 32;
       try {
-         for (AbstractConfigListItem item : this.userConfigs) {
+         for (AbstractConfigListItem item : displayedConfigs) {
             int itemX = 14;
-            int itemY = 92 + offsetY + this.userConfigsScrollOffset;
+            int itemY = 92 + offsetY + activeScrollOffset;
             if (itemY + itemHeight >= 80 && itemY <= bottomLimit + 10) {
-               boolean isSelected = item.getConfigName().equals(this.selectedConfigName);
+               boolean isSelected = item.getConfigName().equals(activeSelectedName);
                boolean rowHover = RenderUtil.isHovered((float)itemX, (float)itemY, (float)itemAreaWidth, (float)itemHeight, mouseX, mouseY);
-               float selT = UiAnimation.smoothState("csp_sel_" + item.getConfigName(), isSelected ? 1.0F : 0.0F, 16.0F);
-               float hovT = UiAnimation.smoothState("csp_hov_" + item.getConfigName(), rowHover ? 1.0F : 0.0F, 16.0F);
+               String animKey = (this.onlineTab ? "csp_online_" : "csp_") + item.getConfigName();
+               float selT = UiAnimation.smoothState("csp_sel_" + animKey, isSelected ? 1.0F : 0.0F, 16.0F);
+               float hovT = UiAnimation.smoothState("csp_hov_" + animKey, rowHover ? 1.0F : 0.0F, 16.0F);
                int border = UiTheme.lerpArgb(UiTheme.GLASS_BORDER, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 225), Math.max(selT, hovT * 0.75F));
                GlassRenderer.drawGlassCardWithHover((float)itemX, (float)itemY, (float)itemAreaWidth, (float)itemHeight, UiTheme.CARD_RADIUS, hovT, selT, 0.0F, 0.0F, (float)mouseX, (float)mouseY, faded(UiTheme.accentColor()), faded(border), UiTheme.BORDER_THICKNESS);
                if (selT > 0.05F) {
@@ -328,18 +396,23 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          }
       } finally {
          if (fadeCaptured) {
-            float topFade = this.userConfigsScrollOffset < -4 ? 12.0F : 0.0F;
-            float bottomFade = (92 + offsetY + this.userConfigsScrollOffset) > bottomLimit ? 22.0F : 0.0F;
+            float topFade = activeScrollOffset < -4 ? 12.0F : 0.0F;
+            float bottomFade = (92 + offsetY + activeScrollOffset) > bottomLimit ? 22.0F : 0.0F;
             ScrollFadeCompositor.endAndComposite(
                (float)this.cornerRadius, 90.0F, (float)(listWidth - this.cornerRadius - 3), (float)(bottomLimit - 90), topFade, bottomFade
             );
          }
       }
 
-      this.userConfigsScrollBar.drawVerticalBar(listWidth - 11, 90, listWidth - 4, bottomLimit, 90 - this.userConfigsScrollOffset, offsetY, faded(UiTheme.accentColor()));
-      this.userConfigsScrollOffset = this.userConfigsScrollBar.updateScrollOffset(
-         offsetY, 90, bottomLimit, this.userConfigsScrollOffset, 0, 90, listWidth, bottomLimit - 90, mouseX, mouseY
+      activeScrollBar.drawVerticalBar(listWidth - 11, 90, listWidth - 4, bottomLimit, 90 - activeScrollOffset, offsetY, faded(UiTheme.accentColor()));
+      activeScrollOffset = activeScrollBar.updateScrollOffset(
+         offsetY, 90, bottomLimit, activeScrollOffset, 0, 90, listWidth, bottomLimit - 90, mouseX, mouseY
       );
+      if (this.onlineTab) {
+         this.onlineConfigsScrollOffset = activeScrollOffset;
+      } else {
+         this.userConfigsScrollOffset = activeScrollOffset;
+      }
 
       RenderUtil.scissorRectScaled(
          (float)(this.getX() + listWidth + 3),
@@ -355,7 +428,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       this.loadButton.render(btnX, 82.0F, btnW, 28.0F, "Load", LucideIcon.UPLOAD, ModernButton.Variant.GLASS, mouseX, mouseY);
       this.saveButton.render(btnX, 118.0F, btnW, 28.0F, "Save", LucideIcon.DOWNLOAD, ModernButton.Variant.GLASS, mouseX, mouseY);
       this.folderButton.render(btnX, 154.0F, btnW, 28.0F, "Folder", LucideIcon.FOLDER, ModernButton.Variant.GLASS, mouseX, mouseY);
-      this.refreshButton.render(btnX, 190.0F, btnW, 28.0F, "Refresh", LucideIcon.REFRESH_CW, ModernButton.Variant.GLASS, mouseX, mouseY);
+      this.refreshButton.render(btnX, 190.0F, btnW, 28.0F, this.onlineTab ? "Download" : "Refresh", this.onlineTab ? LucideIcon.DOWNLOAD : LucideIcon.REFRESH_CW, ModernButton.Variant.GLASS, mouseX, mouseY);
 
       float deleteY = (float)(this.getHeight() - 42);
       // Share/Import continue the same 36 px button column below Refresh, but only when the window is tall
@@ -370,7 +443,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
 
       GL11.glDisable(GL11.GL_SCISSOR_TEST);
       if (this.isMouseOver(0, 0, this.getWidth(), bottomLimit, mouseX, mouseY)) {
-         for (AbstractConfigListItem item : this.userConfigs) {
+         for (AbstractConfigListItem item : displayedConfigs) {
             item.renderTooltip();
          }
       }
@@ -391,6 +464,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       if (this.isVisible()) {
          super.mouseReleased(mouseX, mouseY, state);
          this.userConfigsScrollBar.mouseReleased(mouseX, mouseY, state);
+         this.onlineConfigsScrollBar.mouseReleased(mouseX, mouseY, state);
       }
    }
 
@@ -409,18 +483,41 @@ public class ConfigSystemPanel extends ClickGuiWindow {
 
       int listWidth = this.getWidth() * 3 / 4;
 
+      if (mouseButton == 0 && mouseY >= 34 && mouseY <= 82) {
+         float localTabW = this.headerFont.getStringWidth("Local Configs");
+         float onlineTabX = 16.0F + localTabW + 18.0F;
+         float onlineTabW = this.headerFont.getStringWidth("Online Configs");
+         if (mouseX >= 10 && mouseX <= 16.0F + localTabW + 8.0F) {
+            this.onlineTab = false;
+            ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
+            return;
+         }
+         if (mouseX >= onlineTabX - 8.0F && mouseX <= onlineTabX + onlineTabW + 8.0F) {
+            this.onlineTab = true;
+            ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
+            return;
+         }
+      }
+
       if (mouseButton == 0 && Augustus.getInstance().isConfigEditingEnabled() && this.createButton.isHovered(mouseX, mouseY)) {
          ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
          mc.displayGuiScreen(new CreateConfigScreen(Augustus.getInstance().getClickGui()));
       }
 
       AbstractConfigListItem selectedConfig = this.getSelectedConfig();
-      if (mouseButton == 0 && this.loadButton.isHovered(mouseX, mouseY) && selectedConfig != null) {
-         Augustus.getInstance().getConfigManager().snapshotAll();
-         Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(selectedConfig.getConfigName(), "configs");
+      AbstractConfigListItem selectedOnline = this.getSelectedOnlineConfig();
+      if (mouseButton == 0 && this.loadButton.isHovered(mouseX, mouseY)) {
+         if (this.onlineTab && selectedOnline != null) {
+            Augustus.getInstance().getConfigManager().snapshotAll();
+            Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(selectedOnline.getConfigName(), "onlineConfigs");
+         } else if (!this.onlineTab && selectedConfig != null) {
+            Augustus.getInstance().getConfigManager().snapshotAll();
+            Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(selectedConfig.getConfigName(), "configs");
+         }
       }
 
       if (mouseButton == 0
+         && !this.onlineTab
          && Augustus.getInstance().isConfigEditingEnabled()
          && this.saveButton.isHovered(mouseX, mouseY)
          && selectedConfig != null) {
@@ -441,14 +538,18 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       }
 
       if (mouseButton == 0 && this.refreshButton.isHovered(mouseX, mouseY)) {
-         if (this.refreshFuture == null || this.refreshFuture.isDone()) {
-            this.refreshFuture = CompletableFuture.runAsync(this::reloadAllConfigs);
+         if (this.onlineTab) {
+            this.downloadOnlineConfigs();
+         } else {
+            if (this.refreshFuture == null || this.refreshFuture.isDone()) {
+               this.refreshFuture = CompletableFuture.runAsync(this::reloadAllConfigs);
+            }
+            notifyConfigStatus("Refreshing local configs...", NotificationLevel.INFO);
          }
-         notifyConfigStatus("Refreshing local configs...", NotificationLevel.INFO);
          ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
       }
 
-      if (mouseButton == 0 && this.hasRoomForShareActions((float)(this.getHeight() - 42))) {
+      if (mouseButton == 0 && !this.onlineTab && this.hasRoomForShareActions((float)(this.getHeight() - 42))) {
          if (this.shareButton.isHovered(mouseX, mouseY)) {
             this.shareSelectedConfig();
          }
@@ -458,7 +559,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          }
       }
 
-      if (mouseButton == 0 && this.deleteButton.isHovered(mouseX, mouseY) && selectedConfig != null) {
+      if (mouseButton == 0 && !this.onlineTab && this.deleteButton.isHovered(mouseX, mouseY) && selectedConfig != null) {
          String configName = selectedConfig.getConfigName();
          if (this.refreshFuture == null || this.refreshFuture.isDone()) {
             this.refreshFuture = CompletableFuture.runAsync(() -> {
@@ -473,7 +574,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          }
       }
 
-      this.userConfigsScrollBar.mouseClicked(mouseX, mouseY, mouseButton);
+      (this.onlineTab ? this.onlineConfigsScrollBar : this.userConfigsScrollBar).mouseClicked(mouseX, mouseY, mouseButton);
 
       int listLeft = this.getX() + this.cornerRadius;
       int listTop = this.getY() + 90;
@@ -482,10 +583,14 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       boolean inList = this.isMouseWithinBounds(listLeft, listTop, listRight, listBottom, mouseX + this.getX(), mouseY + this.getY());
       if (inList) {
          int rowW = listWidth - 28;
-         int y = 92 + this.userConfigsScrollOffset;
-         for (AbstractConfigListItem item : this.userConfigs) {
+         int y = 92 + (this.onlineTab ? this.onlineConfigsScrollOffset : this.userConfigsScrollOffset);
+         for (AbstractConfigListItem item : (this.onlineTab ? this.onlineConfigs : this.userConfigs)) {
             if (mouseButton == 0 && RenderUtil.isHovered(14.0F, (float)y, (float)rowW, 32.0F, mouseX, mouseY)) {
-               this.selectedConfigName = item.getConfigName();
+               if (this.onlineTab) {
+                  this.selectedOnlineConfigName = item.getConfigName();
+               } else {
+                  this.selectedConfigName = item.getConfigName();
+               }
             }
             item.mouseClicked(mouseX, mouseY, mouseButton);
             y += 38;
@@ -500,6 +605,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
 
    private void reloadAllConfigs() {
       this.scanLocalConfigDirectory();
+      this.scanOnlineConfigDirectory();
    }
 
    @Override
@@ -545,6 +651,33 @@ public class ConfigSystemPanel extends ClickGuiWindow {
 
    public void setSelectedConfig(AbstractConfigListItem item) {
       this.selectedConfigName = item == null ? null : item.getConfigName();
+   }
+
+   public AbstractConfigListItem getSelectedOnlineConfig() {
+      String name = this.selectedOnlineConfigName;
+      if (name == null) {
+         return null;
+      }
+      for (AbstractConfigListItem item : this.onlineConfigs) {
+         if (item.getConfigName().equals(name)) {
+            return item;
+         }
+      }
+      return null;
+   }
+
+   public void setSelectedOnlineConfig(AbstractConfigListItem item) {
+      this.selectedOnlineConfigName = item == null ? null : item.getConfigName();
+   }
+
+   public void loadSelectedOnlineConfig() {
+      AbstractConfigListItem selected = this.getSelectedOnlineConfig();
+      if (selected != null && ConfigAutosave.flush(false)) {
+         Augustus.getInstance().getConfigManager().snapshotAll();
+         Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(selected.getConfigName(), "onlineConfigs");
+      } else if (selected != null) {
+         notifyConfigStatus("Could not save the current profile.", NotificationLevel.ERROR);
+      }
    }
 
    public void openCreateConfigScreen() {
