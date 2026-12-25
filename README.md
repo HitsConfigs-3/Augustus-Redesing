@@ -156,7 +156,6 @@ vertical para comparar perfiles.
 - **Scaffold / bloques**: Scaffold, FastPlace AutoSwap, AutoEagle y AirPlace Fly toman primero el bloque m?s a la derecha de la hotbar; corregido el godbridge diagonal que se desviaba.
 - **Velocity (Legit)**: mejor timing de salto tras recibir un golpe.
 - **Ping / Start**: movimiento suave del modelo en Ping ESP y correcci?n de sonidos cuando faltaba una carpeta de assets incompleta.
-- **Eliminado**: m?dulo y comando `CustomName`.
 - **Interfaz**: nuevo estilo de ClickGui `Solid` con superficies opacas r?pidas y sin blur; iconos de cristal PNG personalizados; iconos m?s grandes en el navegador de HUD; superficies s?lidas en QuickMenu, LauncherBar y paneles.
 
 ## Novedades v3.2.5 (b4.23.6)

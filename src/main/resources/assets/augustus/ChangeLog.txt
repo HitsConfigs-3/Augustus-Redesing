@@ -12,7 +12,6 @@
 -fixed Scaffold diagonal godbridge drifting off its line
 -fixed Ping player model ESP not moving smoothly
 -fixed missing sounds when an incomplete assets folder was present
--removed CustomName module and command
 -added Solid ClickGUI style with fast opaque surfaces and no blur
 -updated ClickGui Style setting to Modern/Solid (Classic kept as alias)
 -added custom glass PNG icon overrides for module and HUD browser icons
