@@ -87,6 +87,7 @@ public final class IconManager implements MC {
 
    /** Where the vendored Tabler SVGs live, and the prefix for their generated textures. */
    private static final String RESOURCE_ROOT = "assets/augustus/icons/tabler/";
+   private static final String GLASS_ROOT = "assets/augustus/icons/glass/";
    private static final String DYNAMIC_ROOT = "dynamic/tabler/";
 
    /** Upper bound on cached textures; the oldest are released when it is exceeded. */
@@ -390,19 +391,22 @@ public final class IconManager implements MC {
       }
 
       try {
-         String svg = svgTextFor(tablerId);
-         if (svg == null) {
-            statMissing++;
-            return null;
-         }
-         BufferedImage image = rasterise(svg, pixelSize);
+         BufferedImage image = loadGlassPng(tablerId);
          if (image == null) {
-            return null;
+            String svg = svgTextFor(tablerId);
+            if (svg == null) {
+               statMissing++;
+               return null;
+            }
+            image = rasterise(svg, pixelSize);
+            if (image == null) {
+               return null;
+            }
          }
          // Area/Box reduction to the device footprint: averages every texel in the target pixel's footprint
          // instead of point-sampling the 4.5x mask through GL_LINEAR. Never upscales past the available mask
          // (which can be capped at MAX_PX on very high GUI scales).
-         image = boxDownAlpha(image, Math.max(1, Math.min(devicePx, pixelSize)));
+         image = boxDownAlpha(image, Math.max(1, Math.min(devicePx, image.getWidth())));
 
          ResourceLocation location = new ResourceLocation("augustus", DYNAMIC_ROOT + tablerId + "_" + pixelSize + "_d");
          DynamicTexture texture = new DynamicTexture(image);
@@ -424,6 +428,23 @@ public final class IconManager implements MC {
          BROKEN.add(tablerId);
          System.err.println("[IconManager] could not rasterise '" + tablerId + "': " + t);
          return null;
+      }
+   }
+
+   private static BufferedImage loadGlassPng(String id) {
+      InputStream in = IconManager.class.getClassLoader().getResourceAsStream(GLASS_ROOT + id + ".png");
+      if (in == null) {
+         return null;
+      }
+      try {
+         return javax.imageio.ImageIO.read(in);
+      } catch (Throwable ignored) {
+         return null;
+      } finally {
+         try {
+            in.close();
+         } catch (Throwable ignored) {
+         }
       }
    }
 

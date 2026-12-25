@@ -267,6 +267,19 @@ public final class UiTheme {
       return TEXT_MUTED;
    }
 
+   public static final int SOLID_BG_WINDOW = 0xFF121216;
+   public static final int SOLID_BG_SIDEBAR = 0xFF0E0E12;
+   public static final int SOLID_BG_PANEL = 0xFF18181E;
+   public static final int SOLID_BG_SURFACE = 0xFF1E1E26;
+   public static final int SOLID_BG_WELL = 0xFF0F0F14;
+   public static final int SOLID_BORDER = 0xFF2B2B36;
+
+   public static boolean isSolidMode() {
+      return ClientManagers.moduleManager != null
+         && ClientManagers.moduleManager.clickGui != null
+         && ClientManagers.moduleManager.clickGui.isSolidStyle();
+   }
+
    public static boolean isBlurActiveWindow() {
       return ClientManagers.moduleManager != null
          && ClientManagers.moduleManager.clickGui != null

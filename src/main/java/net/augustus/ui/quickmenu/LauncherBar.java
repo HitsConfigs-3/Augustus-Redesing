@@ -545,6 +545,9 @@ public final class LauncherBar {
    }
 
    private static float barBlurRadius() {
+      if (UiTheme.isSolidMode()) {
+         return 0.0F;
+      }
       ClickGui cg = ClientManagers.moduleManager != null ? ClientManagers.moduleManager.clickGui : null;
       return cg != null && cg.barBlurIntensity != null ? Math.max(0.0F, (float)cg.barBlurIntensity.getValue()) : 6.0F;
    }
@@ -615,6 +618,15 @@ public final class LauncherBar {
     * straight from the ClickGui bar settings and with zero dark outer contour.
     */
    public static void drawQuickPanelGlass(float x, float y, float w, float h, float radius, float alpha) {
+      if (UiTheme.isSolidMode()) {
+         int solidFill = UiTheme.scaleAlpha(UiTheme.SOLID_BG_PANEL, alpha);
+         int rim = barPanelRimArgb(alpha);
+         if (rim == 0) {
+            rim = UiTheme.scaleAlpha(UiTheme.SOLID_BORDER, alpha);
+         }
+         GlassRenderer.drawRoundedBox(x, y, w, h, radius, solidFill, rim, 1.2F);
+         return;
+      }
       int accent = UiTheme.accentColor();
       float blurR = barBlurRadius();
       int tintArgb = barGlassTintArgb(accent, barDarkness01(), barOpacity01());
@@ -655,7 +667,13 @@ public final class LauncherBar {
       boolean blurAvail = KawaseBlurEngine.isAvailable() && blurR > 0.25F;
 
       int tintArgb = barGlassTintArgb(accent, darkness, opacity);
-      if (blurAvail) {
+      if (UiTheme.isSolidMode()) {
+         int solidFill = UiTheme.scaleAlpha(UiTheme.SOLID_BG_PANEL, shell);
+         int solidBorder = outline01 > 0.005F
+            ? this.fadeAlpha(barOutlineColor(accent), outline01 * shell)
+            : UiTheme.scaleAlpha(UiTheme.SOLID_BORDER, shell);
+         GlassRenderer.drawRoundedBox(this.sx(x), this.sy(y), this.sw(w), this.sw(h), this.sw(r), solidFill, solidBorder, Math.max(1.0F, this.sw(1.4F)));
+      } else if (blurAvail) {
          float sr = this.sw(r);
          KawaseBlurEngine.setNextOuterShadowAlpha(0.0F);
          BlurComponent.drawLiquidGlass(
@@ -792,7 +810,13 @@ public final class LauncherBar {
       float borderAlpha = Math.min(1.0F, outline01 + 0.22F * this.gearHover);
       int tintArgb = barGlassTintArgb(accent, darkness, opacity);
 
-      if (blurAvail) {
+      if (UiTheme.isSolidMode()) {
+         int solidFill = UiTheme.scaleAlpha(UiTheme.SOLID_BG_PANEL, env);
+         int solidBorder = outline01 > 0.005F
+            ? this.fadeAlpha(barOutlineColor(accent), borderAlpha * env)
+            : UiTheme.scaleAlpha(UiTheme.SOLID_BORDER, env);
+         GlassRenderer.drawRoundedBox(this.sx(this.gearX), this.sy(this.gearY + lift), this.sw(this.gearD), this.sw(this.gearD), this.sw(r), solidFill, solidBorder, Math.max(1.0F, this.sw(1.2F)));
+      } else if (blurAvail) {
          float sr = this.sw(r);
          KawaseBlurEngine.setNextOuterShadowAlpha(0.0F);
          BlurComponent.drawLiquidGlass(

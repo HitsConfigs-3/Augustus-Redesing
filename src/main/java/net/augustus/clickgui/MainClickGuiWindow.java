@@ -1161,8 +1161,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // switch has exactly one branch to keep in step with the plain-tint path.
       int sidebarTint;
       if (classicStyle) {
-         int header = ClientManagers.moduleManager.clickGui.headerColor.getColorInt((byte)0);
-         sidebarTint = UiTheme.withAlpha(header, Math.round(180.0F * ClientManagers.moduleManager.clickGui.getSidebarOpacity()));
+         sidebarTint = UiTheme.SOLID_BG_SIDEBAR;
       } else {
          sidebarTint = UiTheme.glassSidebarTintArgb();
       }

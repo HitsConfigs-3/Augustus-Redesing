@@ -198,8 +198,8 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
    public ClickGui() {
        super("ClickGui", "KlickbareGrafischeBenutzeroberfläche", new Color(124, 58, 237), Categorys.RENDER);
       this.generalGroup = new SettingGroup(this, "General", true);
-      this.style = new StringValue(this, "Style", "Modern", new String[]{"Modern", "Classic"}, this.generalGroup);
-      this.style.setDescription("Selects the ClickGui look: Modern is the Redesing glass interface, Classic uses the classic Augustus panels and outline colour.");
+      this.style = new StringValue(this, "Style", "Modern", new String[]{"Modern", "Solid"}, this.generalGroup);
+      this.style.setDescription("Selects the ClickGui look: Modern is the Redesing glass interface, Solid uses fast opaque solid surfaces across the ClickGUI, HUD bar, menu and sheets.");
       this.guiScale = (StringValue)new StringValue(this, "GuiScale", "Large", new String[]{"Small", "Normal", "Large"}, this.generalGroup)
          .withDisplayName("GUI Scale")
          .withChangeListener(VisualsConfigFile::saveNow);
@@ -479,8 +479,13 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
       this.setToggleSoundEnabled(false);
    }
 
+   public boolean isSolidStyle() {
+      String val = this.style.getSelectedValue();
+      return "Solid".equals(val) || "Classic".equals(val);
+   }
+
    public boolean isClassicStyle() {
-      return this.style.getSelectedValue().equals("Classic");
+      return this.isSolidStyle();
    }
 
    public float getTargetGuiScaleFactor() {
@@ -583,6 +588,9 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
    }
 
    public boolean isClickGuiBlurEnabled() {
+      if (this.isSolidStyle()) {
+         return false;
+      }
       return this.clickGui.isBlurSettingEnabled()
          && (ClientManagers.moduleManager.blur.isToggled() || ClientManagers.moduleManager.blur.inScreens.getValue())
          && KawaseBlurEngine.isAvailable();
@@ -698,7 +706,7 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
 
    /** Whether the sidebar draws its own frosted pane instead of a flat tint over the window's glass. */
    public boolean isSidebarGlassEnabled() {
-      return this.sidebarGlass.getValue();
+      return !this.isSolidStyle() && this.sidebarGlass.getValue();
    }
 
    /** Ambient glow radius around the sidebar's pane, in content pixels; 0 when the sidebar is a flat tint. */

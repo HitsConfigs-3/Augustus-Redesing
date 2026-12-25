@@ -570,7 +570,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
             int shadow = clickGui.clickGui.resolveShadowColor(ColorUtil.resolvePassColor(shaderRenderPass, n));
             RenderUtil.drawRoundedRect(0.0F, 0.0F, width2, height2, radius, (byte)1, UiTheme.scaleAlpha(shadow, openAlpha));
          } else {
-            RenderUtil.drawRoundedRect(0.0F, 0.0F, width2, height2, radius, (byte)1, UiTheme.scaleAlpha(n, openAlpha));
+            RenderUtil.drawRoundedRect(0.0F, 0.0F, width2, height2, radius, (byte)1, UiTheme.scaleAlpha(UiTheme.SOLID_BG_WINDOW, openAlpha));
          }
          return;
       }

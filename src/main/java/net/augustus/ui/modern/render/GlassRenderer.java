@@ -680,7 +680,7 @@ public final class GlassRenderer {
     * BlurOptions off" still means "no frosted backdrop".
     */
    private static boolean glassBackdropWanted() {
-      if (ClientManagers.moduleManager == null || ClientManagers.moduleManager.clickGui == null) {
+      if (UiTheme.isSolidMode() || ClientManagers.moduleManager == null || ClientManagers.moduleManager.clickGui == null) {
          return false;
       }
       return ClientManagers.moduleManager.clickGui.isWindowBlurActive()
@@ -850,6 +850,19 @@ public final class GlassRenderer {
       float a = UiAnimation.clamp01(activeT);
       float f = UiAnimation.clamp01(focusT);
       float p = UiAnimation.clamp01(pressT);
+
+      if (UiTheme.isSolidMode()) {
+         int solidFill = UiTheme.lerpArgb(UiTheme.SOLID_BG_SURFACE, accentArgb, a * 0.14F + h * 0.08F + f * 0.10F);
+         if (p > 0.01F) {
+            solidFill = UiTheme.lerpArgb(solidFill, 0xFF09090D, p * 0.22F);
+         }
+         int solidBorder = borderArgb != 0 ? borderArgb : UiTheme.SOLID_BORDER;
+         if (a > 0.04F || f > 0.04F) {
+            solidBorder = UiTheme.lerpArgb(solidBorder, accentArgb, Math.max(a * 0.7F, f * 0.85F));
+         }
+         drawRoundedBox(x, y, width, height, radius, solidFill, solidBorder, borderWidth);
+         return;
+      }
 
       // Subtle violet accent halo ONLY on active / hover / focus — zero muddy dark halo around resting cards
       if (a > 0.04F || h > 0.08F || f > 0.04F) {
@@ -1353,6 +1366,12 @@ public final class GlassRenderer {
       }
 
       float a = UiAnimation.clamp01(globalAlpha);
+      if (UiTheme.isSolidMode()) {
+         int fill = UiTheme.scaleAlpha(UiTheme.SOLID_BG_WINDOW, a);
+         int border = borderArgb != 0 ? UiTheme.scaleAlpha(borderArgb, a) : UiTheme.scaleAlpha(UiTheme.SOLID_BORDER, a);
+         drawRoundedBox(x, y, width, height, topLeft, topRight, bottomRight, bottomLeft, fill, border, borderWidth > 0.0F ? borderWidth : 1.0F);
+         return;
+      }
       // Owns the one-capture-per-frame invariant for the enclosing surface: everything nested in this
       // window (cards, wells, controls) samples the capture taken here.
       GlassBackdrop.beginGlassFrame();
@@ -1452,6 +1471,12 @@ public final class GlassRenderer {
          return;
       }
       float a = UiAnimation.clamp01(globalAlpha);
+      if (UiTheme.isSolidMode()) {
+         int fill = UiTheme.scaleAlpha(UiTheme.SOLID_BG_PANEL, a);
+         int border = borderArgb != 0 ? UiTheme.scaleAlpha(borderArgb, a) : UiTheme.scaleAlpha(UiTheme.SOLID_BORDER, a);
+         drawRoundedBox(x, y, width, height, cornerRadius, fill, border, borderWidth > 0.0F ? borderWidth : 1.0F);
+         return;
+      }
       drawSoftShadow(x, y, width, height, cornerRadius, 14.0F, 5.0F, UiTheme.glassShadowArgb(0.45F * a));
 
       boolean menuBlur = ClientManagers.moduleManager != null

@@ -840,9 +840,16 @@ public final class AddHudBrowser {
       float dy = cy - (dh - ch) * 0.5F;
       float r = 10.0F * u;
 
-      // Translucent body that keeps its depth: the accent rides the border, pill and corner dot.
-      int topFill = UiTheme.lerpArgb(0x700C0B14, accent, 0.04F + 0.08F * ton + 0.05F * hv);
-      int botFill = UiTheme.lerpArgb(0x5C08080E, accent, 0.03F + 0.04F * ton + 0.03F * hv);
+      int topFill;
+      int botFill;
+      if (UiTheme.isSolidMode()) {
+         topFill = UiTheme.lerpArgb(UiTheme.SOLID_BG_SURFACE, accent, 0.04F + 0.12F * ton + 0.06F * hv);
+         botFill = topFill;
+      } else {
+         // Translucent body that keeps its depth: the accent rides the border, pill and corner dot.
+         topFill = UiTheme.lerpArgb(0x700C0B14, accent, 0.04F + 0.08F * ton + 0.05F * hv);
+         botFill = UiTheme.lerpArgb(0x5C08080E, accent, 0.03F + 0.04F * ton + 0.03F * hv);
+      }
       int offBorder = UiTheme.withAlpha(accent, 78 + (int) (52.0F * hv));
       int onBorder = UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.12F + 0.22F * hv);
       GlassRenderer.drawRoundedGradientBox(dx, dy, dw, dh, r,
@@ -869,7 +876,7 @@ public final class AddHudBrowser {
       float pillY = dy + dh - pillH - 4.0F * u;
       float iconCx = dx + dw * 0.5F;
       float iconCy = this.viewMode == 1 ? dy + dh * 0.5F - pillH * 0.55F : dy + dh * 0.36F;
-      float iconSize = Math.min(dw * 0.23F, this.viewMode == 1 ? dh * 0.55F : dh * 0.40F);
+      float iconSize = Math.min(dw * 0.30F, this.viewMode == 1 ? dh * 0.62F : dh * 0.52F);
       if (ton > 0.01F) {
          GlassRenderer.drawRadialGlow(iconCx - iconSize * 1.6F, iconCy - iconSize * 1.6F,
             iconSize * 3.2F, iconSize * 3.2F, iconSize, iconCx, iconCy,

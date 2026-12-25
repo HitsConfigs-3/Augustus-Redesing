@@ -49,6 +49,7 @@ public class GuiIngameHook extends GuiIngame implements MC {
       if (MC.mc.currentScreen instanceof net.augustus.ui.quickmenu.QuickMenuScreen
             && ClientManagers.moduleManager != null
             && ClientManagers.moduleManager.clickGui != null
+            && !ClientManagers.moduleManager.clickGui.isSolidStyle()
             && ClientManagers.moduleManager.clickGui.menuBackdropBlur != null
             && ClientManagers.moduleManager.clickGui.menuBackdropBlur.getValue()) {
          float blurStrength = (float) ClientManagers.moduleManager.clickGui.menuBackdropBlurIntensity.getValue();

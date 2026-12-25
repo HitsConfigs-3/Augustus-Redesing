@@ -331,7 +331,9 @@ public class QuickMenuScreen extends GuiScreen {
          this.drawEdgeVignette(this.openAnim);
          // Capture the backdrop once, before any glass is drawn this frame (the editor's floating toolbar,
          // the launcher and the sheets all reuse this single sample).
-         KawaseBlurEngine.invalidateFrame();
+         if (!UiTheme.isSolidMode()) {
+            KawaseBlurEngine.invalidateFrame();
+         }
          this.sheetTooltip = null;
          this.sheetHoverId = null;
          this.browser.tick();
