@@ -1,5 +1,4 @@
 3.4.5 (25.12.2026):
--updated base to b4.23.9 with selected b4.23.8 and b4.23.9 fixes
 -added Liquid Glass ClickGui style with Dark, Light, Liquid Glass and Tinted Glass themes
 -redesigned Configs with a second sidebar containing all profile actions and underline tabs for Local Configs and Online Configs
 -fixed LegitVelocity FailJump toggle and CheckFallDamage behavior

@@ -152,7 +152,6 @@ vertical para comparar perfiles.
 - **ClickGUI**: nuevo estilo `Liquid Glass` con los temas `Dark`, `Light`, `Liquid Glass` y `Tinted Glass`.
 - **TimeManipulation**: eliminado el ajuste `Tolerance`, que no se utilizaba.
 - **Velocity (Legit)**: `Fail jump` ahora respeta su interruptor y `CheckFallDamage` vuelve a comprobar la distancia de caída.
-- **Base**: actualizada a b4.23.9 con las correcciones seleccionadas de b4.23.8 y b4.23.9.
 
 ## Novedades v3.3.0 (b4.23.7)
 
