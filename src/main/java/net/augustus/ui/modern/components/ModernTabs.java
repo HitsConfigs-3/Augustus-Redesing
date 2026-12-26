@@ -247,7 +247,7 @@ public final class ModernTabs {
          int topFill = UiTheme.lerpArgb(hoverTop, actTop, actT);
          int botFill = UiTheme.lerpArgb(hoverBot, actBot, actT);
          int border = UiTheme.lerpArgb(
-            UiTheme.withAlpha(UiTheme.GLASS_BORDER, Math.round(165.0F * hovT)),
+            UiTheme.withAlpha(UiTheme.glassBorder(), Math.round(165.0F * hovT)),
             UiTheme.withAlpha(UiTheme.accentSoftGlow(), 175),
             actT
          );
@@ -281,9 +281,9 @@ public final class ModernTabs {
 
       float slideOffset = actT * 3.0F + hovT * 1.2F - pressT * 0.4F;
       int idleFg = 0xFFA6B2C6;
-      int fg = UiTheme.lerpArgb(idleFg, UiTheme.TEXT_PRIMARY, Math.max(actT, hovT * 0.90F));
+      int fg = UiTheme.lerpArgb(idleFg, UiTheme.textPrimary(), Math.max(actT, hovT * 0.90F));
       int iconColor = UiTheme.lerpArgb(
-         UiTheme.lerpArgb(idleFg, UiTheme.TEXT_PRIMARY, hovT * 0.85F),
+         UiTheme.lerpArgb(idleFg, UiTheme.textPrimary(), hovT * 0.85F),
          UiTheme.accentSoftGlow(),
          actT * 0.90F
       );
@@ -309,9 +309,9 @@ public final class ModernTabs {
          int bFill = UiTheme.lerpArgb(bFillIdle, bFillActive, actT);
          int bBorder = actT > 0.3F
             ? UiTheme.withAlpha(UiTheme.accentSoftGlow(), 135)
-            : UiTheme.GLASS_BORDER;
+            : UiTheme.glassBorder();
          GlassRenderer.drawRoundedBox(bx, by, bw, bh, 5.0F, faded(bFill), faded(bBorder), 1.0F);
-         int bText = actT > 0.3F ? UiTheme.TEXT_PRIMARY : UiTheme.mutedTextColor();
+         int bText = actT > 0.3F ? UiTheme.textPrimary() : UiTheme.mutedTextColor();
          FontManager.interSmall.drawCenteredStringInBoxTabular(countBadge, (double)bx, (double)by, (double)bw, (double)bh, faded(bText));
       }
    }

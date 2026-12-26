@@ -27,8 +27,6 @@ import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.AxisAlignedBB;
-import net.minecraft.util.MathHelper;
-import net.minecraft.util.Vec3;
 
 public class TimeManipulation extends Module implements RenderListener, LoadWorldListener, TimerListener {
    private final TimeHelper idleChargeTimer;
@@ -46,7 +44,6 @@ public class TimeManipulation extends Module implements RenderListener, LoadWorl
    public final DoubleValue timerTicksForward;
    public final DoubleValue threshold;
    public final DoubleValue maxTargetHurtTime;
-   public final DoubleValue tolerance;
    public final BooleanValue onlyOnGround;
    public final BooleanValue dynamic;
    public final BooleanValue onlyKillAura;
@@ -72,7 +69,6 @@ public class TimeManipulation extends Module implements RenderListener, LoadWorl
       this.timerTicksForward = new DoubleValue(this, "TimerTicksForward", 3.0, 1.0, 10.0, 0, this.timerRange);
       this.threshold = new DoubleValue(this, "Threshold", 50.0, 0.0, 100.0, 0, this.timerRange);
       this.maxTargetHurtTime = new DoubleValue(this, "MaxTargetHurtTime", 4.0, 0.0, 10.0, 0, this.timerRange);
-      this.tolerance = new DoubleValue(this, "Tolerance", 0.0, -1.0, 1.0, 2, this.timerRange);
       this.onlyOnGround = new BooleanValue(this, "OnlyOnGround", false, this.timerRange);
       this.dynamic = new BooleanValue(this, "Dynamic", true, this.timerRange);
       this.onlyKillAura = new BooleanValue(this, "OnlyKillAura", true, this.timerRange);
@@ -196,43 +192,10 @@ public class TimeManipulation extends Module implements RenderListener, LoadWorl
             continue;
          }
 
-//         if (this.isTargetOutOfReach(simulatedPlayer, box, target)) {
-            return ticks;
-//         }
-
-//         simulatedPlayer.tick();
+         return ticks;
       }
 
       return 0;
-   }
-
-   private boolean isTargetOutOfReach(SimulatedPlayer simulatedPlayer, AxisAlignedBB targetBox, EntityLivingBase target) {
-      Vec3 serverPos = mc.thePlayer.getServerPos();
-      double serverX = serverPos.xCoord + (simulatedPlayer.posX - serverPos.xCoord) / 3.0D;
-      double serverY = serverPos.yCoord + (simulatedPlayer.posY - serverPos.yCoord) / 3.0D;
-      double serverZ = serverPos.zCoord + (simulatedPlayer.posZ - serverPos.zCoord) / 3.0D;
-      float halfWidth = mc.thePlayer.width / 2.0F;
-      float collisionBorderSize = mc.thePlayer.getCollisionBorderSize();
-      AxisAlignedBB playerBox = new AxisAlignedBB(
-            serverX - (double)halfWidth,
-            serverY,
-            serverZ - (double)halfWidth,
-            serverX + (double)halfWidth,
-            serverY + (double)mc.thePlayer.height,
-            serverZ + (double)halfWidth
-         )
-         .expand((double)collisionBorderSize, (double)collisionBorderSize, (double)collisionBorderSize);
-      Vec3 targetEyes = new Vec3(
-         (targetBox.minX + targetBox.maxX) / 2.0D,
-         targetBox.minY + (double)target.getEyeHeight(),
-         (targetBox.minZ + targetBox.maxZ) / 2.0D
-      );
-      Vec3 clamped = new Vec3(
-         MathHelper.clamp_double(targetEyes.xCoord, playerBox.minX, playerBox.maxX),
-         MathHelper.clamp_double(targetEyes.yCoord, playerBox.minY, playerBox.maxY),
-         MathHelper.clamp_double(targetEyes.zCoord, playerBox.minZ, playerBox.maxZ)
-      );
-      return targetEyes.distanceTo(clamped) > 3.0D - this.tolerance.getValue();
    }
 
    public static boolean needSnap() {
@@ -302,7 +265,7 @@ public class TimeManipulation extends Module implements RenderListener, LoadWorl
          }
       }
 
-      return this.timerRangeBool.getValue() ? true : flag;
+      return this.timerRangeBool.getValue() || flag;
    }
 
    public void updateOtherEntities() {

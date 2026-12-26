@@ -153,7 +153,7 @@ public class LegitVelocityMode extends VelocityMode implements MoveInputListener
                }
 
                this.hitsSinceLastJump++;
-            } else if (mc.thePlayer.hurtTime == 0) {
+            } else if (mc.thePlayer.hurtTime == 0 && legitFailJump.getValue()) {
                if (CombatTargetUtil.getActiveTarget() != null) {
                   EntityLivingBase activeTarget = CombatTargetUtil.getActiveTarget();
                   if (RotationUtil.getNearestPointFromEntity(activeTarget, mc.thePlayer).distanceTo(activeTarget.getPositionEyes(1.0F)) <= this.inReachDistance.getLastValue()) {
@@ -186,7 +186,7 @@ public class LegitVelocityMode extends VelocityMode implements MoveInputListener
    private boolean canPerformLegitJump() {
       return mc.thePlayer.isSprinting()
          && (mc.isNotInGui() || this.jumpInInv.getValue())
-//         && (this.fallDistanceHistory.max() < this.fallDistanceLegit.getValue() || !this.checkFallDamageLegit.getValue())
+         && (this.fallDistanceHistory.max() < this.fallDistanceLegit.getValue() || !this.checkFallDamageLegit.getValue())
          && !mc.thePlayer.isBurning()
          && mc.thePlayer.onGround
          && this.passesPotionChecks();

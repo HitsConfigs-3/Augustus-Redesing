@@ -82,7 +82,7 @@ public class ModernTextInput {
 
       float padLeft = 10.0F;
       if (leadingIcon != null) {
-         leadingIcon.drawCentered(x + 14.0F, y + height * 0.5F, 13.0F, faded(focused ? UiTheme.TEXT_PRIMARY : UiTheme.mutedTextColor()));
+         leadingIcon.drawCentered(x + 14.0F, y + height * 0.5F, 13.0F, faded(focused ? UiTheme.textPrimary() : UiTheme.mutedTextColor()));
          padLeft = 27.0F;
       }
 
@@ -98,7 +98,7 @@ public class ModernTextInput {
          // which is what keeps a pasted config code from overflowing the Tessellator's vertex buffer and from
          // costing O(text) per frame. The scissor state is preserved for callers that had one active.
          float textAreaWidth = Math.max(24.0F, width - padLeft - 10.0F);
-         field.drawTextField((int)textX, (int)textY, mouseX, mouseY, textAreaWidth, textFont, faded(UiTheme.TEXT_PRIMARY));
+         field.drawTextField((int)textX, (int)textY, mouseX, mouseY, textAreaWidth, textFont, faded(UiTheme.textPrimary()));
          if (!scissorActive && GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)) {
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
          }
@@ -172,7 +172,7 @@ public class ModernTextInput {
 
       float padLeft = 10.0F;
       if (leadingIcon != null) {
-         leadingIcon.drawCentered(x + 15.5F, y + height * 0.5F, 12.6F, faded(focused ? UiTheme.TEXT_PRIMARY : UiTheme.mutedTextColor()));
+         leadingIcon.drawCentered(x + 15.5F, y + height * 0.5F, 12.6F, faded(focused ? UiTheme.textPrimary() : UiTheme.mutedTextColor()));
          padLeft = 30.0F;
       }
 
@@ -188,10 +188,10 @@ public class ModernTextInput {
          }
       } else {
          String display = trimLeadingToFit(textFont, text == null ? "" : text, maxTextW);
-         textFont.drawString(display, (double)textX, (double)textY, faded(UiTheme.TEXT_PRIMARY));
+         textFont.drawString(display, (double)textX, (double)textY, faded(UiTheme.textPrimary()));
          if (focused && (System.currentTimeMillis() - cursorTimerMs) % 900L < 450L) {
             float caretX = textX + textFont.getStringWidth(display) + 1.5F;
-            GlassRenderer.drawSeparator(caretX, textY + 1.0F, caretX, textY + textFont.getFontHeight() - 1.0F, 1.6F, faded(UiTheme.TEXT_PRIMARY));
+            GlassRenderer.drawSeparator(caretX, textY + 1.0F, caretX, textY + textFont.getFontHeight() - 1.0F, 1.6F, faded(UiTheme.textPrimary()));
          }
       }
 
@@ -199,7 +199,7 @@ public class ModernTextInput {
          float clearCx = x + width - 14.0F;
          float clearCy = y + height * 0.5F;
          boolean clearHover = RenderUtil.isHovered(clearCx - 9.0F, y, 18.0F, height, mouseX, mouseY);
-         GlassRenderer.drawVectorClose(clearCx, clearCy, 8.5F, faded(clearHover ? UiTheme.TEXT_PRIMARY : UiTheme.mutedTextColor()));
+         GlassRenderer.drawVectorClose(clearCx, clearCy, 8.5F, faded(clearHover ? UiTheme.textPrimary() : UiTheme.mutedTextColor()));
       }
    }
 

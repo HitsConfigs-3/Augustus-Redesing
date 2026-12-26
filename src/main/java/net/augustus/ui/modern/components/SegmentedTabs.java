@@ -100,11 +100,11 @@ public class SegmentedTabs {
          boolean isActive = i == safeActive;
          float hT = this.hoverT[i];
          int textColor = isActive
-            ? UiTheme.TEXT_PRIMARY
-            : UiTheme.lerpArgb(UiTheme.TEXT_MUTED, UiTheme.TEXT_PRIMARY, hT * 0.85F);
+            ? UiTheme.textPrimary()
+            : UiTheme.lerpArgb(UiTheme.textMuted(), UiTheme.textPrimary(), hT * 0.85F);
          int iconColor = isActive
             ? UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.55F)
-            : UiTheme.lerpArgb(UiTheme.TEXT_MUTED, UiTheme.TEXT_SECONDARY, hT * 0.85F);
+            : UiTheme.lerpArgb(UiTheme.textMuted(), UiTheme.textSecondary(), hT * 0.85F);
 
          String text = "";
          if (showText) {

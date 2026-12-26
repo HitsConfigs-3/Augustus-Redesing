@@ -75,7 +75,77 @@ public final class UiTheme {
     */
    private static volatile float activeRadiusBias = 1.0F;
 
+   /**
+    * True only while the ClickGui window is painting with the Liquid Glass style. Scoped exactly like
+    * {@link #activeRadiusBias}: MainClickGuiWindow publishes it for its own paint (setLiquidScope) and
+    * clears it when done ({@link #clearRadiusBias()}), so menus, the HUD editor, the quick menu and the
+    * auxiliary config window keep the Modern tokens even when the ClickGUI style is Liquid Glass.
+    */
+   private static volatile boolean liquidScope = false;
+
    private UiTheme() {
+   }
+
+   /** Enables/disables the Liquid Glass token overrides for the current ClickGUI paint. */
+   public static void setLiquidScope(boolean enabled) {
+      liquidScope = enabled;
+   }
+
+   public static boolean isLiquidScope() {
+      return liquidScope;
+   }
+
+   /** Active Liquid Glass palette while the scope is on, {@code null} otherwise. */
+   private static LiquidGlassPalette liquid() {
+      return liquidScope ? LiquidGlassPalette.active() : null;
+   }
+
+   /**
+    * Returns {@code fallback} outside the Liquid Glass scope and {@code liquidValue} inside it, for
+    * callers that historically hard-coded a Modern-tuned literal (e.g. a light-on-dark description
+    * colour). Modern/Solid therefore stay byte-identical while the liquid themes can swap the token.
+    */
+   public static int themed(int fallback, int liquidValue) {
+      return liquidScope ? liquidValue : fallback;
+   }
+
+   /**
+    * Theme-aware replacements for the raw text/border/divider constants. Outside the Liquid Glass
+    * scope they return exactly the constants, so Modern/Solid and every other screen are unchanged.
+    */
+   public static int textPrimary() {
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.text : TEXT_PRIMARY;
+   }
+
+   public static int textSecondary() {
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.textDim : TEXT_SECONDARY;
+   }
+
+   public static int textMuted() {
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.textMuted : TEXT_MUTED;
+   }
+
+   public static int textDisabled() {
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.textDisabled : TEXT_DISABLED;
+   }
+
+   public static int glassDivider() {
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.divider : GLASS_DIVIDER;
+   }
+
+   public static int glassBorder() {
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.outline : GLASS_BORDER;
+   }
+
+   public static int glassBorderStrong() {
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.outlineStrong : GLASS_BORDER_STRONG;
    }
 
    /**
@@ -93,6 +163,7 @@ public final class UiTheme {
    /** Drops back to the authored tokens: every screen that is not the ClickGUI never sees a bias at all. */
    public static void clearRadiusBias() {
       activeRadiusBias = 1.0F;
+      liquidScope = false;
    }
 
    /**
@@ -101,23 +172,28 @@ public final class UiTheme {
     * stay the single source of truth for everything else in the client.
     */
    public static float windowRadius() {
-      return scaledRadius(WINDOW_RADIUS);
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.windowRadius : scaledRadius(WINDOW_RADIUS);
    }
 
    public static float cardRadius() {
-      return scaledRadius(CARD_RADIUS);
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.cardRadius : scaledRadius(CARD_RADIUS);
    }
 
    public static float controlRadius() {
-      return scaledRadius(CONTROL_RADIUS);
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.controlRadius : scaledRadius(CONTROL_RADIUS);
    }
 
    public static float pillRadius() {
-      return scaledRadius(PILL_RADIUS);
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.pillRadius : scaledRadius(PILL_RADIUS);
    }
 
    public static float popupRadius() {
-      return scaledRadius(POPUP_RADIUS);
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.popupRadius : scaledRadius(POPUP_RADIUS);
    }
 
    private static float scaledRadius(float baseRadius) {
@@ -208,6 +284,14 @@ public final class UiTheme {
    }
 
    public static int glassBorderColor() {
+      LiquidGlassPalette lp = liquid();
+      if (lp != null) {
+         if (ClientManagers.moduleManager != null && ClientManagers.moduleManager.clickGui != null
+            && !ClientManagers.moduleManager.clickGui.outline.getValue()) {
+            return 0;
+         }
+         return lp.outline;
+      }
       if (ClientManagers.moduleManager != null && ClientManagers.moduleManager.clickGui != null) {
          if (!ClientManagers.moduleManager.clickGui.outline.getValue()) {
             // The Outline toggle documents itself as "renders subtle crystal border highlights around
@@ -235,6 +319,10 @@ public final class UiTheme {
    }
 
    public static int primaryTextColor() {
+      LiquidGlassPalette lp = liquid();
+      if (lp != null) {
+         return lp.text;
+      }
       if (ClientManagers.moduleManager != null && ClientManagers.moduleManager.clickGui != null) {
          int configured = ClientManagers.moduleManager.clickGui.textColor.getColorInt((byte)0);
          // Boost low-brightness pale defaults only if user hasn't picked a distinct vivid hue, keeping readability high.
@@ -248,6 +336,10 @@ public final class UiTheme {
    }
 
    public static int secondaryTextColor() {
+      LiquidGlassPalette lp = liquid();
+      if (lp != null) {
+         return lp.textDim;
+      }
       if (ClientManagers.moduleManager != null && ClientManagers.moduleManager.clickGui != null) {
          int configured = ClientManagers.moduleManager.clickGui.textColor.getColorInt((byte)0);
          float[] hsb = ColorUtil.toHsb(configured);
@@ -260,11 +352,13 @@ public final class UiTheme {
    }
 
    public static int disabledTextColor() {
-      return TEXT_DISABLED;
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.textDisabled : TEXT_DISABLED;
    }
 
    public static int mutedTextColor() {
-      return TEXT_MUTED;
+      LiquidGlassPalette lp = liquid();
+      return lp != null ? lp.textMuted : TEXT_MUTED;
    }
 
    public static final int SOLID_BG_WINDOW = 0xFF121216;
@@ -345,6 +439,10 @@ public final class UiTheme {
     * Client Colour as a hue/saturation tint.
     */
    public static int glassBaseRgb(float darkness) {
+      LiquidGlassPalette lp = liquid();
+      if (lp != null) {
+         return 0xFF000000 | lp.windowRgb;
+      }
       return applyClientGlassTint(glassNeutralRgb(darkness));
    }
 
@@ -623,6 +721,10 @@ public final class UiTheme {
     * it; the shared curve plus the coverage model is what keeps the blur visible on every level.</p>
     */
    public static float glassTintMix() {
+      LiquidGlassPalette lp = liquid();
+      if (lp != null) {
+         return lp.tintMix;
+      }
       float op = UiAnimation.clamp01(glassOpacity());
       return TINT_MIX_CEILING * (float)Math.pow((double)op, (double)TINT_MIX_CURVE);
    }
@@ -689,6 +791,10 @@ public final class UiTheme {
     * is a 1.3:1 veil on a white backdrop — that is the GlassOpacity contract, not a control defect.</p>
     */
    public static float glassLevelAlpha(int level) {
+      LiquidGlassPalette lp = liquid();
+      if (lp != null) {
+         return UiAnimation.clamp01(lp.levelCoverage(level));
+      }
       return UiAnimation.clamp01(LEVEL_COVERAGE_FLOOR + levelCoverage(level) * glassTintMix());
    }
 
@@ -739,6 +845,16 @@ public final class UiTheme {
 
    /** Tint colour (alpha 255) of a level, including hover/active accent feedback. */
    public static int glassLevelRgb(int level, float hoverT, float activeT, int accentArgb) {
+      LiquidGlassPalette liquidPalette = liquid();
+      if (liquidPalette != null) {
+         int base = liquidPalette.levelRgb(level);
+         float lh = UiAnimation.clamp01(hoverT);
+         float la = UiAnimation.clamp01(activeT);
+         if (lh > 0.001F || la > 0.001F) {
+            base = lerpArgb(base, accentArgb, lh * 0.08F + la * 0.12F);
+         }
+         return 0xFF000000 | (base & 0x00FFFFFF);
+      }
       float h = UiAnimation.clamp01(hoverT);
       float a = UiAnimation.clamp01(activeT);
       float shift = levelLuminanceShift(level);
@@ -785,6 +901,11 @@ public final class UiTheme {
     * window is the self-contained pane everything else is nested in.</p>
     */
    public static int glassWindowTintArgb(boolean blurActive) {
+      LiquidGlassPalette lp = liquid();
+      if (lp != null) {
+         float liquidMix = blurActive ? lp.tintMix : lp.windowNoBlurCoverage;
+         return withAlpha(lp.windowRgb, Math.round(UiAnimation.clamp01(liquidMix) * 255.0F));
+      }
       float mix = glassTintMix();
       if (!blurActive) {
          // No sampled backdrop in this path, so the tint has to carry the surface on its own. The
@@ -823,6 +944,10 @@ public final class UiTheme {
 
    /** The unscaled level-1 tint: colour plus the level's base coverage, no sidebar factor. */
    private static int sidebarTintArgb() {
+      LiquidGlassPalette lp = liquid();
+      if (lp != null) {
+         return withAlpha(lp.sidebarRgb, Math.round(UiAnimation.clamp01(lp.sidebarCoverage) * 255.0F));
+      }
       int coverage = Math.round(UiAnimation.clamp01(glassLevelAlpha(LEVEL_SIDEBAR)) * 255.0F);
       return withAlpha(glassLevelRgb(LEVEL_SIDEBAR, 0.0F, 0.0F, accentColor()), coverage);
    }
@@ -996,6 +1121,10 @@ public final class UiTheme {
     * window behind it mix the same single backdrop capture in the same proportion.</p>
     */
    public static int glassPopupTintArgb(boolean blurActive) {
+      LiquidGlassPalette lp = liquid();
+      if (lp != null) {
+         return withAlpha(lp.popupRgb, Math.round(UiAnimation.clamp01(lp.popupAlpha) * 255.0F));
+      }
       float mix = glassTintMix();
       if (!blurActive) {
          mix = Math.min(0.96F, 0.10F + mix * 1.10F);

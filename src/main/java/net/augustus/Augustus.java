@@ -40,7 +40,7 @@ public class Augustus {
    public final boolean betaMode = false;
    private static final Augustus INSTANCE = new Augustus();
    private final String name = "Augustus";
-   private final String version = "b4.23.7";
+   private final String version = "b4.23.9";
    private final String authors = "E-sound, DasNeueUpdate, EnZaXD";
    private int clientColor = new Color(124, 92, 255).getRGB();
    private final ModuleRegistry moduleRegistry;
@@ -304,7 +304,7 @@ public class Augustus {
    }
 
    /**
-    * OS window title: "Augustus Redesing b4.23.7 - Dream Visuals".
+    * OS window title: "Augustus Redesing b4.23.9 - Dream Visuals".
     *
     * <p>The version half is {@code this.version} verbatim - the redesign keeps the upstream base version
     * string, because that string is what the update checks, the configs and the user's own records key off.</p>

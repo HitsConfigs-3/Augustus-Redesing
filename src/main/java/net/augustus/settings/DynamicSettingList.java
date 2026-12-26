@@ -249,7 +249,7 @@ public class DynamicSettingList extends Setting {
          float lineStart = (float)n3 + this.labelWidth + 14.0F;
          float lineEnd = (this.canAddEntry() ? addX : (float)n3 + cardW) - 10.0F;
          if (lineEnd > lineStart + 12.0F) {
-            GlassRenderer.drawSeparator(lineStart, (float)n4 + (float)headerH * 0.5F, lineEnd, (float)n4 + (float)headerH * 0.5F, UiTheme.SEPARATOR_THICKNESS, faded(UiTheme.GLASS_DIVIDER));
+            GlassRenderer.drawSeparator(lineStart, (float)n4 + (float)headerH * 0.5F, lineEnd, (float)n4 + (float)headerH * 0.5F, UiTheme.SEPARATOR_THICKNESS, faded(UiTheme.glassDivider()));
          }
 
          this.addButtonHovered = false;

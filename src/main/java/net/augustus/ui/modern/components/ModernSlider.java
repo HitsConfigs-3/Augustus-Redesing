@@ -116,7 +116,7 @@ public class ModernSlider {
          barH,
          barH * 0.5F,
          faded(UiTheme.glassRecessedFillArgb(this.hoverAnim, 0.0F, accent)),
-         faded(UiTheme.GLASS_BORDER),
+         faded(UiTheme.glassBorder()),
          0.85F
       );
       // Active #8B5CF6 violet gradient fill
@@ -187,7 +187,7 @@ public class ModernSlider {
          float textY = this.chipY + (this.chipH - font.getFontHeight()) * 0.5F;
          // Same windowing contract as the full-width field: the numeric chip only draws (and measures) what
          // fits between its own insets.
-         textField.drawTextField((int)textX, (int)textY, mouseX, mouseY, Math.max(8.0F, this.chipW - 10.0F), font, faded(UiTheme.TEXT_PRIMARY));
+         textField.drawTextField((int)textX, (int)textY, mouseX, mouseY, Math.max(8.0F, this.chipW - 10.0F), font, faded(UiTheme.textPrimary()));
       } else {
          String display = formattedValue != null ? formattedValue : formatNumber(cleanVal, decimalPlaces);
          if (textField != null) {
@@ -196,7 +196,7 @@ public class ModernSlider {
             float dy = this.chipY + (this.chipH - FontManager.interMedium.getFontHeight()) * 0.5F;
             textField.updateLayout((int)dx, (int)dy, mouseX, mouseY, FontManager.interMedium);
          }
-         FontManager.interMedium.drawCenteredStringInBoxTabular(display, (double)this.chipX, (double)this.chipY, (double)this.chipW, (double)this.chipH, faded(UiTheme.TEXT_PRIMARY));
+         FontManager.interMedium.drawCenteredStringInBoxTabular(display, (double)this.chipX, (double)this.chipY, (double)this.chipW, (double)this.chipH, faded(UiTheme.textPrimary()));
       }
 
       return cleanVal;

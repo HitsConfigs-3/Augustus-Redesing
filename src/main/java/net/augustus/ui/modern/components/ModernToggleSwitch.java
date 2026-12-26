@@ -79,7 +79,7 @@ public class ModernToggleSwitch {
       int topFill = UiTheme.lerpArgb(offFill, onFillTop, this.stateAnim);
       int bottomFill = UiTheme.lerpArgb(UiTheme.lerpArgb(offFill, UiTheme.glassPressRgb(), 0.25F), onFillBottom, this.stateAnim);
 
-      int borderOff = UiTheme.lerpArgb(UiTheme.GLASS_BORDER, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 175), this.hoverAnim * 0.65F);
+      int borderOff = UiTheme.lerpArgb(UiTheme.glassBorder(), UiTheme.withAlpha(UiTheme.accentSoftGlow(), 175), this.hoverAnim * 0.65F);
       int borderArgb = UiTheme.lerpArgb(borderOff, UiTheme.withAlpha(0xFFEAE5FF, 190), this.stateAnim);
 
       GlassRenderer.drawInteractiveSurface(

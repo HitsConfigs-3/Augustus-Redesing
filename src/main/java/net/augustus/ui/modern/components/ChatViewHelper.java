@@ -123,7 +123,7 @@ public final class ChatViewHelper {
       GlassRenderer.drawRoundedBox(boxX, boxY, boxW, boxH, 5.0F, UiTheme.withAlpha(0xFF000000, bgAlpha), UiTheme.withAlpha(0xFFFFFFFF, 28), 0.75F);
 
       if (gs.chatVisibility == EntityPlayer.EnumChatVisibility.HIDDEN) {
-         WebOptionWidgets.drawFittedCentered("Chat Hidden", boxX, boxY, boxW, boxH, UiTheme.TEXT_DISABLED, true);
+         WebOptionWidgets.drawFittedCentered("Chat Hidden", boxX, boxY, boxW, boxH, UiTheme.textDisabled(), true);
          return;
       }
 
@@ -149,7 +149,7 @@ public final class ChatViewHelper {
       float curY = boxY + 4.0F;
       for (int i = start; i < sampleLines.length && curY + lineH <= boxY + boxH; i++) {
          String line = sampleLines[i];
-         WebOptionWidgets.drawFittedLeft(line, boxX + 6.0F, curY, boxW - 12.0F, lineH, UiTheme.TEXT_PRIMARY, true);
+         WebOptionWidgets.drawFittedLeft(line, boxX + 6.0F, curY, boxW - 12.0F, lineH, UiTheme.textPrimary(), true);
          curY += lineH;
       }
    }

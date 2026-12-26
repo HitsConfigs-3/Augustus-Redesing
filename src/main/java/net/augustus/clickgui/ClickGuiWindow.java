@@ -338,7 +338,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
          if (!this.isFullScreen()) {
             // Grip and separators fade through their own ARGB: they are raw tessellator draws, which bypass
             // the shader's alpha path, so each one is scaled explicitly by the overlay envelope.
-            int gripColor = fadedArgb(UiTheme.GLASS_BORDER);
+            int gripColor = fadedArgb(UiTheme.glassBorder());
             GlassRenderer.drawSeparator((float)(this.getWidth() - 13), (float)(this.getHeight() - 4), (float)(this.getWidth() - 4), (float)(this.getHeight() - 13), 1.4F, gripColor);
             GlassRenderer.drawSeparator((float)(this.getWidth() - 8), (float)(this.getHeight() - 4), (float)(this.getWidth() - 4), (float)(this.getHeight() - 8), 1.4F, gripColor);
          }
@@ -354,7 +354,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
                int hdrFill = fadedArgb(UiTheme.glassTitleBarTintArgb());
                GlassRenderer.drawRoundedGradientBox(0.0F, 0.0F, width3, 34.0F, f8, f8, 0.0F, 0.0F, hdrFill, UiTheme.lerpArgb(hdrFill, 0xFF0A0A14, 0.25F), 0, 0.0F, 0.08F);
             }
-            GlassRenderer.drawSeparator(0.0F, 34.0F, width3, 34.0F, UiTheme.SEPARATOR_THICKNESS, fadedArgb(UiTheme.GLASS_DIVIDER));
+            GlassRenderer.drawSeparator(0.0F, 34.0F, width3, 34.0F, UiTheme.SEPARATOR_THICKNESS, fadedArgb(UiTheme.glassDivider()));
 
             int capsuleW = 84;
             int capsuleX = this.getWidth() - 10 - capsuleW;
@@ -381,12 +381,12 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
                GlassRenderer.drawRoundedBox((float)minX, 6.0F, 22.0F, 22.0F, UiTheme.controlRadius(), UiTheme.withAlpha(UiTheme.accentColor(), Math.round(85.0F * mHov * overlay)), UiTheme.withAlpha(UiTheme.accentSoftGlow(), Math.round(145.0F * mHov * overlay)), 1.0F);
             }
 
-            GlassRenderer.drawVectorClose((float)(closeX + 11), 17.0F, 9.0F, fadedArgb(closeHover ? UiTheme.TEXT_PRIMARY : UiTheme.secondaryTextColor()));
-            GlassRenderer.drawVectorMaximize((float)(maxX + 11), 17.0F, 8.5F, fadedArgb(maxHover ? UiTheme.TEXT_PRIMARY : UiTheme.secondaryTextColor()));
-            GlassRenderer.drawVectorMinimize((float)(minX + 11), 17.0F, 9.0F, fadedArgb(minHover ? UiTheme.TEXT_PRIMARY : UiTheme.secondaryTextColor()));
+            GlassRenderer.drawVectorClose((float)(closeX + 11), 17.0F, 9.0F, fadedArgb(closeHover ? UiTheme.textPrimary() : UiTheme.secondaryTextColor()));
+            GlassRenderer.drawVectorMaximize((float)(maxX + 11), 17.0F, 8.5F, fadedArgb(maxHover ? UiTheme.textPrimary() : UiTheme.secondaryTextColor()));
+            GlassRenderer.drawVectorMinimize((float)(minX + 11), 17.0F, 9.0F, fadedArgb(minHover ? UiTheme.textPrimary() : UiTheme.secondaryTextColor()));
 
             this.titleFont = FontManager.interBold;
-            this.titleFont.drawVerticallyCenteredString(this.title, 14.0, 0.0, 34.0, fadedArgb(UiTheme.TEXT_PRIMARY));
+            this.titleFont.drawVerticallyCenteredString(this.title, 14.0, 0.0, 34.0, fadedArgb(UiTheme.textPrimary()));
             this.drawClassicOutline();
          }
          this.lastMouseX = n;

@@ -683,7 +683,7 @@ public abstract class Module extends AbstractFeature implements MC, Comparable {
       } else {
          GlassRenderer.drawRecessedWell((float)this.keyBindX, (float)this.keyBindY, (float)pillW, (float)pillH, UiTheme.CONTROL_RADIUS, hovT, prsT * 0.4F, (float)mouseX, (float)mouseY, faded(accent), UiTheme.BORDER_THICKNESS);
       }
-      int fg = this.bindingKey ? 0xFFFDE68A : (keyHovered ? UiTheme.TEXT_PRIMARY : UiTheme.secondaryTextColor());
+      int fg = this.bindingKey ? 0xFFFDE68A : (keyHovered ? UiTheme.textPrimary() : UiTheme.secondaryTextColor());
       LucideIcon.KEYBOARD.drawCentered((float)(this.keyBindX + 13), (float)this.keyBindY + (float)pillH * 0.5F + prsT * 0.35F, 12.5F, faded(fg));
       font.drawVerticallyCenteredString(label, (double)(this.keyBindX + 24), (double)this.keyBindY + prsT * 0.35F, (double)pillH, faded(fg));
       return pillW;
@@ -743,7 +743,7 @@ public abstract class Module extends AbstractFeature implements MC, Comparable {
             int idleBorder = 0x1AFFFFFF;
             int activeBorder = UiTheme.withAlpha(UiTheme.accentSoftGlow(), Math.round(135.0F + 70.0F * hovT));
             int btnBorder = locked
-               ? UiTheme.scaleAlpha(UiTheme.GLASS_BORDER, 0.55F)
+               ? UiTheme.scaleAlpha(UiTheme.glassBorder(), 0.55F)
                : UiTheme.lerpArgb(UiTheme.lerpArgb(idleBorder, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 175), hovT * 0.7F), activeBorder, actT);
 
             GlassRenderer.drawInteractiveSurface(
@@ -781,7 +781,7 @@ public abstract class Module extends AbstractFeature implements MC, Comparable {
             // Cell dividers inside the card only: the card's own edge separates it from the button.
             for (int c = 1; c < 3; c++) {
                float sx = groupLeft + colW * (float)c;
-               GlassRenderer.drawSeparator(sx, (float)y + 9.0F, sx, (float)y + (float)cardH - 9.0F, 1.0F, faded(UiTheme.GLASS_DIVIDER));
+               GlassRenderer.drawSeparator(sx, (float)y + 9.0F, sx, (float)y + (float)cardH - 9.0F, 1.0F, faded(UiTheme.glassDivider()));
             }
          }
 
@@ -820,8 +820,8 @@ public abstract class Module extends AbstractFeature implements MC, Comparable {
          float cellW = cardW / 2.0F;
          float cellH = (float)cardH / 2.0F;
          if (drawVisuals) {
-            GlassRenderer.drawSeparator((float)x + cellW, (float)y + 8.0F, (float)x + cellW, (float)y + (float)cardH - 8.0F, 1.0F, faded(UiTheme.GLASS_DIVIDER));
-            GlassRenderer.drawSeparator((float)x + 12.0F, (float)y + cellH, (float)x + cardW - 12.0F, (float)y + cellH, 1.0F, faded(UiTheme.GLASS_DIVIDER));
+            GlassRenderer.drawSeparator((float)x + cellW, (float)y + 8.0F, (float)x + cellW, (float)y + (float)cardH - 8.0F, 1.0F, faded(UiTheme.glassDivider()));
+            GlassRenderer.drawSeparator((float)x + 12.0F, (float)y + cellH, (float)x + cardW - 12.0F, (float)y + cellH, 1.0F, faded(UiTheme.glassDivider()));
          }
 
          for (int i = 0; i < 4; i++) {
@@ -841,9 +841,9 @@ public abstract class Module extends AbstractFeature implements MC, Comparable {
                if (drawVisuals) {
                   boolean locked = !configEditable;
                   int fill = locked ? UiTheme.glassDisabledFillArgb() : (states[0] ? UiTheme.withAlpha(accent, 90) : UiTheme.glassControlFillArgb(0.0F, 0.0F, accent));
-                  int border = locked ? UiTheme.GLASS_BORDER : (states[0] ? UiTheme.withAlpha(UiTheme.accentSoftGlow(), 165) : 0x1AFFFFFF);
+                  int border = locked ? UiTheme.glassBorder() : (states[0] ? UiTheme.withAlpha(UiTheme.accentSoftGlow(), 165) : 0x1AFFFFFF);
                   GlassRenderer.drawRoundedBox(bx, by, btnW, btnH, UiTheme.CONTROL_RADIUS, faded(fill), faded(border), 1.0F);
-                  font.drawCenteredStringInBox(labels[0], (double)bx, (double)by, (double)btnW, (double)btnH, faded(locked ? UiTheme.disabledTextColor() : UiTheme.TEXT_PRIMARY));
+                  font.drawCenteredStringInBox(labels[0], (double)bx, (double)by, (double)btnW, (double)btnH, faded(locked ? UiTheme.disabledTextColor() : UiTheme.textPrimary()));
                }
             } else {
                this.behaviorCellBounds[i][0] = cx;

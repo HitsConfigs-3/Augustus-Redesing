@@ -25,6 +25,7 @@ import net.augustus.render.RenderUtil;
 import net.augustus.ui.modern.components.ModernButton;
 import net.augustus.ui.modern.components.ModernSettingsPanel;
 import net.augustus.ui.modern.components.ModernTextInput;
+import net.augustus.ui.modern.components.UnderlineTabs;
 import net.augustus.ui.modern.render.GlassRenderer;
 import net.augustus.ui.modern.render.LucideIcon;
 import net.augustus.ui.modern.render.UiTheme;
@@ -38,14 +39,15 @@ import org.lwjgl.opengl.GL11;
 
 /** Content-space view shared by the normal and compact ClickGUI layouts. */
 public final class ConfigHubView {
-   private enum Page { LIBRARY, MORE, DELETE, COMPARE, HISTORY }
+   private enum Page { LIBRARY, DELETE, COMPARE, HISTORY }
+
    private enum Action {
-      FAVORITES("Favorites", LucideIcon.STAR), ONLINE("Online", LucideIcon.GLOBE), CREATE("Create", LucideIcon.PLUS),
+      FAVORITES("Favorites", LucideIcon.STAR), CREATE("Create", LucideIcon.PLUS),
       IMPORT("Import", LucideIcon.CLIPBOARD), FOLDER("Folder", LucideIcon.FOLDER),
       REFRESH("Refresh", LucideIcon.REFRESH_CW), UNLOAD("Unload", LucideIcon.CLOSE),
       LOAD("Load", LucideIcon.UPLOAD), SAVE("Save", LucideIcon.DOWNLOAD),
       COMPARE("Compare", LucideIcon.LAYOUT_COLUMNS), HISTORY("History", LucideIcon.ROTATE_CCW),
-      MORE("More", LucideIcon.CHEVRON_RIGHT), BACK("Back", LucideIcon.ARROW_LEFT),
+      BACK("Back", LucideIcon.ARROW_LEFT),
       DUPLICATE("Duplicate", LucideIcon.COPY), CODE("Copy code", LucideIcon.CLIPBOARD),
       LINK("Share link", LucideIcon.LINK), DELETE("Delete", LucideIcon.TRASH_2),
       CONFIRM("Delete profile", LucideIcon.TRASH_2), CANCEL("Cancel", LucideIcon.CLOSE);
@@ -59,13 +61,62 @@ public final class ConfigHubView {
       }
    }
 
-   private static final Action[] MAIN = {Action.LOAD, Action.SAVE, Action.COMPARE, Action.HISTORY, Action.MORE};
-   private static final Action[] EXTRA = {Action.BACK, Action.DUPLICATE, Action.CODE, Action.LINK, Action.DELETE};
+   private static final String[] SIDEBAR_GROUPS = {"PROFILES", "LIBRARY", "ACTIONS"};
+   private static final Action[][] SIDEBAR_ACTIONS = {
+      {Action.CREATE, Action.IMPORT, Action.FAVORITES},
+      {Action.REFRESH, Action.FOLDER, Action.UNLOAD},
+      {Action.LOAD, Action.SAVE, Action.COMPARE, Action.HISTORY, Action.DUPLICATE, Action.CODE, Action.LINK, Action.DELETE}
+   };
    private static final int ROW = 50;
+   private static final int SIDEBAR_TOP = 64;
+   private static final int SIDEBAR_BOTTOM_GAP = 14;
+   private static final int SIDEBAR_GAP = 16;
+   private static final int SIDEBAR_PADDING = 8;
+   private static final int SIDEBAR_BUTTON_H = 26;
+   private static final int SIDEBAR_BUTTON_STEP = 29;
+   private static final int SIDEBAR_HEADER_H = 16;
+   private static final int SIDEBAR_HEADER_STEP = 21;
+   private static final int SIDEBAR_DIVIDER_STEP = 11;
+
+   private static final class SidebarSlot {
+      final String label;
+      final Action action;
+      final boolean divider;
+      final int y;
+      final int height;
+
+      private SidebarSlot(String label, Action action, boolean divider, int y, int height) {
+         this.label = label;
+         this.action = action;
+         this.divider = divider;
+         this.y = y;
+         this.height = height;
+      }
+
+      static SidebarSlot header(String label, int y) {
+         return new SidebarSlot(label, null, false, y, SIDEBAR_HEADER_H);
+      }
+
+      static SidebarSlot action(Action action, int y) {
+         return new SidebarSlot(null, action, false, y, SIDEBAR_BUTTON_H);
+      }
+
+      static SidebarSlot divider(int y) {
+         return new SidebarSlot(null, null, true, y, 1);
+      }
+   }
+
    private final EnumMap<Action, ModernButton> buttons = new EnumMap<>(Action.class);
    private final EnumSet<Action> visible = EnumSet.noneOf(Action.class);
    private final ModernTextInput search = new ModernTextInput();
    private final SmoothScrollBar scroll = new SmoothScrollBar();
+   private final SmoothScrollBar sidebarScroll = new SmoothScrollBar();
+   private final UnderlineTabs tabs = new UnderlineTabs(new UnderlineTabs.TabItem[]{
+      new UnderlineTabs.TabItem("local", "Local Configs", "Local", LucideIcon.FOLDER),
+      new UnderlineTabs.TabItem("online", "Online Configs", "Online", LucideIcon.GLOBE)
+   });
+   private final List<SidebarSlot> sidebarSlots = new ArrayList<>();
+   private int sidebarContentH;
    private final List<AbstractConfigListItem> rows = new ArrayList<>();
    private final SimpleDateFormat date = new SimpleDateFormat("dd MMM yyyy  HH:mm:ss", Locale.getDefault());
    private ConfigHubData data;
@@ -78,6 +129,7 @@ public final class ConfigHubView {
    private boolean focused;
    private long cursor;
    private int offset, left, right, top, bottom, mx, my;
+   private int sideX, sideY, sideW, sideH, sideViewTop, sideViewBottom, sidebarOffset;
    private List<ConfigHubData.Change> changes = Collections.emptyList();
    private List<Long> history = Collections.emptyList();
    private boolean pending;
@@ -86,10 +138,24 @@ public final class ConfigHubView {
 
    public ConfigHubView() {
       for (Action action : Action.values()) buttons.put(action, new ModernButton());
+      int y = SIDEBAR_PADDING;
+      for (int group = 0; group < SIDEBAR_GROUPS.length; group++) {
+         if (group > 0) {
+            sidebarSlots.add(SidebarSlot.divider(y));
+            y += SIDEBAR_DIVIDER_STEP;
+         }
+         sidebarSlots.add(SidebarSlot.header(SIDEBAR_GROUPS[group], y));
+         y += SIDEBAR_HEADER_STEP;
+         for (Action action : SIDEBAR_ACTIONS[group]) {
+            sidebarSlots.add(SidebarSlot.action(action, y));
+            y += SIDEBAR_BUTTON_STEP;
+         }
+      }
+      sidebarContentH = y + SIDEBAR_PADDING;
    }
 
    private boolean library() {
-      return page == Page.LIBRARY || page == Page.MORE;
+      return page == Page.LIBRARY;
    }
 
    public boolean focused() { return focused; }
@@ -117,6 +183,15 @@ public final class ConfigHubView {
       query = "";
       favorites = false;
       back();
+   }
+
+   private void switchTab(int index) {
+      boolean nextOnline = index == 1;
+      if (online == nextOnline) return;
+      online = nextOnline;
+      favorites = false;
+      focused = false;
+      resetScroll();
    }
 
    public boolean keyTyped(char ch, int key) {
@@ -160,47 +235,44 @@ public final class ConfigHubView {
       }
       mx = mouseX;
       my = mouseY;
-      left = x;
+      int hubWidth = end - x;
+      sideX = x;
+      sideY = SIDEBAR_TOP;
+      sideW = Math.max(132, Math.min(206, Math.round(hubWidth * 0.27F)));
+      sideH = Math.max(80, height - sideY - SIDEBAR_BOTTOM_GAP);
+      left = x + sideW + SIDEBAR_GAP;
       right = end;
-      int width = right - left;
       visible.clear();
+      if (library()) buildRows();
+      drawSidebar(host);
+
+      int width = right - left;
       if (page == Page.DELETE) {
          int y = Math.max(74, height / 2 - 25);
-         text(FontManager.interSemiBold, "Delete " + subject + "?", x, y, width, 24, UiTheme.TEXT_PRIMARY);
-         button(Action.CANCEL, x, y + 38, 92, true);
-         button(Action.CONFIRM, x + 100, y + 38, 144, true);
+         text(FontManager.interSemiBold, "Delete " + subject + "?", left, y, width, 24, UiTheme.textPrimary());
+         button(Action.CANCEL, left, y + 38, 92, true);
+         button(Action.CONFIRM, left + 100, y + 38, 144, true);
          return;
       }
       if (library()) {
+         tabs.draw((float)left, (float)SIDEBAR_TOP, (float)width, 38.0F, online ? 1 : 0, mx, my);
          drawLibraryHeader(width);
-         bottom = height - 58;
-         top = 144;
-         drawActions(width, height - 44);
+         top = 164;
+         bottom = height - 16;
       } else {
          button(Action.BACK, left, 66, 80, true);
          String title = page == Page.COMPARE ? "Compare  /  " : "History  /  ";
-         text(FontManager.interSemiBold, title + subject, left + 96, 66, width - 96, 28, UiTheme.TEXT_PRIMARY);
-         String info = page == Page.COMPARE ? changes.size() + " differences   ·   In use  →  Saved"
+         text(FontManager.interSemiBold, title + subject, left + 96, 66, width - 96, 28, UiTheme.textPrimary());
+         String info = page == Page.COMPARE ? changes.size() + " differences   \u00b7   In use  \u2192  Saved"
             : "Select a version to restore it as a new profile.";
-         text(FontManager.interSmall, pending ? "Reading profile…" : info, left, 100, width, 24, UiTheme.TEXT_SECONDARY);
+         text(FontManager.interSmall, pending ? "Reading profile\u2026" : info, left, 100, width, 24, UiTheme.textSecondary());
          top = 130;
          bottom = height - 16;
       }
       if (bottom > top) drawList(host);
    }
 
-   private void drawLibraryHeader(int width) {
-      int action = width >= 530 ? 90 : width >= 380 ? 67 : 36;
-      int fav = width >= 580 ? 112 : 34;
-      int onlineW = width >= 580 ? 104 : 34;
-      int inputWidth = width - 2 * action - fav - onlineW - 28;
-      search.renderString(left, 66, inputWidth, 28, query, focused, inputWidth < 250 ? "Search\u2026" : "Search name or author",
-         LucideIcon.SEARCH, true, mx, my, cursor, FontManager.interMedium);
-      button(Action.ONLINE, right - 2 * action - fav - onlineW - 21, 66, onlineW, true);
-      button(Action.FAVORITES, right - 2 * action - fav - 14, 66, fav, !online);
-      button(Action.IMPORT, right - 2 * action - 7, 66, action, !online);
-      button(Action.CREATE, right - action, 66, action, !online && Augustus.getInstance().isConfigEditingEnabled());
-
+   private void buildRows() {
       String filter = query.trim().toLowerCase(Locale.ROOT);
       rows.clear();
       for (AbstractConfigListItem item : (online ? panel.onlineConfigs : panel.userConfigs)) {
@@ -208,18 +280,97 @@ public final class ConfigHubView {
          if (filter.isEmpty() || item.getConfigName().toLowerCase(Locale.ROOT).contains(filter)
             || item.getAuthor().toLowerCase(Locale.ROOT).contains(filter)) rows.add(item);
       }
-      String active = ConfigAutosave.getActiveName();
-      int tool = width >= 630 ? 88 : 32;
-      button(Action.REFRESH, right - tool, 105, tool, !refreshing());
-      button(Action.FOLDER, right - tool * 2 - 6, 105, tool, !online);
-      int toolsLeft = right - tool * 2 - 6;
-      if (active != null && !online) {
-         toolsLeft -= 86;
-         button(Action.UNLOAD, toolsLeft, 105, 80, true);
+   }
+
+   private void drawSidebar(MainClickGuiWindow host) {
+      GlassRenderer.drawRoundedBox((float)sideX, (float)sideY, (float)sideW, (float)sideH, UiTheme.cardRadius(),
+         ClickGuiScreen.fadeArgb(0x52101420), ClickGuiScreen.fadeArgb(UiTheme.glassBorder()), 1.0F);
+      sideViewTop = sideY + 8;
+      sideViewBottom = sideY + sideH - 8;
+      if (sideViewBottom - sideViewTop < 20) return;
+
+      sidebarOffset = sidebarScroll.updateScrollOffset(sidebarContentH, sideViewTop, sideViewBottom, sidebarOffset,
+         sideX, sideViewTop, sideW, sideViewBottom - sideViewTop, mx, my);
+      int bx = sideX + SIDEBAR_PADDING;
+      int bw = sideW - SIDEBAR_PADDING * 2;
+      AbstractConfigListItem selected = selection();
+      GL11.glPushAttrib(GL11.GL_SCISSOR_BIT);
+      try {
+         RenderUtil.scissorRectScaled(
+            host.contentToScreenX(sideX + 2), host.contentToScreenY(sideViewTop),
+            host.contentToScreenX(sideX + sideW - 2), host.contentToScreenY(sideViewBottom), 1.0);
+         int baseY = sideViewTop + sidebarOffset;
+         for (SidebarSlot slot : sidebarSlots) {
+            int y = baseY + slot.y;
+            if (y + slot.height < sideViewTop) continue;
+            if (y > sideViewBottom) break;
+            if (slot.divider) {
+               GlassRenderer.drawSeparator((float)(bx + 4), (float)y, (float)(bx + bw - 4), (float)y, 1.0F,
+                  ClickGuiScreen.fadeArgb(UiTheme.glassDivider()));
+            } else if (slot.action == null) {
+               text(FontManager.interSmall, slot.label, bx + 2, y, bw - 4, slot.height, UiTheme.textMuted());
+            } else if (y >= sideViewTop && y + slot.height <= sideViewBottom) {
+               sidebarButton(slot.action, bx, y, bw, slot.height, sidebarEnabled(slot.action, selected));
+            }
+         }
+      } finally {
+         GL11.glPopAttrib();
       }
+      sidebarScroll.drawVerticalBar(sideX + sideW - 9, sideViewTop, sideX + sideW - 2, sideViewBottom,
+         sideViewTop - sidebarOffset, sidebarContentH, UiTheme.accentColor());
+   }
+
+   private void sidebarButton(Action action, int x, int y, int w, int h, boolean enabled) {
+      ModernButton b = buttons.get(action);
+      visible.add(action);
+      b.setEnabled(enabled);
+      ModernButton.Variant variant = ModernButton.Variant.GLASS;
+      if (action == Action.CREATE || action == Action.LOAD || action == Action.FAVORITES && favorites) variant = ModernButton.Variant.PRIMARY;
+      if (action == Action.DELETE) variant = ModernButton.Variant.DANGER;
+      b.render(x, y, w, h, action.label, action.icon, variant, mx, my);
+   }
+
+   private boolean sidebarEnabled(Action action, AbstractConfigListItem selected) {
+      if (!library()) return false;
+      boolean local = !online;
+      boolean busy = pending || refreshing();
+      boolean has = selected != null;
+      switch (action) {
+         case CREATE:
+            return local && Augustus.getInstance().isConfigEditingEnabled();
+         case IMPORT:
+         case FAVORITES:
+         case FOLDER:
+            return local;
+         case REFRESH:
+            return !refreshing();
+         case UNLOAD:
+            return local && ConfigAutosave.getActiveName() != null;
+         case LOAD:
+            return has && !busy;
+         case SAVE:
+            return local && has && !busy && Augustus.getInstance().isConfigEditingEnabled();
+         case COMPARE:
+         case HISTORY:
+         case DUPLICATE:
+         case CODE:
+         case LINK:
+         case DELETE:
+            return local && has && !busy;
+         default:
+            return false;
+      }
+   }
+
+   private void drawLibraryHeader(int width) {
+      String placeholder = width < 190 ? "Search\u2026" : online ? "Search online configs\u2026" : "Search name or author";
+      search.renderString(left, 108, width, 28, query, focused, placeholder,
+         LucideIcon.SEARCH, true, mx, my, cursor, FontManager.interMedium);
       String count = refreshing() ? "Refreshing\u2026" : rows.size() + (online ? (rows.size() == 1 ? " online profile" : " online profiles") : (rows.size() == 1 ? " profile" : " profiles"));
+      String active = ConfigAutosave.getActiveName();
       String state = online || active == null ? "" : "   \u00b7   Active: " + active + (ConfigAutosave.isDirty() ? " *" : "");
-      text(FontManager.interMedium, count + state, left + 2, 105, toolsLeft - left - 9, 28, UiTheme.TEXT_SECONDARY);
+      String filter = !online && favorites ? "   \u00b7   Favorites" : "";
+      text(FontManager.interMedium, count + state + filter, left + 2, 141, width - 4, 18, UiTheme.textSecondary());
    }
 
    private boolean refreshing() {
@@ -230,22 +381,9 @@ public final class ConfigHubView {
    }
 
    private AbstractConfigListItem selection() {
+      if (panel == null) return null;
       AbstractConfigListItem selected = online ? panel.getSelectedOnlineConfig() : panel.getSelectedConfig();
       return selected != null && rows.contains(selected) ? selected : null;
-   }
-
-   private void drawActions(int width, int y) {
-      AbstractConfigListItem selected = selection();
-      Action[] actions = page == Page.MORE ? EXTRA : MAIN;
-      int w = (width - 24) / 5;
-      for (int i = 0; i < actions.length; i++) {
-         Action action = actions[i];
-         boolean enabled = selected != null && !pending && !refreshing();
-         if (online) enabled = action == Action.LOAD && selected != null && !pending && !refreshing();
-         if (action == Action.SAVE) enabled &= Augustus.getInstance().isConfigEditingEnabled();
-         int x = left + (w + 6) * i;
-         button(action, x, y, i == 4 ? right - x : w, enabled || action == Action.BACK);
-      }
    }
 
    private void button(Action action, int x, int y, int w, boolean enabled) {
@@ -253,7 +391,7 @@ public final class ConfigHubView {
       visible.add(action);
       b.setEnabled(enabled);
       ModernButton.Variant variant = ModernButton.Variant.GLASS;
-      if (action == Action.CREATE || action == Action.LOAD || action == Action.ONLINE && online || action == Action.FAVORITES && favorites) variant = ModernButton.Variant.PRIMARY;
+      if (action == Action.CREATE || action == Action.LOAD || action == Action.FAVORITES && favorites) variant = ModernButton.Variant.PRIMARY;
       if (action == Action.CONFIRM || action == Action.DELETE) variant = ModernButton.Variant.DANGER;
       float labelWidth = FontManager.interMedium.getStringWidth(action.label);
       boolean iconOnly = labelWidth + 8 > w;
@@ -263,12 +401,38 @@ public final class ConfigHubView {
    public String tooltip() {
       for (Action action : visible) {
          if (!buttons.get(action).isHovered(mx, my)) continue;
-         if (action == Action.LINK) return "Upload the saved profile to a public host";
-         if (action == Action.CODE) return "Copy a share code without uploading";
-         if (action == Action.SAVE) return "Save current settings to the selected profile";
-         if (action == Action.ONLINE) return online ? "Show local profiles" : "Show online configs";
-         if (action == Action.REFRESH) return online ? "Download the latest online configs" : "Rescan local profiles";
-         return action.label;
+         switch (action) {
+            case CREATE:
+               return "Create a new profile";
+            case IMPORT:
+               return "Import a shared profile code";
+            case FAVORITES:
+               return favorites ? "Show all local profiles" : "Show favorite local profiles";
+            case REFRESH:
+               return online ? "Download the latest online configs" : "Rescan local profiles";
+            case FOLDER:
+               return "Open the configs folder";
+            case UNLOAD:
+               return "Unload the active profile";
+            case LOAD:
+               return online ? "Load the selected online profile" : "Load the selected profile";
+            case SAVE:
+               return "Save current settings to the selected profile";
+            case COMPARE:
+               return "Compare the saved profile with current settings";
+            case HISTORY:
+               return "Browse backups of the selected profile";
+            case DUPLICATE:
+               return "Duplicate the selected profile";
+            case CODE:
+               return "Copy a share code without uploading";
+            case LINK:
+               return "Upload the saved profile to a public host";
+            case DELETE:
+               return "Delete the selected profile";
+            default:
+               return action.label;
+         }
       }
       return null;
    }
@@ -281,11 +445,11 @@ public final class ConfigHubView {
       offset = Math.max(Math.min(0, height - content), Math.min(0, offset));
       if (count == 0 || pending || failure != null) {
          String hint = page == Page.COMPARE ? "No differences found." : page == Page.HISTORY ? "No backups yet. Save a change to create one."
-            : refreshing() ? "Reading profiles…" : online ? (!query.isEmpty() ? "No matches." : "Press Refresh to download online configs.")
+            : refreshing() ? "Reading profiles\u2026" : online ? (!query.isEmpty() ? "No matches." : "Press Refresh to download online configs.")
             : !query.isEmpty() || favorites ? "No matches. Clear search or favorites."
-            : "Create a profile or import a shared code.";
-         text(FontManager.interMedium, failure != null ? failure : pending ? "Working…" : hint,
-            left + 8, top, width - 16, Math.min(height, 66), failure == null ? UiTheme.TEXT_SECONDARY : UiTheme.DANGER_ACCENT);
+            : "Create a profile or import a shared code from the sidebar.";
+         text(FontManager.interMedium, failure != null ? failure : pending ? "Working\u2026" : hint,
+            left + 8, top, width - 16, Math.min(height, 66), failure == null ? UiTheme.textSecondary() : UiTheme.DANGER_ACCENT);
          return;
       }
       GL11.glPushAttrib(GL11.GL_SCISSOR_BIT);
@@ -300,13 +464,13 @@ public final class ConfigHubView {
             if (library()) drawProfile(rows.get(i), y, w, hot);
             else if (page == Page.HISTORY) {
                surface(y, w, hot, false);
-               text(FontManager.interMedium, date.format(new Date(history.get(i))), left + 12, y, w - 134, ROW - 5, UiTheme.TEXT_PRIMARY);
+               text(FontManager.interMedium, date.format(new Date(history.get(i))), left + 12, y, w - 134, ROW - 5, UiTheme.textPrimary());
                text(FontManager.interSmall, "Restore copy", left + w - 108, y, 103, ROW - 5, UiTheme.accentSoftGlow());
             } else {
                ConfigHubData.Change change = changes.get(i);
                surface(y, w, false, false);
-               text(FontManager.interMedium, change.label, left + 12, y + 3, w - 24, 21, UiTheme.TEXT_PRIMARY);
-               text(FontManager.interSmall, change.values, left + 12, y + 23, w - 24, 18, UiTheme.TEXT_SECONDARY);
+               text(FontManager.interMedium, change.label, left + 12, y + 3, w - 24, 21, UiTheme.textPrimary());
+               text(FontManager.interSmall, change.values, left + 12, y + 23, w - 24, 18, UiTheme.textSecondary());
             }
          }
       } finally {
@@ -322,14 +486,14 @@ public final class ConfigHubView {
       boolean active = !online && name.equalsIgnoreCase(ConfigAutosave.getActiveName());
       surface(y, w, hot, selected);
       int icon = online ? UiTheme.accentSoftGlow()
-         : (data.favorite(name) ? 0xFFFFCC65 : hot && mx < left + 38 ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_MUTED);
+         : (data.favorite(name) ? 0xFFFFCC65 : hot && mx < left + 38 ? UiTheme.textPrimary() : UiTheme.textMuted());
       (online ? LucideIcon.GLOBE : LucideIcon.STAR).drawCentered(left + 20, y + 22, 16, ClickGuiScreen.fadeArgb(icon));
       int available = w - 54 - (active ? 76 : 0);
-      text(FontManager.interSemiBold, name, left + 41, y + 3, available, 21, UiTheme.TEXT_PRIMARY);
+      text(FontManager.interSemiBold, name, left + 41, y + 3, available, 21, UiTheme.textPrimary());
       String author = item.getAuthor();
       String updated = item.getUpdated();
-      String detail = author.isEmpty() ? updated : updated.isEmpty() ? author : author + "   ·   " + updated;
-      text(FontManager.interSmall, detail.isEmpty() ? (online ? "Online profile" : "Local profile") : detail, left + 41, y + 22, available, 18, UiTheme.TEXT_SECONDARY);
+      String detail = author.isEmpty() ? updated : updated.isEmpty() ? author : author + "   \u00b7   " + updated;
+      text(FontManager.interSmall, detail.isEmpty() ? (online ? "Online profile" : "Local profile") : detail, left + 41, y + 22, available, 18, UiTheme.textSecondary());
       if (active) {
          LucideIcon.CIRCLE_CHECK.drawCentered(left + w - 66, y + 22, 14, ClickGuiScreen.fadeArgb(UiTheme.enabledColor()));
          text(FontManager.interSmall, "Active", left + w - 54, y, 52, ROW - 5, UiTheme.enabledColor());
@@ -338,7 +502,7 @@ public final class ConfigHubView {
 
    private void surface(int y, int w, boolean hot, boolean selected) {
       int fill = selected ? UiTheme.withAlpha(UiTheme.accentColor(), 58) : hot ? 0x25FFFFFF : 0x85101420;
-      int border = selected ? UiTheme.accentSoftGlow() : hot ? 0x55FFFFFF : UiTheme.GLASS_BORDER;
+      int border = selected ? UiTheme.accentSoftGlow() : hot ? 0x55FFFFFF : UiTheme.glassBorder();
       GlassRenderer.drawRoundedBox(left, y, w, ROW - 5, UiTheme.cardRadius(),
          ClickGuiScreen.fadeArgb(fill), ClickGuiScreen.fadeArgb(border), 1);
    }
@@ -350,6 +514,7 @@ public final class ConfigHubView {
 
    public void release(int x, int y, int button) {
       scroll.mouseReleased(x, y, button);
+      sidebarScroll.mouseReleased(x, y, button);
    }
 
    public void click(int x, int y, int button) throws IOException {
@@ -363,9 +528,27 @@ public final class ConfigHubView {
          cursor = System.currentTimeMillis();
          return;
       }
+      boolean inSidebar = RenderUtil.isHovered((float)sideX, (float)sideY, (float)sideW, (float)sideH, x, y);
+      if (inSidebar) {
+         for (Action action : visible) {
+            if (buttons.get(action).isHovered(x, y)) {
+               act(action);
+               return;
+            }
+         }
+         sidebarScroll.mouseClicked(x, y, button);
+         return;
+      }
       for (Action action : visible) {
          if (buttons.get(action).isHovered(x, y)) {
             act(action);
+            return;
+         }
+      }
+      if (library()) {
+         int tab = tabs.hitTest(x, y);
+         if (tab >= 0) {
+            switchTab(tab);
             return;
          }
       }
@@ -395,12 +578,6 @@ public final class ConfigHubView {
 
    private void act(Action action) {
       AbstractConfigListItem selected = selection();
-      if (action == Action.ONLINE) {
-         online = !online;
-         favorites = false;
-         resetScroll();
-         return;
-      }
       if (action == Action.REFRESH) {
          if (online) panel.downloadOnlineConfigs();
          else panel.refreshConfigsAsync();
@@ -410,7 +587,10 @@ public final class ConfigHubView {
          if (selected != null && !refreshing() && !pending) panel.loadSelectedOnlineConfig();
          return;
       }
-      if (online && action != Action.BACK && action != Action.CANCEL) {
+      if (online && action != Action.BACK && action != Action.CANCEL && action != Action.CONFIRM) {
+         return;
+      }
+      if (!library() && action != Action.BACK && action != Action.CANCEL && action != Action.CONFIRM) {
          return;
       }
       switch (action) {
@@ -427,7 +607,6 @@ public final class ConfigHubView {
       switch (action) {
          case LOAD: panel.loadSelectedConfig(); break;
          case SAVE: panel.saveSelectedConfig(); break;
-         case MORE: page = Page.MORE; break;
          case DUPLICATE: copy(name, null); break;
          case CODE: case LINK: panel.shareSelectedConfig(action == Action.LINK); break;
          case HISTORY:

@@ -146,15 +146,15 @@ public final class ModernTooltip {
          GlassRenderer.drawSoftShadow(boxX, boxY, boxW, boxH, UiTheme.POPUP_RADIUS, 10.0F, 3.0F,
             UiTheme.glassShadowArgb(0.45F * eased));
          GlassRenderer.drawRoundedGradientBox(boxX, boxY, boxW, boxH, UiTheme.POPUP_RADIUS,
-            fillTop, fillBot, UiTheme.withAlpha(UiTheme.GLASS_BORDER_STRONG, Math.round(96.0F * eased)), 1.0F, 0.0F);
+            fillTop, fillBot, UiTheme.withAlpha(UiTheme.glassBorderStrong(), Math.round(96.0F * eased)), 1.0F, 0.0F);
       } else {
          GlassRenderer.drawFloatingGlassPopup(boxX, boxY, boxW, boxH, UiTheme.POPUP_RADIUS, UiTheme.BORDER_THICKNESS,
-            faded(UiTheme.GLASS_BORDER_STRONG), eased);
+            faded(UiTheme.glassBorderStrong()), eased);
       }
 
       // `eased` is this tooltip's own entrance envelope; the overlay envelope is multiplied onto the
       // finished colour here, once, so the two factors never compound.
-      int textArgb = faded(UiTheme.scaleAlpha(UiTheme.TEXT_PRIMARY, eased));
+      int textArgb = faded(UiTheme.scaleAlpha(UiTheme.textPrimary(), eased));
       float textY = boxY + PAD_Y;
       for (String line : lines) {
          font.drawString(line, (double)(boxX + PAD_X), (double)textY, textArgb);

@@ -278,7 +278,7 @@ public class ModernModeSelector {
             if (s > 0) {
                boolean prevSelected = selectedFn.isSelected(validIdx.get(s - 1));
                if (!selected && !prevSelected) {
-                  GlassRenderer.drawSeparator(curX, y + 5.5F, curX, y + height - 5.5F, 1.0F, faded(UiTheme.GLASS_DIVIDER));
+                  GlassRenderer.drawSeparator(curX, y + 5.5F, curX, y + height - 5.5F, 1.0F, faded(UiTheme.glassDivider()));
                }
             }
 
@@ -301,7 +301,7 @@ public class ModernModeSelector {
                GlassRenderer.drawInteractiveSurface(curX + 2.0F, y + 2.0F, segW - 4.0F, height - 4.0F, 5.5F, faded(hoverTop), faded(hoverBot), faded(UiTheme.withAlpha(UiTheme.accentSoftGlow(), Math.round(135.0F * hovT))), 1.0F, 0.12F * hovT, hovT, prsT, true, (float)mouseX, (float)mouseY, faded(accent));
             }
 
-            int fg = UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.TEXT_PRIMARY, Math.max(selT, hovT));
+            int fg = UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.textPrimary(), Math.max(selT, hovT));
             font.drawCenteredStringInBox(options[optIdx], (double)curX, (double)(y + prsT * 0.35F), (double)segW, (double)height, faded(fg));
          }
 
@@ -436,7 +436,7 @@ public class ModernModeSelector {
                faded(accent)
             );
 
-            int fg = UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.TEXT_PRIMARY, Math.max(selT, hovT));
+            int fg = UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.textPrimary(), Math.max(selT, hovT));
             font.drawCenteredStringInBox(opt, (double)curX, (double)(curY + prsT * 0.35F), (double)chipW, (double)chipH, faded(fg));
          }
          curX += chipW + gapX;

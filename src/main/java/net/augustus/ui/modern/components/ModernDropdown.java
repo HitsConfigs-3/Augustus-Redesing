@@ -93,7 +93,7 @@ public class ModernDropdown {
       String text = summaryText == null || summaryText.isEmpty() ? "-" : summaryText;
       float maxTextW = Math.max(20.0F, width - 30.0F);
       String trimmed = trimToWidth(font, text, maxTextW);
-      font.drawVerticallyCenteredString(trimmed, (double)(x + 10.0F), (double)(y + nudgeY), (double)height, faded(UiTheme.TEXT_PRIMARY));
+      font.drawVerticallyCenteredString(trimmed, (double)(x + 10.0F), (double)(y + nudgeY), (double)height, faded(UiTheme.textPrimary()));
 
       // Rotating chevron icon
       float cx = x + width - 13.0F;

@@ -193,7 +193,7 @@ public final class WebOptionWidgets {
          (float)mouseX, (float)mouseY, 0.14F * hT, Math.max(w, h) * 0.5F,
          UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.45F)
       );
-      drawFittedCentered(label, x + 5.0F, y, w - 10.0F, h, active ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_SECONDARY, true);
+      drawFittedCentered(label, x + 5.0F, y, w - 10.0F, h, active ? UiTheme.textPrimary() : UiTheme.textSecondary(), true);
    }
 
    public static void drawButtonGroup(
@@ -240,7 +240,7 @@ public final class WebOptionWidgets {
             GlassRenderer.drawRoundedBox(sx, y, segW, h, 0.0F, hovFill, 0, 0.0F);
          }
          int txtCol = isActive ? 0xFF15131E
-            : UiTheme.lerpArgb(isHovered ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_SECONDARY, 0xFF292435, L);
+            : UiTheme.lerpArgb(isHovered ? UiTheme.textPrimary() : UiTheme.textSecondary(), 0xFF292435, L);
          drawFittedCentered(labels[i], sx + 2.0F, y, Math.max(20.0F, segW - 4.0F), h, txtCol, true);
       }
    }
@@ -310,7 +310,7 @@ public final class WebOptionWidgets {
          int badgeBorder = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 30), UiTheme.withAlpha(0xFF15131E, 55), L);
          GlassRenderer.drawRoundedBox(bx, by, badgeW, bh, 0.0F, badgeFill, badgeBorder, 1.0F);
          drawFittedCentered(valueBadge, bx + 3.0F, by, badgeW - 6.0F, bh,
-            UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L), true);
+            UiTheme.lerpArgb(UiTheme.textPrimary(), 0xFF15131E, L), true);
       }
    }
 
@@ -369,7 +369,7 @@ public final class WebOptionWidgets {
       int thumbCol = UiTheme.lerpArgb(0xE6F8FAFC, 0xFF201C2A, L);
       GlassRenderer.drawRoundedBox(thumbX - 1.2F, y + 3.0F, 2.4F, h - 6.0F, 1.2F, thumbCol, 0, 0.0F);
 
-      int txt = UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L);
+      int txt = UiTheme.lerpArgb(UiTheme.textPrimary(), 0xFF15131E, L);
       drawFittedLeft(leftLabel, x + 8.0F, y, Math.max(20.0F, w * 0.58F - 8.0F), h, txt, true);
       drawFittedRight(rightValue, x + w * 0.56F, y, x + w - 8.0F, h, txt, true);
    }
@@ -415,8 +415,8 @@ public final class WebOptionWidgets {
          : UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 6), UiTheme.withAlpha(0xFF000000, 8), L);
       GlassRenderer.drawRoundedBox(x, y, btnW, h, 0.0F, decFill, 0, 0.0F);
       int decText = canDec
-         ? UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L)
-         : UiTheme.lerpArgb(UiTheme.TEXT_DISABLED, 0xFF7B7588, L);
+         ? UiTheme.lerpArgb(UiTheme.textPrimary(), 0xFF15131E, L)
+         : UiTheme.lerpArgb(UiTheme.textDisabled(), 0xFF7B7588, L);
       drawFittedCentered("-", x, y, btnW, h, decText, true);
 
       float incX = x + w - btnW;
@@ -426,13 +426,13 @@ public final class WebOptionWidgets {
          : UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 6), UiTheme.withAlpha(0xFF000000, 8), L);
       GlassRenderer.drawRoundedBox(incX, y, btnW, h, 0.0F, incFill, 0, 0.0F);
       int incText = canInc
-         ? UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L)
-         : UiTheme.lerpArgb(UiTheme.TEXT_DISABLED, 0xFF7B7588, L);
+         ? UiTheme.lerpArgb(UiTheme.textPrimary(), 0xFF15131E, L)
+         : UiTheme.lerpArgb(UiTheme.textDisabled(), 0xFF7B7588, L);
       drawFittedCentered("+", incX, y, btnW, h, incText, true);
 
       float midX = x + btnW + 2.0F;
       float midW = Math.max(10.0F, incX - midX - 2.0F);
-      drawFittedCentered(valueText, midX, y, midW, h, UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L), true);
+      drawFittedCentered(valueText, midX, y, midW, h, UiTheme.lerpArgb(UiTheme.textPrimary(), 0xFF15131E, L), true);
    }
 
    public static void drawDropdownTrigger(
@@ -470,17 +470,17 @@ public final class WebOptionWidgets {
       GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, fill, ring, 1.0F);
 
       float leftPad = 9.0F;
-      int iconCol = UiTheme.lerpArgb(UiTheme.TEXT_MUTED, 0xFF3B3545, L);
+      int iconCol = UiTheme.lerpArgb(UiTheme.textMuted(), 0xFF3B3545, L);
       if (searchable && LucideIcon.SEARCH.isAvailable() && w >= 66.0F) {
          LucideIcon.SEARCH.draw(x + 8.0F, y + (h - 10.0F) * 0.5F, 10.0F, iconCol, false);
          leftPad = 22.0F;
       }
 
       float availW = Math.max(14.0F, w - leftPad - 20.0F);
-      drawFittedLeft(valueText, x + leftPad, y, availW, h, UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L), true);
+      drawFittedLeft(valueText, x + leftPad, y, availW, h, UiTheme.lerpArgb(UiTheme.textPrimary(), 0xFF15131E, L), true);
 
       if (LucideIcon.CHEVRON_DOWN.isAvailable()) {
-         int chev = UiTheme.lerpArgb(open ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_SECONDARY,
+         int chev = UiTheme.lerpArgb(open ? UiTheme.textPrimary() : UiTheme.textSecondary(),
             open ? 0xFF15131E : 0xFF3B3545, L);
          LucideIcon.CHEVRON_DOWN.draw(x + w - 15.0F, y + (h - 10.0F) * 0.5F, 10.0F, chev, false);
       }
@@ -503,7 +503,7 @@ public final class WebOptionWidgets {
 
       float iconSize = 10.0F;
       if (LucideIcon.SEARCH.isAvailable()) {
-         LucideIcon.SEARCH.draw(x + 9.0F, y + (h - iconSize) * 0.5F, iconSize, focused ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_MUTED, false);
+         LucideIcon.SEARCH.draw(x + 9.0F, y + (h - iconSize) * 0.5F, iconSize, focused ? UiTheme.textPrimary() : UiTheme.textMuted(), false);
       }
 
       boolean empty = query == null || query.isEmpty();
@@ -513,16 +513,16 @@ public final class WebOptionWidgets {
       boolean caretOn = focused && (System.currentTimeMillis() / 500L) % 2L == 0L;
       if (empty) {
          if (caretOn) {
-            drawFittedLeft("|", textX, y, 6.0F, h, UiTheme.TEXT_PRIMARY, true);
+            drawFittedLeft("|", textX, y, 6.0F, h, UiTheme.textPrimary(), true);
          }
-         drawFittedLeft(placeholder, textX + (focused ? 4.0F : 0.0F), y, Math.max(8.0F, textW - 4.0F), h, UiTheme.TEXT_MUTED, true);
+         drawFittedLeft(placeholder, textX + (focused ? 4.0F : 0.0F), y, Math.max(8.0F, textW - 4.0F), h, UiTheme.textMuted(), true);
       } else {
          String shown = caretOn ? query + "|" : query;
-         drawFittedLeft(shown, textX, y, textW, h, UiTheme.TEXT_PRIMARY, true);
+         drawFittedLeft(shown, textX, y, textW, h, UiTheme.textPrimary(), true);
       }
 
       if (!empty && LucideIcon.CLOSE.isAvailable()) {
-         LucideIcon.CLOSE.draw(x + w - 16.0F, y + (h - 9.0F) * 0.5F, 9.0F, UiTheme.TEXT_MUTED, false);
+         LucideIcon.CLOSE.draw(x + w - 16.0F, y + (h - 9.0F) * 0.5F, 9.0F, UiTheme.textMuted(), false);
       }
    }
 
@@ -544,23 +544,23 @@ public final class WebOptionWidgets {
 
       LucideIcon chev = expanded ? LucideIcon.CHEVRON_DOWN : LucideIcon.CHEVRON_RIGHT;
       if (chev.isAvailable()) {
-         chev.draw(x + 4.0F, y + (h - 9.0F) * 0.5F, 9.0F, expanded ? UiTheme.accentSoftGlow() : UiTheme.TEXT_MUTED, false);
+         chev.draw(x + 4.0F, y + (h - 9.0F) * 0.5F, 9.0F, expanded ? UiTheme.accentSoftGlow() : UiTheme.textMuted(), false);
       }
 
       float tx = x + 17.0F;
       InterFontUtil small = FontManager.uiSmall();
       float badgeW = badge != null && !badge.isEmpty() && small != null ? small.getStringWidthFormatted(badge) + 12.0F : 0.0F;
-      drawFittedLeft(title, tx, y, Math.max(20.0F, w - 24.0F - badgeW), h, UiTheme.TEXT_PRIMARY, true);
+      drawFittedLeft(title, tx, y, Math.max(20.0F, w - 24.0F - badgeW), h, UiTheme.textPrimary(), true);
 
       if (badge != null && !badge.isEmpty()) {
          float bx = x + w - badgeW - 2.0F;
          float bh = 13.0F;
          float by = y + (h - bh) * 0.5F;
          GlassRenderer.drawRoundedBox(bx, by, badgeW, bh, 0.0F, UiTheme.withAlpha(0xFFFFFFFF, 16), UiTheme.withAlpha(0xFFFFFFFF, 30), 1.0F);
-         drawFittedCentered(badge, bx + 2.0F, by, badgeW - 4.0F, bh, UiTheme.TEXT_SECONDARY, true);
+         drawFittedCentered(badge, bx + 2.0F, by, badgeW - 4.0F, bh, UiTheme.textSecondary(), true);
       }
 
-      GlassRenderer.drawSeparator(x + 2.0F, y + h - 0.5F, x + w - 2.0F, y + h - 0.5F, 1.0F, UiTheme.GLASS_DIVIDER);
+      GlassRenderer.drawSeparator(x + 2.0F, y + h - 0.5F, x + w - 2.0F, y + h - 0.5F, 1.0F, UiTheme.glassDivider());
    }
 
    public static void drawButton(
@@ -600,7 +600,7 @@ public final class WebOptionWidgets {
          int fill = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 10), UiTheme.withAlpha(0xFF000000, 10), L);
          int ring = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, 18), UiTheme.withAlpha(0xFF15131E, 34), L);
          GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, fill, ring, 1.0F);
-         drawButtonContent(x, y, w, h, label, icon, UiTheme.lerpArgb(UiTheme.TEXT_DISABLED, 0xFF787286, L));
+         drawButtonContent(x, y, w, h, label, icon, UiTheme.lerpArgb(UiTheme.textDisabled(), 0xFF787286, L));
          return;
       }
 
@@ -615,7 +615,7 @@ public final class WebOptionWidgets {
          int ring = UiTheme.lerpArgb(UiTheme.withAlpha(0xFFFFFFFF, Math.round(30.0F + 46.0F * hT)),
             UiTheme.withAlpha(0xFF15131E, Math.round(44.0F + 36.0F * hT)), L);
          GlassRenderer.drawRoundedBox(x, y, w, h, 0.0F, fill, ring, 1.0F);
-         drawButtonContent(x, y, w, h, label, icon, UiTheme.lerpArgb(UiTheme.TEXT_PRIMARY, 0xFF15131E, L));
+         drawButtonContent(x, y, w, h, label, icon, UiTheme.lerpArgb(UiTheme.textPrimary(), 0xFF15131E, L));
       }
    }
 
@@ -691,7 +691,7 @@ public final class WebOptionWidgets {
             } else if (hov) {
                GlassRenderer.drawRoundedBox(x + padX, ry, rowW, rowH - 1.0F, 0.0F, UiTheme.withAlpha(0xFFFFFFFF, 34), 0, 0.0F);
             }
-            drawFittedLeft(items.get(i), x + padX + 7.0F, ry, rowW - 22.0F, rowH - 1.0F, sel ? 0xFF15131E : UiTheme.TEXT_SECONDARY, true);
+            drawFittedLeft(items.get(i), x + padX + 7.0F, ry, rowW - 22.0F, rowH - 1.0F, sel ? 0xFF15131E : UiTheme.textSecondary(), true);
             if (sel && LucideIcon.CHECK.isAvailable()) {
                LucideIcon.CHECK.draw(x + padX + rowW - 13.0F, ry + (rowH - 9.0F) * 0.5F, 8.5F, 0xFF15131E, false);
             }

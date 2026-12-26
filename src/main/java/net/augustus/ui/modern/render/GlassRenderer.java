@@ -683,6 +683,11 @@ public final class GlassRenderer {
       if (UiTheme.isSolidMode() || ClientManagers.moduleManager == null || ClientManagers.moduleManager.clickGui == null) {
          return false;
       }
+      // Liquid Glass style: cards, wells and controls are flat translucent surface veils over the one
+      // refracting window glass, exactly like the reference's p.surface tokens, instead of nested blur panes.
+      if (UiTheme.isLiquidScope()) {
+         return false;
+      }
       return ClientManagers.moduleManager.clickGui.isWindowBlurActive()
          || ClientManagers.moduleManager.clickGui.isPanelBlurActive()
          || ClientManagers.moduleManager.clickGui.isOptionBlurActive();
@@ -955,7 +960,7 @@ public final class GlassRenderer {
          );
       }
       int bottomFill = UiTheme.lerpArgb(topFill, UiTheme.glassBaseRgb(Math.min(1.0F, UiTheme.glassDarkness() + 0.08F)), body ? 0.0F : 0.22F);
-      int borderArgb = envelopeArgb(UiTheme.lerpArgb(UiTheme.GLASS_BORDER, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 175), Math.max(e * 0.55F, h * 0.45F)));
+      int borderArgb = envelopeArgb(UiTheme.lerpArgb(UiTheme.glassBorder(), UiTheme.withAlpha(UiTheme.accentSoftGlow(), 175), Math.max(e * 0.55F, h * 0.45F)));
 
       drawRoundedGradientBox(
          x,
@@ -1168,7 +1173,7 @@ public final class GlassRenderer {
 
       int effTop = enabled ? UiTheme.lerpArgb(topFill, UiTheme.glassPressRgb(), p * 0.22F) : UiTheme.glassDisabledFillArgb();
       int effBot = enabled ? UiTheme.lerpArgb(bottomFill, UiTheme.glassPressRgb(), p * 0.22F) : UiTheme.glassDisabledFillArgb();
-      int effBorder = enabled ? borderArgb : UiTheme.scaleAlpha(UiTheme.GLASS_BORDER, 0.55F);
+      int effBorder = enabled ? borderArgb : UiTheme.scaleAlpha(UiTheme.glassBorder(), 0.55F);
       float lightAlpha = enabled ? h * 0.16F * (1.0F - p * 0.35F) : 0.0F;
 
       // With the material drawn the caller's fill is attenuated to its state contribution only: a
@@ -1397,6 +1402,13 @@ public final class GlassRenderer {
       float captureRadius = GlassBackdrop.captureRadius(blurRadius, a);
       boolean canBlur = GlassBackdrop.canSample(captureRadius);
       int tintArgb = UiTheme.glassWindowTintArgb(canBlur);
+      LiquidGlassPalette liquidPalette = UiTheme.isLiquidScope() ? LiquidGlassPalette.active() : null;
+      float fresnel = liquidPalette != null ? liquidPalette.fresnelAlpha : UiTheme.LIQUID_FRESNEL_ALPHA;
+      float distort = liquidPalette != null ? liquidPalette.distortStrength : UiTheme.LIQUID_DISTORT_STRENGTH;
+      float grain = liquidPalette != null ? liquidPalette.frostGrain : UiTheme.FROST_GRAIN_DEFAULT;
+      float sheen = liquidPalette != null ? liquidPalette.sheenStrength : UiTheme.SHEEN_STRENGTH_DEFAULT;
+      float saturation = liquidPalette != null ? liquidPalette.saturationBoost : UiTheme.SATURATION_BOOST_DEFAULT;
+      float liquidBorderWidth = liquidPalette != null && borderArgb != 0 ? liquidPalette.borderWidth : borderWidth;
       if (canBlur) {
          BlurComponent.drawLiquidGlass(
             x,
@@ -1408,14 +1420,14 @@ public final class GlassRenderer {
             bottomRight,
             bottomLeft,
             captureRadius,
-            borderWidth,
+            liquidBorderWidth,
             UiTheme.scaleAlpha(borderArgb, a),
-            UiTheme.LIQUID_FRESNEL_ALPHA,
-            UiTheme.LIQUID_DISTORT_STRENGTH,
+            fresnel,
+            distort,
             tintArgb,
-            UiTheme.FROST_GRAIN_DEFAULT,
-            UiTheme.SHEEN_STRENGTH_DEFAULT,
-            UiTheme.SATURATION_BOOST_DEFAULT,
+            grain,
+            sheen,
+            saturation,
             a
          );
       } else {
@@ -1481,7 +1493,8 @@ public final class GlassRenderer {
 
       boolean menuBlur = ClientManagers.moduleManager != null
          && ClientManagers.moduleManager.clickGui != null
-         && ClientManagers.moduleManager.clickGui.isMenuBlurActive();
+         && ClientManagers.moduleManager.clickGui.isMenuBlurActive()
+         && !UiTheme.isLiquidScope();
 
       if (menuBlur) {
          // Same capture generation as the window: this used to go through the popup variant of the blur

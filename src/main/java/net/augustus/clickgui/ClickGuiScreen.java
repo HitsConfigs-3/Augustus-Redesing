@@ -399,6 +399,16 @@ public class ClickGuiScreen extends GuiScreen {
          RenderGuiBackgroundListener.postRenderGuiBackground(this);
       }
 
+      // Liquid Glass style: the reference's full-screen backdrop scrim gradient behind the window. It is
+      // drawn before the windows so the glass capture at the start of the window paint includes it.
+      if (this.mainWindow.isVisible()
+         && ClientManagers.moduleManager != null
+         && ClientManagers.moduleManager.clickGui != null
+         && ClientManagers.moduleManager.clickGui.isLiquidGlassStyle()) {
+         net.augustus.ui.modern.render.LiquidGlassPalette liquidPalette = net.augustus.ui.modern.render.LiquidGlassPalette.active();
+         this.drawLiquidBackdropScrim(liquidPalette.backdropTop, liquidPalette.backdropBottom);
+      }
+
       int n = mouseX;
       int n2 = mouseY;
       if (this.activeWindow != null) {
@@ -423,6 +433,38 @@ public class ClickGuiScreen extends GuiScreen {
       BlurShadowManager.enableGuiLayer();
       this.glStateSaver.restoreAlpha();
       super.drawScreen(n, n2, partialTicks);
+   }
+
+   /** Vertical backdrop scrim of the Liquid Glass style (top -> bottom colour), faded by the overlay envelope. */
+   private void drawLiquidBackdropScrim(int topArgb, int bottomArgb) {
+      float envelope = Math.max(0.0F, Math.min(1.0F, screenFade));
+      int topAlpha = Math.round((float)(topArgb >>> 24) * envelope);
+      int bottomAlpha = Math.round((float)(bottomArgb >>> 24) * envelope);
+      if (topAlpha <= 0 && bottomAlpha <= 0) {
+         return;
+      }
+      GlStateManager.disableTexture2D();
+      GlStateManager.enableBlend();
+      GlStateManager.tryBlendFuncSeparate(770, 771, 1, 771);
+      GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+      net.minecraft.client.renderer.Tessellator tessellator = net.minecraft.client.renderer.Tessellator.getInstance();
+      net.minecraft.client.renderer.WorldRenderer wr = tessellator.getWorldRenderer();
+      wr.begin(7, net.minecraft.client.renderer.vertex.DefaultVertexFormats.POSITION_COLOR);
+      wr.pos(0.0, (double)this.height, 0.0)
+         .color((float)(bottomArgb >> 16 & 255) / 255.0F, (float)(bottomArgb >> 8 & 255) / 255.0F, (float)(bottomArgb & 255) / 255.0F, (float)bottomAlpha / 255.0F)
+         .endVertex();
+      wr.pos((double)this.width, (double)this.height, 0.0)
+         .color((float)(bottomArgb >> 16 & 255) / 255.0F, (float)(bottomArgb >> 8 & 255) / 255.0F, (float)(bottomArgb & 255) / 255.0F, (float)bottomAlpha / 255.0F)
+         .endVertex();
+      wr.pos((double)this.width, 0.0, 0.0)
+         .color((float)(topArgb >> 16 & 255) / 255.0F, (float)(topArgb >> 8 & 255) / 255.0F, (float)(topArgb & 255) / 255.0F, (float)topAlpha / 255.0F)
+         .endVertex();
+      wr.pos(0.0, 0.0, 0.0)
+         .color((float)(topArgb >> 16 & 255) / 255.0F, (float)(topArgb >> 8 & 255) / 255.0F, (float)(topArgb & 255) / 255.0F, (float)topAlpha / 255.0F)
+         .endVertex();
+      tessellator.draw();
+      GlStateManager.enableTexture2D();
+      GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
    }
 
    /**

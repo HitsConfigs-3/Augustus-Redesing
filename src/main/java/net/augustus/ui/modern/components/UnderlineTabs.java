@@ -59,7 +59,7 @@ public class UnderlineTabs {
          return;
       }
 
-      GlassRenderer.drawSeparator(x, y + height - 1.0F, x + width, y + height - 1.0F, 1.0F, UiTheme.GLASS_DIVIDER);
+      GlassRenderer.drawSeparator(x, y + height - 1.0F, x + width, y + height - 1.0F, 1.0F, UiTheme.glassDivider());
 
       float eachW = width / (float)this.items.length;
       int safeActive = Math.max(0, Math.min(this.items.length - 1, activeIndex));
@@ -87,11 +87,11 @@ public class UnderlineTabs {
 
          TabItem item = this.items[i];
          int textCol = isActive
-            ? UiTheme.TEXT_PRIMARY
-            : UiTheme.lerpArgb(UiTheme.TEXT_MUTED, UiTheme.TEXT_PRIMARY, hT * 0.90F);
+            ? UiTheme.textPrimary()
+            : UiTheme.lerpArgb(UiTheme.textMuted(), UiTheme.textPrimary(), hT * 0.90F);
          int iconCol = isActive
             ? UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.45F)
-            : UiTheme.lerpArgb(UiTheme.TEXT_MUTED, UiTheme.TEXT_SECONDARY, hT * 0.90F);
+            : UiTheme.lerpArgb(UiTheme.textMuted(), UiTheme.textSecondary(), hT * 0.90F);
 
          String text = "";
          if (showText) {

@@ -297,11 +297,11 @@ public final class ModernSettingsPanel {
             float bx = cardX + cardW - CARD_PAD_X - bw;
             float by = cardY + ((float)headerH - bh) * 0.5F;
             GlassRenderer.drawRoundedBox(bx, by, bw, bh, 5.5F, faded(UiTheme.withAlpha(UiTheme.accentColor(), 55)), faded(UiTheme.withAlpha(UiTheme.accentSoftGlow(), 180)), 1.15F);
-            descFont.drawCenteredStringInBox(rightBadgeText, (double)bx, (double)by, (double)bw, (double)bh, faded(UiTheme.TEXT_PRIMARY));
+            descFont.drawCenteredStringInBox(rightBadgeText, (double)bx, (double)by, (double)bw, (double)bh, faded(UiTheme.textPrimary()));
          }
 
          float divY = cardY + (float)headerH + 1.0F;
-         GlassRenderer.drawSeparator(cardX + CARD_PAD_X, divY, cardX + cardW - CARD_PAD_X, divY, 1.0F, faded(UiTheme.GLASS_DIVIDER));
+         GlassRenderer.drawSeparator(cardX + CARD_PAD_X, divY, cardX + cardW - CARD_PAD_X, divY, 1.0F, faded(UiTheme.glassDivider()));
       }
 
       float rightEdge = cardX + cardW - CARD_PAD_X;
@@ -320,7 +320,7 @@ public final class ModernSettingsPanel {
       float lineStart = x + FontManager.interSection.getStringWidthSpaced(label, 1.1F) + 12.0F;
       float lineEnd = x + width;
       if (lineEnd - lineStart > 20.0F) {
-         GlassRenderer.drawSeparator(lineStart, y + h * 0.5F, lineEnd, y + h * 0.5F, UiTheme.SEPARATOR_THICKNESS, faded(UiTheme.GLASS_DIVIDER));
+         GlassRenderer.drawSeparator(lineStart, y + h * 0.5F, lineEnd, y + h * 0.5F, UiTheme.SEPARATOR_THICKNESS, faded(UiTheme.glassDivider()));
       }
    }
 
@@ -391,7 +391,7 @@ public final class ModernSettingsPanel {
          float badgeW = Math.max(19.0F, FontManager.interSmall.getStringWidth(countStr) + 9.0F);
          float badgeH = 16.0F;
          float badgeY = y + (headerH - badgeH) * 0.5F;
-         int badgeBorder = UiTheme.lerpArgb(UiTheme.GLASS_BORDER, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 195), Math.max(hovT, expT * 0.45F));
+         int badgeBorder = UiTheme.lerpArgb(UiTheme.glassBorder(), UiTheme.withAlpha(UiTheme.accentSoftGlow(), 195), Math.max(hovT, expT * 0.45F));
          // Count badges are small secondary controls: a level veil for the resting state, pulled towards
          // the accent as the group expands, instead of an absolute dark fill.
          int badgeFill = UiTheme.lerpArgb(
@@ -400,7 +400,7 @@ public final class ModernSettingsPanel {
             Math.max(hovT, expT * 0.75F)
          );
          GlassRenderer.drawRoundedBox(cursorX, badgeY, badgeW, badgeH, badgeH * 0.5F, faded(badgeFill), faded(badgeBorder), 1.05F);
-         FontManager.interSmall.drawCenteredStringInBox(countStr, (double)cursorX, (double)badgeY, (double)badgeW, (double)badgeH, faded(UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.TEXT_PRIMARY, hovT)));
+         FontManager.interSmall.drawCenteredStringInBox(countStr, (double)cursorX, (double)badgeY, (double)badgeW, (double)badgeH, faded(UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.textPrimary(), hovT)));
          cursorX += badgeW + 10.0F;
       }
 
@@ -410,12 +410,12 @@ public final class ModernSettingsPanel {
 
       float lineEnd = btnX - 10.0F;
       if (lineEnd - cursorX > 14.0F) {
-         int divColor = UiTheme.lerpArgb(UiTheme.GLASS_DIVIDER, UiTheme.withAlpha(UiTheme.accentSoftGlow(), 185), hovT);
+         int divColor = UiTheme.lerpArgb(UiTheme.glassDivider(), UiTheme.withAlpha(UiTheme.accentSoftGlow(), 185), hovT);
          GlassRenderer.drawSeparator(cursorX, y + headerH * 0.5F, lineEnd, y + headerH * 0.5F, UiTheme.SEPARATOR_THICKNESS, faded(divColor));
       }
 
       int chevronBorder = UiTheme.lerpArgb(
-         UiTheme.GLASS_BORDER,
+         UiTheme.glassBorder(),
          UiTheme.withAlpha(UiTheme.accentSoftGlow(), 225),
          Math.max(hovT, expT * 0.5F)
       );
@@ -571,7 +571,7 @@ public final class ModernSettingsPanel {
                int idleBot = UiTheme.lerpArgb(idleFill, UiTheme.glassRecessedDepthRgb(), 0.3F);
                int border = hovT > 0.03F
                   ? UiTheme.withAlpha(UiTheme.accentSoftGlow(), Math.round((singleRow ? 135.0F : 190.0F) * hovT))
-                  : (singleRow ? 0 : UiTheme.GLASS_BORDER);
+                  : (singleRow ? 0 : UiTheme.glassBorder());
                GlassRenderer.drawInteractiveSurface(
                   r[0],
                   r[1],
@@ -591,7 +591,7 @@ public final class ModernSettingsPanel {
                   faded(accent)
                );
             }
-            int fg = UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.TEXT_PRIMARY, Math.max(actT, hovT));
+            int fg = UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.textPrimary(), Math.max(actT, hovT));
             font.drawCenteredStringInBox(formattedLabels.get(i), (double)r[0], (double)(r[1] + prsT * 0.35F), (double)r[2], (double)r[3], faded(fg));
          }
       }
@@ -600,7 +600,7 @@ public final class ModernSettingsPanel {
    }
 
    public static void drawGroupTreeLine(float x, float topY, float bottomY, float childMidY, boolean isLastChild) {
-      int lineColor = UiTheme.GLASS_BORDER;
+      int lineColor = UiTheme.glassBorder();
       GlassRenderer.drawSeparator(x + 4.0F, topY, x + 4.0F, bottomY, 1.8F, faded(lineColor));
       GlassRenderer.drawSeparator(x + 4.0F, childMidY, x + 12.0F, childMidY, 1.8F, faded(lineColor));
    }

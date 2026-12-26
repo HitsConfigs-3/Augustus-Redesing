@@ -276,7 +276,7 @@ public class ModuleSettingsPanel {
       this.heroToggleSwitch.render(toggleX, toggleY, toggleW, toggleH, enabled, n, n2);
 
       float divX = toggleX - 10.0F;
-      GlassRenderer.drawSeparator(divX, heroY + 20.0F, divX, heroY + heroH - 20.0F, 1.0F, ClickGuiScreen.fadeArgb(UiTheme.GLASS_DIVIDER));
+      GlassRenderer.drawSeparator(divX, heroY + 20.0F, divX, heroY + heroH - 20.0F, 1.0F, ClickGuiScreen.fadeArgb(UiTheme.glassDivider()));
 
       float resetW = 68.0F;
       float resetX = divX - 10.0F - resetW;
@@ -294,7 +294,7 @@ public class ModuleSettingsPanel {
       String modDesc = this.currentModule.getDescription() != null ? this.currentModule.getDescription().trim() : "";
 
       float titleY = modDesc.isEmpty() ? heroY + (heroH - this.headerFont.getFontHeight()) * 0.5F : heroY + 13.0F;
-      this.headerFont.drawString(modTitle, (double)textLeft, (double)titleY, ClickGuiScreen.fadeArgb(UiTheme.TEXT_PRIMARY));
+      this.headerFont.drawString(modTitle, (double)textLeft, (double)titleY, ClickGuiScreen.fadeArgb(UiTheme.textPrimary()));
 
       float badgeX = textLeft + this.headerFont.getStringWidth(modTitle) + 10.0F;
       float badgeY = titleY + (this.headerFont.getFontHeight() - 17.0F) * 0.5F;
@@ -317,7 +317,7 @@ public class ModuleSettingsPanel {
          FontManager.interRegular.drawString(safeDesc, (double)textLeft, (double)(heroY + 38.0F), ClickGuiScreen.fadeArgb(UiTheme.mutedTextColor()));
       }
 
-      GlassRenderer.drawSeparator(0.0F, (float)(contentTopY - 6), headerCardW, (float)(contentTopY - 6), UiTheme.SEPARATOR_THICKNESS, ClickGuiScreen.fadeArgb(UiTheme.GLASS_DIVIDER));
+      GlassRenderer.drawSeparator(0.0F, (float)(contentTopY - 6), headerCardW, (float)(contentTopY - 6), UiTheme.SEPARATOR_THICKNESS, ClickGuiScreen.fadeArgb(UiTheme.glassDivider()));
 
       RenderUtil.scissorRectScaled(
          this.clipScreenX((float)(this.screenX - 4)),

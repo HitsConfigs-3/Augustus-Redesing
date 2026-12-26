@@ -77,7 +77,7 @@ El loader lee su configuración de `%LOCALAPPDATA%\AugustusRedesing\loader.json`
 
 - `ram`: RAM asignada (`2G`, `4G`, `1536M`, etc.).
 - `java`: ruta a un `java.exe` de Java 8 (vacío = detección automática).
-- `channel`: `latest` o una etiqueta como `v3.3.0` para fijar una versión anterior.
+- `channel`: `latest` o una etiqueta como `v3.4.5` para fijar una versión anterior.
 
 Si GitHub no responde pero ya existe un JAR junto al loader, arranca ese cliente en modo offline.
 Los estados quedan registrados en `%LOCALAPPDATA%\AugustusRedesing\loader.log` y `client.log`.
@@ -108,7 +108,7 @@ Eso crea `run/`, extrae los nativos de LWJGL/OpenAL y descarga los assets de Min
 # El fat jar trae todas las dependencias; necesita los nativos y una carpeta con assets de 1.8
 java "-Djava.library.path=natives" "-Dorg.lwjgl.librarypath=natives" ^
      "-Dnet.java.games.input.librarypath=natives" -Xms512m -Xmx2g ^
-     -jar augustus-redesing-b4.23.7-all.jar
+     -jar augustus-redesing-b4.23.9-all.jar
 ```
 
 La clase `Start` del fat jar resuelve los assets en este orden: `assets/`, luego `run/assets/`, luego el
@@ -146,6 +146,14 @@ El `1% low` se calcula a partir del tiempo medio del 1% de fotogramas más lento
 Repite el mismo recorrido con la misma resolución, límite de FPS y sincronización
 vertical para comparar perfiles.
 
+## Novedades v3.4.5 (b4.23.9)
+
+- **Configs**: nueva barra lateral de opciones con todas las acciones del perfil y pestañas subrayadas para `Local Configs` y `Online Configs`.
+- **ClickGUI**: nuevo estilo `Liquid Glass` con los temas `Dark`, `Light`, `Liquid Glass` y `Tinted Glass`.
+- **TimeManipulation**: eliminado el ajuste `Tolerance`, que no se utilizaba.
+- **Velocity (Legit)**: `Fail jump` ahora respeta su interruptor y `CheckFallDamage` vuelve a comprobar la distancia de caída.
+- **Base**: actualizada a b4.23.9 con las correcciones seleccionadas de b4.23.8 y b4.23.9.
+
 ## Novedades v3.3.0 (b4.23.7)
 
 - **ClickGUI**: nuevo ajuste `Language` (English / German / Russian) que sustituye a `GermanMode`, con nombres y valores de ajustes traducidos.
@@ -181,8 +189,8 @@ vertical para comparar perfiles.
 
 ```powershell
 # desde la raíz del repositorio clonado
-.\gradlew.bat clean build      # build/libs/openaugustus-b4.23.7.jar
-.\gradlew.bat fatJar           # build/libs/augustus-redesing-b4.23.7-all.jar  (todo incluido, es el del release)
+.\gradlew.bat clean build      # build/libs/openaugustus-b4.23.9.jar
+.\gradlew.bat fatJar           # build/libs/augustus-redesing-b4.23.9-all.jar  (todo incluido, es el del release)
 .\gradlew.bat compatibilityJar # variante para JRE 8 con políticas JCE restringidas
 
 # compilar el loader de escritorio (solo necesario si modificas el loader)

@@ -62,6 +62,10 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
    public static final float MAX_SIDEBAR_CONTENT_SCALE = 135.0F;
    public final SettingGroup generalGroup;
    public final StringValue style;
+   /** Own tab for the Liquid Glass style options; kept apart from the existing General/Visuals/Colors options. */
+   public final SettingGroup liquidGroup;
+   /** Visual variant used only while {@link #style} is set to "Liquid Glass". Persisted in visuals.json. */
+   public final StringValue liquidTheme;
    public final StringValue guiScale;
    public final StringValue sorting;
    public final StringValue language;
@@ -198,8 +202,9 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
    public ClickGui() {
        super("ClickGui", "KlickbareGrafischeBenutzeroberfläche", new Color(124, 58, 237), Categorys.RENDER);
       this.generalGroup = new SettingGroup(this, "General", true);
-      this.style = new StringValue(this, "Style", "Modern", new String[]{"Modern", "Solid"}, this.generalGroup);
-      this.style.setDescription("Selects the ClickGui look: Modern is the Redesing glass interface, Solid uses fast opaque solid surfaces across the ClickGUI, HUD bar, menu and sheets.");
+      this.style = (StringValue)new StringValue(this, "Style", "Modern", new String[]{"Modern", "Solid", "Liquid Glass"}, this.generalGroup)
+         .withChangeListener(VisualsConfigFile::saveNow);
+      this.style.setDescription("Selects the ClickGui look: Modern is the Redesing glass interface, Solid uses fast opaque solid surfaces, Liquid Glass reskins this same window with the refracted Liquid Glass material and theme.");
       this.guiScale = (StringValue)new StringValue(this, "GuiScale", "Large", new String[]{"Small", "Normal", "Large"}, this.generalGroup)
          .withDisplayName("GUI Scale")
          .withChangeListener(VisualsConfigFile::saveNow);
@@ -474,6 +479,14 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
       str2 = "FalseColor";
       this.disabledColor = new ColorSetting(this, str2, color3, colors2);
       this.disabledColor.setDescription("Status color used for disabled warnings and keybind conflict alerts.");
+
+      // Liquid Glass lives in its own tab so the existing General / Visuals / Visibility / Colors option
+      // lists stay exactly as they were; only the material and this theme picker change with the style.
+      this.liquidGroup = new SettingGroup(this, "Liquid Glass", true);
+      this.liquidTheme = (StringValue)new StringValue(this, "LiquidTheme", "Liquid Glass", new String[]{"Dark", "Light", "Liquid Glass", "Tinted Glass"}, this.liquidGroup)
+         .withDisplayName("Liquid Theme")
+         .withChangeListener(VisualsConfigFile::saveNow);
+      this.liquidTheme.setDescription("Color variant of the Liquid Glass style: Dark, Light, Liquid Glass or Tinted Glass (folds the client accent color into the glass).");
       this.setKeyCode((byte)54);
       this.setToggleSoundEnabled(false);
    }
@@ -485,6 +498,17 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
 
    public boolean isClassicStyle() {
       return this.isSolidStyle();
+   }
+
+   /** True when the ClickGUI window should be painted with the Liquid Glass material and theme. */
+   public boolean isLiquidGlassStyle() {
+      return "Liquid Glass".equals(this.style.getSelectedValue());
+   }
+
+   /** Selected Liquid Glass variant name (Dark / Light / Liquid Glass / Tinted Glass). */
+   public String getLiquidThemeName() {
+      String value = this.liquidTheme != null ? this.liquidTheme.getSelectedValue() : null;
+      return value != null ? value : "Liquid Glass";
    }
 
    public float getTargetGuiScaleFactor() {

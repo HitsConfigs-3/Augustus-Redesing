@@ -949,11 +949,14 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       if (clickGui == null) {
          return;
       }
-      this.cornerRadius = Math.round(clickGui.getCornerRadius());
+      boolean liquidGlass = clickGui.isLiquidGlassStyle();
+      // Scoped Liquid Glass tokens: only this window's paint sees the liquid palette / radii.
+      UiTheme.setLiquidScope(liquidGlass);
+      UiTheme.setRadiusBias(clickGui.getRadiusBias());
+      this.cornerRadius = liquidGlass ? Math.round(UiTheme.windowRadius()) : Math.round(clickGui.getCornerRadius());
       this.sidebarShadowInset = clickGui.getSidebarShadowInset();
       this.railContentScale = clickGui.getSidebarContentScale();
       this.refreshRailContentMetrics();
-      UiTheme.setRadiusBias(clickGui.getRadiusBias());
    }
 
    /**
@@ -1225,7 +1228,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       int accentColor = fadedArgb(UiTheme.accentColor());
       int textColor = fadedArgb(UiTheme.primaryTextColor());
       int outlineColor = fadedArgb(UiTheme.glassBorderColor());
-      int dividerColor = fadedArgb(UiTheme.GLASS_DIVIDER);
+      int dividerColor = fadedArgb(UiTheme.glassDivider());
 
       // The header rule covers the content column only. The reference's rule runs from x 249.1 to 1136.8
       // -- it starts where the content starts and stops where the cards stop. Running it under the rail
@@ -1443,7 +1446,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // are all inside the slab, and everything after this block expects the unclipped state the window had
       // before it (the shell clip is only opened much later, around the content pass).
       float glowRadius = clickGui.getSidebarGlow();
-      if (glowRadius > 0.0F) {
+      // Liquid Glass reference rail: a clean tinted pane with its own rim and no accent halo spill.
+      if (glowRadius > 0.0F && !UiTheme.isLiquidScope()) {
          GL11.glEnable(GL11.GL_SCISSOR_TEST);
          this.clipToShell();
          GlassRenderer.drawSoftShadow(
@@ -2120,7 +2124,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          if (brandTextX + brandWidth <= rightEdge) {
             brandFont.drawVerticallyCenteredString(
                brand, (double)brandTextX, (double)brandY, (double)brandRowH,
-               fadedArgb(scaleAlphaOf(UiTheme.TEXT_PRIMARY, Math.round(255.0F * reveal)))
+               fadedArgb(scaleAlphaOf(UiTheme.textPrimary(), Math.round(255.0F * reveal)))
             );
          }
 
@@ -2333,9 +2337,9 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // the content with the accent as well spent the accent twice and left the label at roughly 60% of
       // the plate's luminance, which is the "the selected row is not the same" the row showed.
       int idleFg = UiTheme.secondaryTextColor();
-      int fg = UiTheme.lerpArgb(idleFg, UiTheme.TEXT_PRIMARY, Math.max(actT, hovT * 0.85F));
-      int iconColor = fadedArgb(scaleAlphaOf(UiTheme.lerpArgb(fg, UiTheme.TEXT_PRIMARY, actT), contentFade));
-      int labelColor = fadedArgb(scaleAlphaOf(UiTheme.lerpArgb(fg, UiTheme.TEXT_PRIMARY, actT), contentFade));
+      int fg = UiTheme.lerpArgb(idleFg, UiTheme.textPrimary(), Math.max(actT, hovT * 0.85F));
+      int iconColor = fadedArgb(scaleAlphaOf(UiTheme.lerpArgb(fg, UiTheme.textPrimary(), actT), contentFade));
+      int labelColor = fadedArgb(scaleAlphaOf(UiTheme.lerpArgb(fg, UiTheme.textPrimary(), actT), contentFade));
 
       // The label's box has to be resolved before anything is painted: the selected row's bloom below needs
       // the exact trimmed string the crisp pass is about to draw, and trimming twice with the same width
@@ -2392,7 +2396,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       this.railLabelFont().drawVerticallyCenteredString(safeLabel, (double)(x + labelRel + slide), (double)y, (double)h, labelColor);
 
       if (row.count != null) {
-         int countColor = fadedArgb(scaleAlphaOf(UiTheme.lerpArgb(UiTheme.mutedTextColor(), UiTheme.TEXT_PRIMARY, actT), contentFade));
+         int countColor = fadedArgb(scaleAlphaOf(UiTheme.lerpArgb(UiTheme.mutedTextColor(), UiTheme.textPrimary(), actT), contentFade));
          if (badge) {
             float bh = 21.0F * scale;
             float bw = badgeW;
@@ -2559,7 +2563,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
 
       if (compact < 0.99F) {
          int labelColor = fadedArgb(scaleAlphaOf(
-            UiTheme.lerpArgb(UiTheme.mutedTextColor(), UiTheme.TEXT_SECONDARY, hovT * 0.9F), Math.round(255.0F * (1.0F - compact))
+            UiTheme.lerpArgb(UiTheme.mutedTextColor(), UiTheme.textSecondary(), hovT * 0.9F), Math.round(255.0F * (1.0F - compact))
          ));
          // Measured off the target: the caps label's ink starts at content x 17.5, i.e. 5.5 in from the
          // row gutter. The disclosure glyph the reference does NOT have is gone (see the class note on
@@ -2734,7 +2738,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       String safeUser = ModernSettingsPanel.trimToWidth(this.footerNameFont(), username, infoMaxW);
       float nameY = bandCentre - 15.0F * scale;
       this.footerNameFont().drawString(
-         safeUser, (double)infoX, (double)nameY, fadedArgb(scaleAlphaOf(UiTheme.TEXT_PRIMARY, Math.round(255.0F * shownText)))
+         safeUser, (double)infoX, (double)nameY, fadedArgb(scaleAlphaOf(UiTheme.textPrimary(), Math.round(255.0F * shownText)))
       );
       // The status line carries the real client version, the same string the brand header shows, so the
       // two can never drift apart.
@@ -2879,7 +2883,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          );
       }
       int glyphColor = UiTheme.lerpArgb(
-         UiTheme.lerpArgb(mutedText, UiTheme.TEXT_PRIMARY, Math.max(hovT, active ? 1.0F : 0.0F)),
+         UiTheme.lerpArgb(mutedText, UiTheme.textPrimary(), Math.max(hovT, active ? 1.0F : 0.0F)),
          UiTheme.accentSoftGlow(),
          active ? 0.55F : 0.0F
       );
@@ -2935,8 +2939,8 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       }
 
       // Arrow glyphs, measured: 12.8 x 10.4 of ink, in a muted lavender rather than white.
-      int backColor = fadedArgb(canBack ? (backHover ? UiTheme.TEXT_PRIMARY : 0xFFA4AEDD) : UiTheme.disabledTextColor());
-      int fwdColor = fadedArgb(canForward ? (fwdHover ? UiTheme.TEXT_PRIMARY : 0xFF9CA2D0) : UiTheme.disabledTextColor());
+      int backColor = fadedArgb(canBack ? (backHover ? UiTheme.textPrimary() : UiTheme.themed(0xFFA4AEDD, UiTheme.secondaryTextColor())) : UiTheme.disabledTextColor());
+      int fwdColor = fadedArgb(canForward ? (fwdHover ? UiTheme.textPrimary() : 0xFF9CA2D0) : UiTheme.disabledTextColor());
       GlassRenderer.drawVectorArrow(backCx, wellY + wellH * 0.5F + backPressT * 0.4F, 12.95F, false, backColor);
       GlassRenderer.drawVectorArrow(fwdCx, wellY + wellH * 0.5F + fwdPressT * 0.4F, 12.95F, true, fwdColor);
 
@@ -2953,12 +2957,12 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          float modMaxRight = (float)(width - 418);
          String cat = this.formatCategoryName(this.selectedModule.getCategorys());
          String sep = " / ";
-         FontManager.interMedium.drawVerticallyCenteredString(cat, (double)titleX, (double)titleTop, 26.0, fadedArgb(UiTheme.TEXT_SECONDARY));
+         FontManager.interMedium.drawVerticallyCenteredString(cat, (double)titleX, (double)titleTop, 26.0, fadedArgb(UiTheme.textSecondary()));
          float sepX = titleX + FontManager.interMedium.getStringWidth(cat);
          FontManager.interMedium.drawVerticallyCenteredString(sep, (double)sepX, (double)titleTop, 26.0, fadedArgb(UiTheme.mutedTextColor()));
          float modX = sepX + FontManager.interMedium.getStringWidth(sep);
          String mod = ModernSettingsPanel.trimToWidth(titleFont, this.selectedModule.getGuiTitle(), Math.max(60.0F, modMaxRight - modX));
-         titleFont.drawVerticallyCenteredString(mod, (double)modX, (double)titleTop, 26.0, fadedArgb(UiTheme.TEXT_PRIMARY));
+         titleFont.drawVerticallyCenteredString(mod, (double)modX, (double)titleTop, 26.0, fadedArgb(UiTheme.textPrimary()));
       } else {
          String headerTitle;
          if (this.activeSidebarTab == SidebarTab.ACTIVE) {
@@ -2970,7 +2974,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          } else {
             headerTitle = "Modules";
          }
-         titleFont.drawVerticallyCenteredString(headerTitle, (double)titleX, (double)titleTop, 26.0, fadedArgb(UiTheme.TEXT_PRIMARY));
+         titleFont.drawVerticallyCenteredString(headerTitle, (double)titleX, (double)titleTop, 26.0, fadedArgb(UiTheme.textPrimary()));
       }
 
       // Window controls: the reference puts the three glyphs in their own recessed well that closes only
@@ -3010,13 +3014,13 @@ public class MainClickGuiWindow extends ClickGuiWindow {
 
       // Glyph sizes measured off the target: minimize bar 11.6 x 1.8, maximize square 11.9, close 9.4.
       GlassRenderer.drawVectorClose(
-         (float)closeX + (float)ctrlSize * 0.5F, (float)btnY + (float)ctrlSize * 0.5F + closePress * 0.4F, 9.2F, fadedArgb(closeHover ? UiTheme.TEXT_PRIMARY : 0xFFD9E1FD)
+         (float)closeX + (float)ctrlSize * 0.5F, (float)btnY + (float)ctrlSize * 0.5F + closePress * 0.4F, 9.2F, fadedArgb(closeHover ? UiTheme.textPrimary() : 0xFFD9E1FD)
       );
       GlassRenderer.drawVectorMaximize(
-         (float)maxX + (float)ctrlSize * 0.5F, (float)btnY + (float)ctrlSize * 0.5F + maxPress * 0.4F, 11.5F, fadedArgb(maxHover ? UiTheme.TEXT_PRIMARY : 0xFFD6D6FD)
+         (float)maxX + (float)ctrlSize * 0.5F, (float)btnY + (float)ctrlSize * 0.5F + maxPress * 0.4F, 11.5F, fadedArgb(maxHover ? UiTheme.textPrimary() : 0xFFD6D6FD)
       );
       GlassRenderer.drawVectorMinimize(
-         (float)minX + (float)ctrlSize * 0.5F, (float)btnY + (float)ctrlSize * 0.5F + minPress * 0.4F, 10.4F, fadedArgb(minHover ? UiTheme.TEXT_PRIMARY : 0xFFDAE0FF)
+         (float)minX + (float)ctrlSize * 0.5F, (float)btnY + (float)ctrlSize * 0.5F + minPress * 0.4F, 10.4F, fadedArgb(minHover ? UiTheme.textPrimary() : 0xFFDAE0FF)
       );
 
       int actionsRight = capsuleX - 14;
@@ -3085,7 +3089,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       }
       GlassRenderer.drawCircle(dotX, dotY, 2.7F, dotColor);
 
-      FontManager.interMedium.drawVerticallyCenteredString(statusLabel, (double)(toggleX + 25), (double)btnY + prsT * 0.3F, (double)btnH, fadedArgb(enabled || toggleHover ? UiTheme.TEXT_PRIMARY : UiTheme.secondaryTextColor()));
+      FontManager.interMedium.drawVerticallyCenteredString(statusLabel, (double)(toggleX + 25), (double)btnY + prsT * 0.3F, (double)btnH, fadedArgb(enabled || toggleHover ? UiTheme.textPrimary() : UiTheme.secondaryTextColor()));
       this.headerToggleButton.updateHitBounds((float)toggleX, (float)btnY, (float)toggleW, (float)btnH);
    }
 
@@ -3124,7 +3128,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          GlassRenderer.drawRoundedBox(badgeX, badgeY, badgeW, 18.0F, 4.0F,
                fadedArgb(0x401B2030), fadedArgb(0x45C2C7D8), 1.0F);
          FontManager.interSmall.drawCenteredStringInBox(shortcut, badgeX, badgeY, badgeW, 18.0F,
-               fadedArgb(0xFFD4D8E5));
+               fadedArgb(UiTheme.themed(0xFFD4D8E5, UiTheme.primaryTextColor())));
       }
       return searchX;
    }
@@ -3206,7 +3210,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          }
 
          float yNudge = prsT * 0.4F;
-         int fg = fadedArgb(UiTheme.lerpArgb(0xFFC7CFE6, 0xFFFFFFFF, Math.max(actT, hovT)));
+         int fg = fadedArgb(UiTheme.themed(UiTheme.lerpArgb(0xFFC7CFE6, 0xFFFFFFFF, Math.max(actT, hovT)), UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.primaryTextColor(), Math.max(actT, hovT))));
          mode.icon.drawCentered(bx + btnW * 0.5F, btnY + btnH * 0.5F + yNudge, 15.0F, fg);
 
          if (hovered) {
@@ -3308,7 +3312,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          (float)viewBtnX + (float)viewBtnW * 0.5F,
          viewBtnY + viewBtnH * 0.5F + viewBtnPrsT * 0.4F,
          16.0F,
-         fadedArgb(UiTheme.lerpArgb(0xFFB6BEDB, 0xFFFFFFFF, viewBtnHovT))
+         fadedArgb(UiTheme.themed(UiTheme.lerpArgb(0xFFB6BEDB, 0xFFFFFFFF, viewBtnHovT), UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.primaryTextColor(), viewBtnHovT)))
       );
       if (viewBtnHover) {
          this.publishRailTooltip("cat_view_mode", "View: " + this.moduleViewMode.name().toLowerCase(java.util.Locale.ROOT));
@@ -3652,10 +3656,10 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          float badgeX = gearX - (compact ? 6.0F : 8.0F) - badgeW;
          float badgeY = (float)rowY + ((float)rowH - badgeH) * 0.5F;
          boolean bindHover = rowHover && RenderUtil.isHovered(badgeX, badgeY, badgeW, badgeH, mouseX, mouseY);
-         int badgeBorder = fadedArgb(listeningBind ? 0xFFF59E0B : (bindHover ? UiTheme.withAlpha(UiTheme.accentSoftGlow(), 210) : UiTheme.GLASS_BORDER));
+         int badgeBorder = fadedArgb(listeningBind ? 0xFFF59E0B : (bindHover ? UiTheme.withAlpha(UiTheme.accentSoftGlow(), 210) : UiTheme.glassBorder()));
          int badgeFill = fadedArgb(listeningBind ? UiTheme.withAlpha(0xF59E0B, 60) : UiTheme.glassRecessedFillArgb(bindHover ? 0.7F : hoverT * 0.3F, 0.0F, accentColor));
          GlassRenderer.drawRoundedBox(badgeX, badgeY, badgeW, badgeH, badgeH * 0.5F, badgeFill, badgeBorder, 1.1F);
-         FontManager.interSmall.drawCenteredStringInBox(keyLabel, (double)badgeX, (double)badgeY, (double)badgeW, (double)badgeH, fadedArgb(listeningBind ? 0xFFFDE68A : (bindHover ? UiTheme.TEXT_PRIMARY : UiTheme.secondaryTextColor())));
+         FontManager.interSmall.drawCenteredStringInBox(keyLabel, (double)badgeX, (double)badgeY, (double)badgeW, (double)badgeH, fadedArgb(listeningBind ? 0xFFFDE68A : (bindHover ? UiTheme.textPrimary() : UiTheme.secondaryTextColor())));
          clusterLeft = badgeX;
       }
 
@@ -3671,7 +3675,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       }
 
       float textMaxW = Math.max(60.0F, clusterLeft - 14.0F - textLeft);
-      int nameColor = fadedArgb(UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.TEXT_PRIMARY, Math.max(enableT, hoverT)));
+      int nameColor = fadedArgb(UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.textPrimary(), Math.max(enableT, hoverT)));
       String catLabel = this.formatCategoryName(module.getCategorys());
        boolean showBadge = this.showModuleCategoryBadge();
        float catPillW = showBadge ? FontManager.interSmall.getStringWidth(catLabel) + 12.0F : 0.0F;
@@ -3713,7 +3717,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
           String sub = rawDesc.isEmpty() ? "Click to open settings" : rawDesc;
          CustomFontUtil descFace = this.cardDescFont();
           String safeSub = ModernSettingsPanel.trimToWidth(descFace, sub, textMaxW);
-          descFace.drawString(safeSub, (double)textLeft, (double)(titleY + nameFace.getFontHeight() + 6.0F), fadedArgb(0xFFC2C9DB));
+          descFace.drawString(safeSub, (double)textLeft, (double)(titleY + nameFace.getFontHeight() + 6.0F), fadedArgb(UiTheme.themed(0xFFC2C9DB, UiTheme.secondaryTextColor())));
       }
    }
 
@@ -3760,7 +3764,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       if (gearHovT > 0.03F) {
          int gFill = UiTheme.scaleAlpha(UiTheme.glassControlFillArgb(gearHovT, 0.0F, accentColor), gearHovT);
          int gBot = UiTheme.scaleAlpha(UiTheme.lerpArgb(gFill, 0xFF0A0C12, 0.28F), gearHovT);
-         int gBorder = fadedArgb(UiTheme.lerpArgb(UiTheme.withAlpha(UiTheme.GLASS_BORDER, Math.round(145.0F * gearHovT)), UiTheme.withAlpha(UiTheme.accentSoftGlow(), 215), gearHovT));
+         int gBorder = fadedArgb(UiTheme.lerpArgb(UiTheme.withAlpha(UiTheme.glassBorder(), Math.round(145.0F * gearHovT)), UiTheme.withAlpha(UiTheme.accentSoftGlow(), 215), gearHovT));
          GlassRenderer.drawInteractiveSurface(
             (float)gearX,
             (float)gearY,
@@ -3786,7 +3790,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       // Header: Module Title (SemiBold)
       float titleMaxW = Math.max(60.0F, (float)gearX - textLeft - 8.0F);
       String safeName = ModernSettingsPanel.trimToWidth(FontManager.interSemiBold, module.getGuiTitle(), titleMaxW);
-      int titleColor = fadedArgb(UiTheme.lerpArgb(UiTheme.TEXT_SECONDARY, UiTheme.TEXT_PRIMARY, Math.max(enableT, hoverT)));
+      int titleColor = fadedArgb(UiTheme.lerpArgb(UiTheme.textSecondary(), UiTheme.textPrimary(), Math.max(enableT, hoverT)));
       float titleY = (float)cardY + 12.0F + pressT * 0.35F;
       FontManager.interSemiBold.drawString(safeName, (double)textLeft, (double)titleY, titleColor);
 
@@ -3798,7 +3802,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       List<String> lines = TextWrapper.wrapText(descSource, (int)descMaxW, FontManager.interRegular);
       float descY = titleY + FontManager.interSemiBold.getFontHeight() + 5.0F;
       float lineStep = FontManager.interRegular.getFontHeight() + 2.5F;
-       int descCol = fadedArgb(0xFFC2C9DB);
+       int descCol = fadedArgb(UiTheme.themed(0xFFC2C9DB, UiTheme.secondaryTextColor()));
       for (int li = 0; li < Math.min(2, lines.size()); li++) {
          String lineText = lines.get(li);
          if (li == 1 && lines.size() > 2) {
@@ -3826,7 +3830,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
          String keyLabel = listeningBind ? "..." : KeyboardInputUtil.getKeyDisplayName(module.getKeyCode());
          float badgeW = Math.max(24.0F, FontManager.interSmall.getStringWidth(keyLabel) + 10.0F);
          if (cursorX + badgeW <= (float)(cardX + cardW) - 70.0F) {
-            int badgeBorder = fadedArgb(listeningBind ? 0xFFF59E0B : UiTheme.GLASS_BORDER);
+            int badgeBorder = fadedArgb(listeningBind ? 0xFFF59E0B : UiTheme.glassBorder());
             int badgeFill = fadedArgb(listeningBind ? UiTheme.withAlpha(0xF59E0B, 55) : UiTheme.glassRecessedFillArgb(hoverT * 0.4F, 0.0F, accentColor));
             GlassRenderer.drawRoundedBox(cursorX, footerY, badgeW, footerH, footerH * 0.5F, badgeFill, badgeBorder, UiTheme.BORDER_THICKNESS);
             FontManager.interSmall.drawCenteredStringInBox(keyLabel, (double)cursorX, (double)footerY, (double)badgeW, (double)footerH, fadedArgb(listeningBind ? 0xFFFDE68A : UiTheme.secondaryTextColor()));
@@ -3851,7 +3855,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    }
 
    private static int dividerColorForCard(boolean hovered, int accent) {
-      return hovered ? UiTheme.withAlpha(accent, 190) : UiTheme.GLASS_DIVIDER;
+      return hovered ? UiTheme.withAlpha(accent, 190) : UiTheme.glassDivider();
    }
 
    private void drawSettingsContent(int mouseX, int mouseY, int width, int height) {
@@ -4495,7 +4499,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    }
 
    private void drawContextMenuBackground(int x, int y, int width, int height, int fallbackB) {
-      GlassRenderer.drawFloatingGlassPopup((float)x, (float)y, (float)width, (float)height, UiTheme.popupRadius(), UiTheme.THICK_BORDER_THICKNESS, fadedArgb(UiTheme.GLASS_BORDER_STRONG));
+      GlassRenderer.drawFloatingGlassPopup((float)x, (float)y, (float)width, (float)height, UiTheme.popupRadius(), UiTheme.THICK_BORDER_THICKNESS, fadedArgb(UiTheme.glassBorderStrong()));
    }
 
    private void drawContextMenuItem(String text, LucideIcon icon, int x, int y, int w, int h, int mouseX, int mouseY) {
@@ -4530,7 +4534,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       }
 
       float pressOffset = prsT * 0.4F;
-      int fg = fadedArgb(UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.TEXT_PRIMARY, hovT));
+      int fg = fadedArgb(UiTheme.lerpArgb(UiTheme.secondaryTextColor(), UiTheme.textPrimary(), hovT));
       if (icon != null) {
          icon.drawCentered((float)(x + 16), (float)y + (float)h * 0.5F + pressOffset, 12.0F, fadedArgb(hovered ? UiTheme.accentSoftGlow() : fg));
       }

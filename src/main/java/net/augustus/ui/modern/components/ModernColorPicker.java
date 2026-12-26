@@ -94,7 +94,7 @@ public class ModernColorPicker {
       // The swatch carries the setting's live colour, so it is faded on its way to the draw only: the
       // setting's own value must never be touched.
       GlassRenderer.drawRoundedBox(this.pillX + 4.5F, this.pillY + 4.0F, 18.0F, 16.0F, 4.5F, faded(liveColor), faded(0xEEFFFFFF), 1.3F);
-      fontMed.drawVerticallyCenteredString(readout, (double)(this.pillX + 27.5F), (double)this.pillY, (double)this.pillH, faded(UiTheme.TEXT_PRIMARY));
+      fontMed.drawVerticallyCenteredString(readout, (double)(this.pillX + 27.5F), (double)this.pillY, (double)this.pillH, faded(UiTheme.textPrimary()));
       LucideIcon.PIPETTE.drawCentered(this.pillX + this.pillW - 12.0F, this.pillY + this.pillH * 0.5F, 12.0F, faded(hovered || isOpen ? UiTheme.accentSoftGlow() : UiTheme.secondaryTextColor()));
 
       if (isOpen && this.popup != null) {

@@ -118,7 +118,7 @@ public class GlassMenuButton extends GuiButton {
       } else if (!this.enabled) {
          fill = UiTheme.withAlpha(0xFFFFFFFF, 6);
          border = UiTheme.withAlpha(0xFFFFFFFF, 18);
-         text = UiTheme.TEXT_DISABLED;
+         text = UiTheme.textDisabled();
       } else if (this.variant == Variant.PRIMARY) {
          fill = UiTheme.withAlpha(accent, Math.round(24.0F + 22.0F * this.hoverAnim));
          border = UiTheme.withAlpha(UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.30F), Math.round(165.0F + 60.0F * this.hoverAnim));
@@ -130,7 +130,7 @@ public class GlassMenuButton extends GuiButton {
       } else {
          fill = UiTheme.withAlpha(0xFF2A1B40, Math.round(120.0F + 50.0F * this.hoverAnim));
          border = UiTheme.withAlpha(0xFFFFFFFF, Math.round(55.0F + 30.0F * this.hoverAnim));
-         text = UiTheme.TEXT_PRIMARY;
+         text = UiTheme.textPrimary();
       }
       if (this.pressAnim > 0.01F) {
          fill = UiTheme.scaleAlpha(fill, 1.0F - 0.12F * this.pressAnim);

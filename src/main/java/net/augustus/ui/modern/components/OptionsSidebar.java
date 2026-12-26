@@ -181,7 +181,7 @@ public class OptionsSidebar {
             }
 
             if (row.isDivider) {
-               GlassRenderer.drawSeparator(row.x + 4.0F, ry, row.x + row.w - 4.0F, ry, 1.0F, UiTheme.GLASS_DIVIDER);
+               GlassRenderer.drawSeparator(row.x + 4.0F, ry, row.x + row.w - 4.0F, ry, 1.0F, UiTheme.glassDivider());
                continue;
             }
 
@@ -192,10 +192,10 @@ public class OptionsSidebar {
                      (double)(row.x + 6.0F),
                      (double)ry,
                      (double)row.h,
-                     UiTheme.TEXT_MUTED
+                     UiTheme.textMuted()
                   );
                } else {
-                  legacy.drawStringWithShadow(legacy.trimStringToWidth(row.label, Math.round(row.w - 8.0F)), row.x + 6.0F, ry + 2.0F, UiTheme.TEXT_MUTED);
+                  legacy.drawStringWithShadow(legacy.trimStringToWidth(row.label, Math.round(row.w - 8.0F)), row.x + 6.0F, ry + 2.0F, UiTheme.textMuted());
                }
                continue;
             }
@@ -229,14 +229,14 @@ public class OptionsSidebar {
             if (row.icon != null && row.icon.isAvailable()) {
                int iconCol = row.active
                   ? UiTheme.lerpArgb(accent, 0xFFFFFFFF, 0.45F)
-                  : UiTheme.lerpArgb(UiTheme.TEXT_MUTED, UiTheme.TEXT_PRIMARY, hovT * 0.9F);
+                  : UiTheme.lerpArgb(UiTheme.textMuted(), UiTheme.textPrimary(), hovT * 0.9F);
                row.icon.draw(textStartX, ry + (row.h - iconSize) * 0.5F, iconSize, iconCol, false);
                textStartX += iconSize + 6.0F;
             }
 
             float rightReserve = row.hasTrailingChevron ? 15.0F : 6.0F;
             float maxTextW = Math.max(12.0F, row.x + row.w - rightReserve - textStartX);
-            int txtCol = row.active ? UiTheme.TEXT_PRIMARY : UiTheme.lerpArgb(UiTheme.TEXT_SECONDARY, UiTheme.TEXT_PRIMARY, hovT);
+            int txtCol = row.active ? UiTheme.textPrimary() : UiTheme.lerpArgb(UiTheme.textSecondary(), UiTheme.textPrimary(), hovT);
             if (bodyFont != null) {
                bodyFont.drawVerticallyCenteredString(
                   FontManager.uiFit(bodyFont, row.label, maxTextW),
@@ -254,7 +254,7 @@ public class OptionsSidebar {
                   row.x + row.w - 13.0F,
                   ry + (row.h - 8.5F) * 0.5F,
                   8.5F,
-                  UiTheme.lerpArgb(UiTheme.TEXT_MUTED, UiTheme.TEXT_PRIMARY, hovT * 0.9F),
+                  UiTheme.lerpArgb(UiTheme.textMuted(), UiTheme.textPrimary(), hovT * 0.9F),
                   false
                );
             }

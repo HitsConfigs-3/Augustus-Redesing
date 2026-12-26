@@ -140,7 +140,7 @@ public class ModernButton {
          // as a live glass surface (GlassRenderer skips the material for enabled == false).
          topFill = UiTheme.glassDisabledFillArgb();
          bottomFill = topFill;
-         border = UiTheme.scaleAlpha(UiTheme.GLASS_BORDER, 0.55F);
+         border = UiTheme.scaleAlpha(UiTheme.glassBorder(), 0.55F);
          topHL = 0.02F;
       } else if (variant == Variant.PRIMARY) {
          if (this.hoverAnim > 0.03F) {
@@ -198,7 +198,7 @@ public class ModernButton {
       float nudgeY = this.enabled ? this.pressAnim * 0.4F : 0.0F;
       int fg = !this.enabled
          ? UiTheme.disabledTextColor()
-         : (variant == Variant.GLASS && !hovered ? UiTheme.secondaryTextColor() : UiTheme.TEXT_PRIMARY);
+         : (variant == Variant.GLASS && !hovered ? UiTheme.secondaryTextColor() : UiTheme.textPrimary());
       // `fg` is derived from raw tokens above, so a single application here is the only one it gets.
       fg = faded(fg);
       boolean hasText = label != null && !label.isEmpty();

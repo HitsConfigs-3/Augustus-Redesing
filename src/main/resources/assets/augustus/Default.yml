@@ -89,6 +89,8 @@ render:
         Selects the ClickGui look:
         - Modern: The Augustus Redesing glass look
         - Solid: Fast opaque solid surfaces without blur
+        - Liquid Glass: Refracted liquid glass material using the selected Liquid Theme
+      liquidtheme: Selects the Liquid Glass color variant (Dark, Light, Liquid Glass or Tinted Glass)
       sorting: |
         Sorts modules in ClickGui categories:
         - Random: Modules in their initialization order
